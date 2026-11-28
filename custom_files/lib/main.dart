@@ -39,6 +39,24 @@ class AutoOrderApp extends StatelessWidget {
   }
 }
 
+class OrderCategoryOption {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color badgeBg;
+  final Color iconColor;
+  bool enabled;
+
+  OrderCategoryOption({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.badgeBg,
+    required this.iconColor,
+    this.enabled = true,
+  });
+}
+
 class PlatformConfig {
   final String keyName;
   final String title;
@@ -47,6 +65,8 @@ class PlatformConfig {
   final String defaultPkg;
   final Color iconColor;
   final IconData icon;
+  final bool usesDropLocation;
+  final List<OrderCategoryOption> categories;
 
   bool enabled;
   bool minFareEnabled;
@@ -67,6 +87,8 @@ class PlatformConfig {
     required this.defaultPkg,
     required this.iconColor,
     required this.icon,
+    this.usesDropLocation = false,
+    this.categories = const [],
     this.enabled = false,
     this.minFareEnabled = true,
     this.minFare = '50',
@@ -112,62 +134,45 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     </linearGradient>
   </defs>
 
-  <!-- Soft City Skyline -->
   <rect x="14" y="34" width="22" height="90" rx="2" fill="#E8E1D5" opacity="0.7"/>
   <rect x="42" y="16" width="28" height="108" rx="2" fill="#E2D9C8" opacity="0.75"/>
   <rect x="76" y="38" width="22" height="86" rx="2" fill="#E8E1D5" opacity="0.7"/>
   <rect x="104" y="20" width="32" height="104" rx="2" fill="#DFD5C3" opacity="0.75"/>
   <rect x="142" y="32" width="26" height="92" rx="2" fill="#E8E1D5" opacity="0.7"/>
 
-  <!-- Road Shadow -->
   <ellipse cx="102" cy="123" rx="68" ry="6" fill="#D5C8B4" opacity="0.7"/>
 
-  <!-- Floating Red Map Pin -->
   <path d="M36 28 C28.5 28 23 33.5 23 40.5 C23 49.5 36 61 36 61 C36 61 49 49.5 49 40.5 C49 33.5 43.5 28 36 28 Z" fill="#E53935"/>
   <circle cx="36" cy="40.5" r="5" fill="#FFFFFF"/>
 
-  <!-- Rear Wheel -->
   <circle cx="136" cy="108" r="14" fill="#1E293B"/>
   <circle cx="136" cy="108" r="7" fill="#94A3B8"/>
   <circle cx="136" cy="108" r="3" fill="#1E293B"/>
 
-  <!-- Front Wheel & Fork -->
   <circle cx="62" cy="108" r="14" fill="#1E293B"/>
   <circle cx="62" cy="108" r="7" fill="#94A3B8"/>
   <circle cx="62" cy="108" r="3" fill="#1E293B"/>
   <path d="M68 78 L60 108 L66 108 L75 80 Z" fill="#334155"/>
 
-  <!-- Scooter Body & Front Apron -->
   <path d="M62 82 C62 68 72 62 82 64 L84 96 L112 96 L118 82 L152 84 C156 84 158 92 152 102 L72 104 C64 104 60 94 62 82 Z" fill="url(#scootGrad)"/>
-  <!-- Headlight -->
   <ellipse cx="63" cy="72" rx="4" ry="6" fill="#FFF9C4" stroke="#1E293B" stroke-width="1.5"/>
-  <!-- Handlebar & Mirror -->
   <rect x="68" y="58" width="16" height="6" rx="3" fill="#1E293B"/>
   <line x1="76" y1="58" x2="73" y2="48" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
   <ellipse cx="72" cy="47" rx="5.5" ry="3.2" fill="#1E293B"/>
 
-  <!-- Rider Legs -->
   <path d="M96 76 L86 96 L98 98 L108 78 Z" fill="#1E3A5F"/>
   <rect x="82" y="95" width="16" height="6" rx="3" fill="#0F172A"/>
 
-  <!-- Rider Navy Jacket Torso -->
   <path d="M88 44 C98 42 110 48 112 76 L88 78 C86 64 85 52 88 44 Z" fill="#162B49"/>
-
-  <!-- Rider Arm Reaching Handlebar -->
   <path d="M96 50 L76 61" stroke="#223E66" stroke-width="8" stroke-linecap="round"/>
   <circle cx="75" cy="61" r="4" fill="#F1C29B"/>
 
-  <!-- Rider Face & Yellow Helmet -->
   <circle cx="94" cy="31" r="10.5" fill="#F1C29B"/>
-  <!-- Helmet Shell -->
   <path d="M83 31 C83 20 92 16 101 18 C108 20 110 29 106 36 L95 36 L92 31 Z" fill="url(#helmGrad)"/>
-  <!-- Dark Visor -->
   <path d="M83 27 L93 27 L91 33 L83 32 Z" fill="#1E293B"/>
 
-  <!-- Orange Delivery Backpack -->
   <rect x="110" y="38" width="38" height="44" rx="7" fill="url(#bagGrad)" stroke="#C25106" stroke-width="1.2"/>
   <rect x="110" y="46" width="38" height="4" fill="#FFB74D" opacity="0.6"/>
-  <!-- White Map Pin Badge on Bag -->
   <path d="M129 54 C124.5 54 121 57.5 121 61.5 C121 67 129 74 129 74 C129 74 137 67 137 61.5 C137 57.5 133.5 54 129 54 Z" fill="#FFFFFF"/>
   <circle cx="129" cy="61.5" r="3" fill="#F47B1E"/>
 </svg>
@@ -200,6 +205,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.theporter.android.driverapp',
         iconColor: const Color(0xFF2979FF),
         icon: Icons.local_shipping_rounded,
+        usesDropLocation: true,
       ),
       PlatformConfig(
         keyName: 'rapido',
@@ -209,6 +215,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.rapido.rider',
         iconColor: const Color(0xFFF47B1E),
         icon: Icons.two_wheeler_rounded,
+        categories: [
+          OrderCategoryOption(
+            title: 'Bike / Direct Bike',
+            subtitle: 'Sirf Bike Taxi aur Direct Bike rides accept hongi',
+            icon: Icons.two_wheeler_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+          OrderCategoryOption(
+            title: 'Parcel',
+            subtitle: 'Sirf Rapido Parcel pickup/drop orders accept honge',
+            icon: Icons.inventory_2_rounded,
+            badgeBg: const Color(0xFFE3F2FD),
+            iconColor: const Color(0xFF1565C0),
+          ),
+          OrderCategoryOption(
+            title: 'Delivery',
+            subtitle: 'Sirf Food, Grocery aur Store delivery orders accept honge',
+            icon: Icons.shopping_bag_rounded,
+            badgeBg: const Color(0xFFE8F5E9),
+            iconColor: const Color(0xFF2E7D32),
+          ),
+        ],
       ),
       PlatformConfig(
         keyName: 'ola',
@@ -218,6 +247,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.olacabs.oladriver',
         iconColor: const Color(0xFF4CAF50),
         icon: Icons.directions_car_rounded,
+        categories: [
+          OrderCategoryOption(
+            title: 'Bike / Auto',
+            subtitle: 'Ola Bike Taxi aur Ola Auto bookings accept hongi',
+            icon: Icons.electric_rickshaw_rounded,
+            badgeBg: const Color(0xFFE8F5E9),
+            iconColor: const Color(0xFF2E7D32),
+          ),
+          OrderCategoryOption(
+            title: 'Mini / Prime Cab',
+            subtitle: 'Ola Mini, Prime Sedan, SUV aur Outstation rides',
+            icon: Icons.directions_car_rounded,
+            badgeBg: const Color(0xFFE3F2FD),
+            iconColor: const Color(0xFF1565C0),
+          ),
+          OrderCategoryOption(
+            title: 'Ola Parcel',
+            subtitle: 'Sirf Ola Parcel package delivery orders accept honge',
+            icon: Icons.local_shipping_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+        ],
       ),
       PlatformConfig(
         keyName: 'uber',
@@ -227,6 +279,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.ubercab.driver',
         iconColor: const Color(0xFF111827),
         icon: Icons.local_taxi_rounded,
+        categories: [
+          OrderCategoryOption(
+            title: 'Uber Moto / Auto',
+            subtitle: 'Uber Moto bike aur Uber Auto trips accept hongi',
+            icon: Icons.two_wheeler_rounded,
+            badgeBg: const Color(0xFFECEFF1),
+            iconColor: const Color(0xFF111827),
+          ),
+          OrderCategoryOption(
+            title: 'Uber Go / Premier',
+            subtitle: 'UberGo, Premier, XL aur Intercity cab trips',
+            icon: Icons.local_taxi_rounded,
+            badgeBg: const Color(0xFFE3F2FD),
+            iconColor: const Color(0xFF1565C0),
+          ),
+          OrderCategoryOption(
+            title: 'Uber Courier / Package',
+            subtitle: 'Uber Connect / Courier parcel delivery trips',
+            icon: Icons.inventory_2_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+        ],
       ),
     ];
 
@@ -296,7 +371,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         p.dropLocations = prefs.getString('${p.keyName}_drop_locations') ?? '';
         p.packageName = prefs.getString('${p.keyName}_pkg') ?? p.defaultPkg;
 
-        if (p.dropLocEnabled && p.minFareEnabled) {
+        for (int i = 0; i < p.categories.length; i++) {
+          p.categories[i].enabled = prefs.getBool('${p.keyName}_cat_$i') ?? true;
+        }
+
+        if (p.usesDropLocation && p.dropLocEnabled && p.minFareEnabled) {
           p.minFareEnabled = false;
           prefs.setBool('${p.keyName}_min_fare_enabled', false);
         }
@@ -339,6 +418,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     await prefs.setBool('${p.keyName}_drop_loc_enabled', p.dropLocEnabled);
     await prefs.setString('${p.keyName}_drop_locations', p.dropLocations.trim());
     await prefs.setString('${p.keyName}_pkg', p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim());
+
+    for (int i = 0; i < p.categories.length; i++) {
+      await prefs.setBool('${p.keyName}_cat_$i', p.categories[i].enabled);
+    }
   }
 
   Future<void> _clearLogs() async {
@@ -540,7 +623,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     return ListView(
       physics: const ClampingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 18),
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 20),
       children: [
         _buildHeroBannerCard(),
         const SizedBox(height: 8),
@@ -617,7 +700,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   const SizedBox(height: 6),
                   _buildBannerBullet('Auto Scan & Accept Orders'),
                   const SizedBox(height: 3),
-                  _buildBannerBullet('Filter by Fare, Distance & Area'),
+                  _buildBannerBullet('Filter by Fare, Distance & Type'),
                   const SizedBox(height: 3),
                   _buildBannerBullet('Runs in Background (24×7)'),
                 ],
@@ -855,6 +938,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildStatsStripCard(PlatformConfig p) {
+    final activeCats = p.categories.where((c) => c.enabled).toList();
+    final fourthLabel = p.usesDropLocation ? 'Drop\nRange' : 'Active\nTypes';
+    final fourthValue = p.usesDropLocation
+        ? '${p.maxDropKm.toStringAsFixed(1)} km'
+        : (activeCats.length == 1
+            ? activeCats.first.title.split('/').first.trim()
+            : '${activeCats.length}/${p.categories.length} ON');
+
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
       decoration: BoxDecoration(
@@ -900,10 +991,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           _verticalThinDivider(),
           Expanded(
             child: _buildStatItem(
-              icon: Icons.route_rounded,
+              icon: p.usesDropLocation ? Icons.route_rounded : Icons.category_rounded,
               iconColor: orangeAccent,
-              label: 'Drop\nRange',
-              value: '${p.maxDropKm.toStringAsFixed(1)} km',
+              label: fourthLabel,
+              value: fourthValue,
             ),
           ),
         ],
@@ -1056,7 +1147,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ),
 
-            // Filter 1: Minimum Fare Filter (₹)
+            // 1. Minimum Fare Filter (₹)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
               child: Column(
@@ -1088,7 +1179,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             Text(
-                              p.dropLocEnabled
+                              (p.usesDropLocation && p.dropLocEnabled)
                                   ? 'Drop Location ON hone se auto-OFF hai'
                                   : '₹${p.minFare.isEmpty ? "50" : p.minFare} ya usse upar ka order accept hoga',
                               style: const TextStyle(
@@ -1104,7 +1195,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         onChanged: (val) {
                           setState(() {
                             p.minFareEnabled = val;
-                            if (val && p.dropLocEnabled) {
+                            if (val && p.usesDropLocation && p.dropLocEnabled) {
                               p.dropLocEnabled = false;
                             }
                           });
@@ -1204,7 +1295,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             const Divider(height: 1, color: Color(0xFFECEAE4)),
 
-            // Filter 2: Pickup Range (3.0 km)
+            // 2. Pickup Range
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
               child: Column(
@@ -1270,7 +1361,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             const Divider(height: 1, color: Color(0xFFECEAE4)),
 
-            // Filter 3: Drop Range (15.0 km)
+            // 3. Drop Range
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
               child: Column(
@@ -1334,20 +1425,131 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ),
 
-            const Divider(height: 1, color: Color(0xFFECEAE4)),
-
-            // Filter 4: Drop Location Area Filter
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 10, 10),
-              child: Column(
-                children: [
-                  Row(
+            // 4. Porter -> Drop Location Area Filter | Rapido/Ola/Uber -> 3 Order Type Toggles
+            if (p.usesDropLocation) ...[
+              const Divider(height: 1, color: Color(0xFFECEAE4)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 9, 10, 10),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        _FilterSquareBadge(
+                          bgColor: const Color(0xFFE2F5E9),
+                          child: const Icon(
+                            Icons.pin_drop_rounded,
+                            color: Color(0xFF2E7D32),
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Drop Location Area Filter',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: navyDark,
+                                ),
+                              ),
+                              const Text(
+                                'ON karte hi Minimum Fare automatically OFF ho jayega',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: Color(0xFF4B5563),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _CustomPillSwitch(
+                          value: p.dropLocEnabled,
+                          onChanged: (val) {
+                            setState(() {
+                              p.dropLocEnabled = val;
+                              if (val) {
+                                p.minFareEnabled = false;
+                              }
+                            });
+                            _savePlatform(p);
+                            if (val && mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: navyDark,
+                                  content: Text(
+                                    '${p.title}: Drop Location ON -> Minimum Fare auto-OFF ho gaya',
+                                  ),
+                                  duration: const Duration(seconds: 2),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF6B7280),
+                          size: 19,
+                        ),
+                      ],
+                    ),
+                    if (p.dropLocEnabled) ...[
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: SizedBox(
+                          height: 38,
+                          child: TextField(
+                            controller: _locControllers[p.keyName],
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: navyDark,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Area dalein (jaise: Hoodi, Whitefield)',
+                              hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                              prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
+                              filled: true,
+                              fillColor: bgCream,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                              ),
+                            ),
+                            onChanged: (val) {
+                              p.dropLocations = val;
+                              _savePlatform(p);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ] else ...[
+              // Render the 3 Order / Ride Type Toggles (e.g., Bike/Direct Bike, Parcel, Delivery)
+              for (int i = 0; i < p.categories.length; i++) ...[
+                const Divider(height: 1, color: Color(0xFFECEAE4)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                  child: Row(
                     children: [
                       _FilterSquareBadge(
-                        bgColor: const Color(0xFFE2F5E9),
-                        child: const Icon(
-                          Icons.pin_drop_rounded,
-                          color: Color(0xFF2E7D32),
+                        bgColor: p.categories[i].badgeBg,
+                        child: Icon(
+                          p.categories[i].icon,
+                          color: p.categories[i].iconColor,
                           size: 18,
                         ),
                       ),
@@ -1356,18 +1558,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Drop Location Area Filter',
-                              style: TextStyle(
+                            Text(
+                              p.categories[i].title,
+                              style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
-                            const Text(
-                              'ON karte hi Minimum Fare automatically OFF ho jayega',
-                              style: TextStyle(
-                                fontSize: 10.5,
+                            Text(
+                              p.categories[i].subtitle,
+                              style: const TextStyle(
+                                fontSize: 10.6,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
@@ -1375,77 +1577,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: p.dropLocEnabled,
+                        value: p.categories[i].enabled,
                         onChanged: (val) {
-                          setState(() {
-                            p.dropLocEnabled = val;
-                            if (val) {
-                              p.minFareEnabled = false;
-                            }
-                          });
+                          setState(() => p.categories[i].enabled = val);
                           _savePlatform(p);
-                          if (val && mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                backgroundColor: navyDark,
-                                content: Text(
-                                  '${p.title}: Drop Location ON -> Minimum Fare auto-OFF ho gaya',
-                                ),
-                                duration: const Duration(seconds: 2),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
                         },
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: Color(0xFF6B7280),
-                        size: 19,
                       ),
                     ],
                   ),
-                  if (p.dropLocEnabled) ...[
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: SizedBox(
-                        height: 38,
-                        child: TextField(
-                          controller: _locControllers[p.keyName],
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: navyDark,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Area dalein (jaise: Hoodi, Whitefield)',
-                            hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                            prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
-                            filled: true,
-                            fillColor: bgCream,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
-                            ),
-                          ),
-                          onChanged: (val) {
-                            p.dropLocations = val;
-                            _savePlatform(p);
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           ],
         ),
       ),
