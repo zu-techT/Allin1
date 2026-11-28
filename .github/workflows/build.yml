@@ -34,13 +34,14 @@ jobs:
           cp custom_files/pubspec.yaml pubspec.yaml
           cp custom_files/lib/main.dart lib/main.dart
           cp custom_files/android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/res/values
+          cp custom_files/android/strings.xml android/app/src/main/res/values/strings.xml
           mkdir -p android/app/src/main/res/xml
           cp custom_files/android/accessibility_service_config.xml android/app/src/main/res/xml/accessibility_service_config.xml
           mkdir -p android/app/src/main/kotlin/com/autoaccept/ride_auto_accept
           cp custom_files/android/MainActivity.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/MainActivity.kt
           cp custom_files/android/OrderAccessibilityService.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/OrderAccessibilityService.kt
 
-          # Ensure minSdk is at least 24 for GestureDescription API
           if [ -f android/app/build.gradle.kts ]; then
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
             sed -i 's/minSdk = 21/minSdk = 24/g' android/app/build.gradle.kts
