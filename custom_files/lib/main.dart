@@ -39,7 +39,25 @@ class AutoOrderApp extends StatelessWidget {
   }
 }
 
-class OrderCategoryOption {
+class VehicleCategoryInfo {
+  final String id;
+  final String label;
+  final String shortLabel;
+  final String platformsNote;
+  final IconData icon;
+  final List<String> supportedApps;
+
+  const VehicleCategoryInfo({
+    required this.id,
+    required this.label,
+    required this.shortLabel,
+    required this.platformsNote,
+    required this.icon,
+    required this.supportedApps,
+  });
+}
+
+class SubFilterOption {
   final String title;
   final String subtitle;
   final IconData icon;
@@ -47,7 +65,7 @@ class OrderCategoryOption {
   final Color iconColor;
   bool enabled;
 
-  OrderCategoryOption({
+  SubFilterOption({
     required this.title,
     required this.subtitle,
     required this.icon,
@@ -65,8 +83,7 @@ class PlatformConfig {
   final String defaultPkg;
   final Color iconColor;
   final IconData icon;
-  final bool usesDropLocation;
-  final List<OrderCategoryOption> categories;
+  final String availableVehiclesSummary;
 
   bool enabled;
   bool minFareEnabled;
@@ -78,6 +95,7 @@ class PlatformConfig {
   bool dropLocEnabled;
   String dropLocations;
   String packageName;
+  List<SubFilterOption> subFilters;
 
   PlatformConfig({
     required this.keyName,
@@ -87,8 +105,7 @@ class PlatformConfig {
     required this.defaultPkg,
     required this.iconColor,
     required this.icon,
-    this.usesDropLocation = false,
-    this.categories = const [],
+    required this.availableVehiclesSummary,
     this.enabled = false,
     this.minFareEnabled = true,
     this.minFare = '50',
@@ -99,6 +116,7 @@ class PlatformConfig {
     this.dropLocEnabled = false,
     this.dropLocations = '',
     String? packageName,
+    this.subFilters = const [],
   }) : packageName = packageName ?? defaultPkg;
 }
 
@@ -116,6 +134,57 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   static const Color orangeAccent = Color(0xFFF47B1E);
   static const Color bgCream = Color(0xFFF6F5F0);
   static const Color greenActive = Color(0xFF3FA438);
+
+  static const List<VehicleCategoryInfo> allVehicleCategories = [
+    VehicleCategoryInfo(
+      id: '2w',
+      label: '2 Wheeler (Bike / Scooter)',
+      shortLabel: '2 Wheeler',
+      platformsNote: 'Porter • Rapido • Ola • Uber',
+      icon: Icons.two_wheeler_rounded,
+      supportedApps: ['porter', 'rapido', 'ola', 'uber'],
+    ),
+    VehicleCategoryInfo(
+      id: '3w',
+      label: '3 Wheeler (Auto / Ape / Cargo 3W)',
+      shortLabel: '3 Wheeler',
+      platformsNote: 'Porter • Rapido • Ola • Uber',
+      icon: Icons.electric_rickshaw_rounded,
+      supportedApps: ['porter', 'rapido', 'ola', 'uber'],
+    ),
+    VehicleCategoryInfo(
+      id: 'cab_mini',
+      label: 'Mini / Sedan Cab (Go / Mini / Prime)',
+      shortLabel: 'Mini/Sedan Cab',
+      platformsNote: 'Rapido • Ola • Uber',
+      icon: Icons.directions_car_rounded,
+      supportedApps: ['rapido', 'ola', 'uber'],
+    ),
+    VehicleCategoryInfo(
+      id: 'cab_suv',
+      label: 'SUV / XL Cab (6-7 Seater)',
+      shortLabel: 'SUV / XL Cab',
+      platformsNote: 'Rapido • Ola • Uber',
+      icon: Icons.airport_shuttle_rounded,
+      supportedApps: ['rapido', 'ola', 'uber'],
+    ),
+    VehicleCategoryInfo(
+      id: 'truck_mini',
+      label: 'Mini Truck / Pickup (Tata Ace / 8ft / Eeco)',
+      shortLabel: 'Mini Truck / 8ft',
+      platformsNote: 'Porter Commercial',
+      icon: Icons.local_shipping_rounded,
+      supportedApps: ['porter'],
+    ),
+    VehicleCategoryInfo(
+      id: 'truck_heavy',
+      label: 'Heavy Truck (14ft / Canter)',
+      shortLabel: 'Heavy Truck 14ft',
+      platformsNote: 'Porter Heavy Commercial',
+      icon: Icons.fire_truck_rounded,
+      supportedApps: ['porter'],
+    ),
+  ];
 
   static const String _deliveryRiderSvg = '''
 <svg viewBox="0 0 190 135" xmlns="http://www.w3.org/2000/svg">
@@ -186,17 +255,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   List<String> _logs = [];
   Timer? _pollTimer;
 
-  late List<PlatformConfig> _platforms;
+  Set<String> _selectedAppKeys = {'porter', 'rapido', 'ola', 'uber'};
+  String _selectedVehicleId = '2w';
+
+  late List<PlatformConfig> _allPlatforms;
   final Map<String, TextEditingController> _fareControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
   final Map<String, TextEditingController> _pkgControllers = {};
+
+  List<PlatformConfig> get _visiblePlatforms {
+    final filtered = _allPlatforms.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
+    return filtered.isEmpty ? _allPlatforms : filtered;
+  }
+
+  VehicleCategoryInfo get _currentVehicleInfo {
+    return allVehicleCategories.firstWhere(
+      (v) => v.id == _selectedVehicleId,
+      orElse: () => allVehicleCategories.first,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    _platforms = [
+    _allPlatforms = [
       PlatformConfig(
         keyName: 'porter',
         title: 'Porter',
@@ -205,7 +289,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.theporter.android.driverapp',
         iconColor: const Color(0xFF2979FF),
         icon: Icons.local_shipping_rounded,
-        usesDropLocation: true,
+        availableVehiclesSummary: '2W • 3W • Tata Ace • 8ft • 14ft Truck',
       ),
       PlatformConfig(
         keyName: 'rapido',
@@ -215,29 +299,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.rapido.rider',
         iconColor: const Color(0xFFF47B1E),
         icon: Icons.two_wheeler_rounded,
-        categories: [
-          OrderCategoryOption(
-            title: 'Bike / Direct Bike',
-            subtitle: 'Sirf Bike Taxi aur Direct Bike rides accept hongi',
-            icon: Icons.two_wheeler_rounded,
-            badgeBg: const Color(0xFFFFF3E0),
-            iconColor: const Color(0xFFE65100),
-          ),
-          OrderCategoryOption(
-            title: 'Parcel',
-            subtitle: 'Sirf Rapido Parcel pickup/drop orders accept honge',
-            icon: Icons.inventory_2_rounded,
-            badgeBg: const Color(0xFFE3F2FD),
-            iconColor: const Color(0xFF1565C0),
-          ),
-          OrderCategoryOption(
-            title: 'Delivery',
-            subtitle: 'Sirf Food, Grocery aur Store delivery orders accept honge',
-            icon: Icons.shopping_bag_rounded,
-            badgeBg: const Color(0xFFE8F5E9),
-            iconColor: const Color(0xFF2E7D32),
-          ),
-        ],
+        availableVehiclesSummary: 'Bike • Parcel • Delivery • Auto • Cab',
       ),
       PlatformConfig(
         keyName: 'ola',
@@ -247,29 +309,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.olacabs.oladriver',
         iconColor: const Color(0xFF4CAF50),
         icon: Icons.directions_car_rounded,
-        categories: [
-          OrderCategoryOption(
-            title: 'Bike / Auto',
-            subtitle: 'Ola Bike Taxi aur Ola Auto bookings accept hongi',
-            icon: Icons.electric_rickshaw_rounded,
-            badgeBg: const Color(0xFFE8F5E9),
-            iconColor: const Color(0xFF2E7D32),
-          ),
-          OrderCategoryOption(
-            title: 'Mini / Prime Cab',
-            subtitle: 'Ola Mini, Prime Sedan, SUV aur Outstation rides',
-            icon: Icons.directions_car_rounded,
-            badgeBg: const Color(0xFFE3F2FD),
-            iconColor: const Color(0xFF1565C0),
-          ),
-          OrderCategoryOption(
-            title: 'Ola Parcel',
-            subtitle: 'Sirf Ola Parcel package delivery orders accept honge',
-            icon: Icons.local_shipping_rounded,
-            badgeBg: const Color(0xFFFFF3E0),
-            iconColor: const Color(0xFFE65100),
-          ),
-        ],
+        availableVehiclesSummary: 'Bike • Auto • Mini • Prime Sedan/SUV',
       ),
       PlatformConfig(
         keyName: 'uber',
@@ -279,39 +319,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         defaultPkg: 'com.ubercab.driver',
         iconColor: const Color(0xFF111827),
         icon: Icons.local_taxi_rounded,
-        categories: [
-          OrderCategoryOption(
-            title: 'Uber Moto / Auto',
-            subtitle: 'Uber Moto bike aur Uber Auto trips accept hongi',
-            icon: Icons.two_wheeler_rounded,
-            badgeBg: const Color(0xFFECEFF1),
-            iconColor: const Color(0xFF111827),
-          ),
-          OrderCategoryOption(
-            title: 'Uber Go / Premier',
-            subtitle: 'UberGo, Premier, XL aur Intercity cab trips',
-            icon: Icons.local_taxi_rounded,
-            badgeBg: const Color(0xFFE3F2FD),
-            iconColor: const Color(0xFF1565C0),
-          ),
-          OrderCategoryOption(
-            title: 'Uber Courier / Package',
-            subtitle: 'Uber Connect / Courier parcel delivery trips',
-            icon: Icons.inventory_2_rounded,
-            badgeBg: const Color(0xFFFFF3E0),
-            iconColor: const Color(0xFFE65100),
-          ),
-        ],
+        availableVehiclesSummary: 'Moto • Auto • Uber Go • Premier • XL',
       ),
     ];
 
-    for (final p in _platforms) {
+    for (final p in _allPlatforms) {
       _fareControllers[p.keyName] = TextEditingController(text: p.minFare);
       _locControllers[p.keyName] = TextEditingController(text: p.dropLocations);
       _pkgControllers[p.keyName] = TextEditingController(text: p.packageName);
     }
 
-    _loadAllSettings();
+    _initializeApp();
     _checkSystemPermissions();
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _refreshLiveStats();
@@ -343,6 +361,260 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     }
   }
 
+  Future<void> _initializeApp() async {
+    await _loadAllSettings();
+    final prefs = await SharedPreferences.getInstance();
+    final onboardingDone = prefs.getBool('onboarding_done') ?? false;
+    if (!onboardingDone && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showOnboardingSetupPopup(isFirstTime: true);
+      });
+    }
+  }
+
+  List<SubFilterOption> _buildSubFiltersFor(String appKey, String vehicleId) {
+    switch (appKey) {
+      case 'porter':
+        if (vehicleId == '2w') {
+          return [
+            SubFilterOption(
+              title: '2W Express Delivery',
+              subtitle: '2-Wheeler local parcel & box orders accept honge',
+              icon: Icons.two_wheeler_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+            SubFilterOption(
+              title: '2W Courier / Document',
+              subtitle: 'Document aur small courier trips accept honge',
+              icon: Icons.mark_email_unread_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        } else {
+          final vName = allVehicleCategories
+              .firstWhere((v) => v.id == vehicleId, orElse: () => allVehicleCategories[4])
+              .shortLabel;
+          return [
+            SubFilterOption(
+              title: '$vName Standard Load',
+              subtitle: '$vName commercial booking orders accept honge',
+              icon: Icons.local_shipping_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+            SubFilterOption(
+              title: 'Helper / Loading Orders',
+              subtitle: 'Driver + Helper loading/unloading wale orders bhi lein',
+              icon: Icons.people_alt_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        }
+
+      case 'rapido':
+        if (vehicleId == '2w') {
+          return [
+            SubFilterOption(
+              title: 'Bike / Direct Bike',
+              subtitle: 'Sirf passenger Bike Taxi aur Direct Bike rides uthayega',
+              icon: Icons.two_wheeler_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+            SubFilterOption(
+              title: 'Parcel',
+              subtitle: 'Sirf Rapido Parcel pickup/drop orders uthayega',
+              icon: Icons.inventory_2_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+            SubFilterOption(
+              title: 'Delivery',
+              subtitle: 'Sirf Food, Grocery aur Store delivery orders uthayega',
+              icon: Icons.shopping_bag_rounded,
+              badgeBg: const Color(0xFFE8F5E9),
+              iconColor: const Color(0xFF2E7D32),
+            ),
+          ];
+        } else if (vehicleId == '3w') {
+          return [
+            SubFilterOption(
+              title: 'Rapido Auto Ride',
+              subtitle: 'Passenger Auto bookings accept honge',
+              icon: Icons.electric_rickshaw_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+            SubFilterOption(
+              title: 'Auto Parcel / Goods',
+              subtitle: 'Auto parcel aur luggage bookings accept honge',
+              icon: Icons.inventory_2_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+          ];
+        } else {
+          return [
+            SubFilterOption(
+              title: 'Rapido Cab Economy',
+              subtitle: 'Non-AC aur Mini cab bookings accept honge',
+              icon: Icons.directions_car_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+            SubFilterOption(
+              title: 'Cab AC / Sedan / XL',
+              subtitle: 'AC Sedan aur 6-seater cab rides accept honge',
+              icon: Icons.local_taxi_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+          ];
+        }
+
+      case 'ola':
+        if (vehicleId == '2w') {
+          return [
+            SubFilterOption(
+              title: 'Ola Bike Ride',
+              subtitle: 'Ola Bike passenger rides accept honge',
+              icon: Icons.two_wheeler_rounded,
+              badgeBg: const Color(0xFFE8F5E9),
+              iconColor: const Color(0xFF2E7D32),
+            ),
+            SubFilterOption(
+              title: 'Ola Parcel',
+              subtitle: 'Ola Parcel package delivery orders accept honge',
+              icon: Icons.inventory_2_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        } else if (vehicleId == '3w') {
+          return [
+            SubFilterOption(
+              title: 'Ola Auto',
+              subtitle: 'Ola Auto 3-wheeler rides accept honge',
+              icon: Icons.electric_rickshaw_rounded,
+              badgeBg: const Color(0xFFE8F5E9),
+              iconColor: const Color(0xFF2E7D32),
+            ),
+          ];
+        } else if (vehicleId == 'cab_mini') {
+          return [
+            SubFilterOption(
+              title: 'Ola Mini / Micro',
+              subtitle: 'Hatchback Mini aur Micro rides accept honge',
+              icon: Icons.directions_car_rounded,
+              badgeBg: const Color(0xFFE8F5E9),
+              iconColor: const Color(0xFF2E7D32),
+            ),
+            SubFilterOption(
+              title: 'Prime Sedan / Plus',
+              subtitle: 'Prime Sedan aur Prime Plus bookings accept honge',
+              icon: Icons.local_taxi_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+          ];
+        } else {
+          return [
+            SubFilterOption(
+              title: 'Prime SUV / XL',
+              subtitle: '6-7 Seater SUV bookings accept honge',
+              icon: Icons.airport_shuttle_rounded,
+              badgeBg: const Color(0xFFE8F5E9),
+              iconColor: const Color(0xFF2E7D32),
+            ),
+            SubFilterOption(
+              title: 'Outstation / Rentals',
+              subtitle: 'Hourly rentals aur outstation trips accept honge',
+              icon: Icons.map_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        }
+
+      case 'uber':
+        if (vehicleId == '2w') {
+          return [
+            SubFilterOption(
+              title: 'Uber Moto',
+              subtitle: 'Uber Moto bike passenger trips accept honge',
+              icon: Icons.two_wheeler_rounded,
+              badgeBg: const Color(0xFFECEFF1),
+              iconColor: const Color(0xFF111827),
+            ),
+            SubFilterOption(
+              title: 'Uber Courier / Package',
+              subtitle: 'Uber Connect parcel delivery orders accept honge',
+              icon: Icons.inventory_2_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        } else if (vehicleId == '3w') {
+          return [
+            SubFilterOption(
+              title: 'Uber Auto',
+              subtitle: 'Uber Auto 3-wheeler trips accept honge',
+              icon: Icons.electric_rickshaw_rounded,
+              badgeBg: const Color(0xFFECEFF1),
+              iconColor: const Color(0xFF111827),
+            ),
+            SubFilterOption(
+              title: 'Auto Courier',
+              subtitle: 'Auto parcel delivery trips accept honge',
+              icon: Icons.inventory_2_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        } else if (vehicleId == 'cab_mini') {
+          return [
+            SubFilterOption(
+              title: 'Uber Go / Go Sedan',
+              subtitle: 'UberGo aur Go Sedan rides accept honge',
+              icon: Icons.local_taxi_rounded,
+              badgeBg: const Color(0xFFECEFF1),
+              iconColor: const Color(0xFF111827),
+            ),
+            SubFilterOption(
+              title: 'Uber Premier',
+              subtitle: 'Uber Premier comfort trips accept honge',
+              icon: Icons.directions_car_filled_rounded,
+              badgeBg: const Color(0xFFE3F2FD),
+              iconColor: const Color(0xFF1565C0),
+            ),
+          ];
+        } else {
+          return [
+            SubFilterOption(
+              title: 'Uber XL (6-Seater)',
+              subtitle: 'SUV aur 6-seater UberXL trips accept honge',
+              icon: Icons.airport_shuttle_rounded,
+              badgeBg: const Color(0xFFECEFF1),
+              iconColor: const Color(0xFF111827),
+            ),
+            SubFilterOption(
+              title: 'Intercity / Rentals',
+              subtitle: 'Outstation Intercity aur Hourly Rental trips',
+              icon: Icons.map_rounded,
+              badgeBg: const Color(0xFFFFF3E0),
+              iconColor: const Color(0xFFE65100),
+            ),
+          ];
+        }
+
+      default:
+        return [];
+    }
+  }
+
   Future<void> _checkSystemPermissions() async {
     try {
       final acc = await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
@@ -358,8 +630,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Future<void> _loadAllSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final appsRaw = prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber';
+    final loadedApps = appsRaw
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    final loadedVehicle = prefs.getString('selected_vehicle') ?? '2w';
+
     setState(() {
-      for (final p in _platforms) {
+      _selectedAppKeys = loadedApps.isEmpty ? {'porter', 'rapido', 'ola', 'uber'} : loadedApps;
+      _selectedVehicleId = loadedVehicle;
+
+      for (final p in _allPlatforms) {
         p.enabled = prefs.getBool('${p.keyName}_enabled') ?? false;
         p.minFareEnabled = prefs.getBool('${p.keyName}_min_fare_enabled') ?? true;
         p.minFare = prefs.getString('${p.keyName}_min_fare') ?? '50';
@@ -371,11 +654,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         p.dropLocations = prefs.getString('${p.keyName}_drop_locations') ?? '';
         p.packageName = prefs.getString('${p.keyName}_pkg') ?? p.defaultPkg;
 
-        for (int i = 0; i < p.categories.length; i++) {
-          p.categories[i].enabled = prefs.getBool('${p.keyName}_cat_$i') ?? true;
+        p.subFilters = _buildSubFiltersFor(p.keyName, _selectedVehicleId);
+        for (int i = 0; i < p.subFilters.length; i++) {
+          p.subFilters[i].enabled = prefs.getBool('${p.keyName}_sub_$i') ?? true;
         }
 
-        if (p.usesDropLocation && p.dropLocEnabled && p.minFareEnabled) {
+        if (p.keyName == 'porter' && p.dropLocEnabled && p.minFareEnabled) {
           p.minFareEnabled = false;
           prefs.setBool('${p.keyName}_min_fare_enabled', false);
         }
@@ -384,8 +668,23 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         _locControllers[p.keyName]?.text = p.dropLocations;
         _pkgControllers[p.keyName]?.text = p.packageName;
       }
+
+      if (_selectedPlatformIdx >= _visiblePlatforms.length) {
+        _selectedPlatformIdx = 0;
+      }
     });
+
+    await _syncSubCounts(prefs);
     await _refreshLiveStats();
+  }
+
+  Future<void> _syncSubCounts(SharedPreferences prefs) async {
+    for (final p in _allPlatforms) {
+      await prefs.setString('${p.keyName}_sub_count', p.subFilters.length.toString());
+      for (int i = 0; i < p.subFilters.length; i++) {
+        await prefs.setBool('${p.keyName}_sub_$i', p.subFilters[i].enabled);
+      }
+    }
   }
 
   Future<void> _refreshLiveStats() async {
@@ -418,10 +717,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     await prefs.setBool('${p.keyName}_drop_loc_enabled', p.dropLocEnabled);
     await prefs.setString('${p.keyName}_drop_locations', p.dropLocations.trim());
     await prefs.setString('${p.keyName}_pkg', p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim());
+    await prefs.setString('${p.keyName}_sub_count', p.subFilters.length.toString());
 
-    for (int i = 0; i < p.categories.length; i++) {
-      await prefs.setBool('${p.keyName}_cat_$i', p.categories[i].enabled);
+    for (int i = 0; i < p.subFilters.length; i++) {
+      await prefs.setBool('${p.keyName}_sub_$i', p.subFilters[i].enabled);
     }
+  }
+
+  Future<void> _applyOnboardingSelection(Set<String> chosenApps, String chosenVehicle) async {
+    final prefs = await SharedPreferences.getInstance();
+    final finalApps = chosenApps.isEmpty ? {'porter'} : chosenApps;
+
+    await prefs.setBool('onboarding_done', true);
+    await prefs.setString('selected_apps', finalApps.join(','));
+    await prefs.setString('selected_vehicle', chosenVehicle);
+
+    setState(() {
+      _selectedAppKeys = finalApps;
+      _selectedVehicleId = chosenVehicle;
+      _selectedPlatformIdx = 0;
+
+      for (final p in _allPlatforms) {
+        p.subFilters = _buildSubFiltersFor(p.keyName, chosenVehicle);
+      }
+    });
+
+    await _syncSubCounts(prefs);
   }
 
   Future<void> _clearLogs() async {
@@ -436,7 +757,253 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     setState(() => _totalAccepted = 0);
   }
 
+  void _showOnboardingSetupPopup({bool isFirstTime = false}) {
+    final tempApps = Set<String>.from(_selectedAppKeys);
+    String tempVehicle = _selectedVehicleId;
+
+    showDialog(
+      context: context,
+      barrierDismissible: !isFirstTime,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: navyDark,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.tune_rounded, color: orangeAccent, size: 24),
+                        ),
+                        const SizedBox(width: 11),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Apna Setup Select Karein',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w900,
+                                  color: navyDark,
+                                ),
+                              ),
+                              Text(
+                                'Apps tick karein aur apna vehicle chunein',
+                                style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Step 1 Label
+                    const Text(
+                      '1. Kaun se Apps chalane hain? (Multi-Tick)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: navyDark,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // 4 Multi-Tick App Cards
+                    ..._allPlatforms.map((p) {
+                      final isChecked = tempApps.contains(p.keyName);
+                      return GestureDetector(
+                        onTap: () {
+                          setDialogState(() {
+                            if (isChecked && tempApps.length > 1) {
+                              tempApps.remove(p.keyName);
+                            } else {
+                              tempApps.add(p.keyName);
+                            }
+                          });
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          margin: const EdgeInsets.only(bottom: 7),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: isChecked ? navyDark.withOpacity(0.06) : bgCream,
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: isChecked ? orangeAccent : const Color(0xFFE2DFD7),
+                              width: isChecked ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              _buildPlatformGlyph(p, isSelected: false, size: 22),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      p.title,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: navyDark,
+                                      ),
+                                    ),
+                                    Text(
+                                      p.availableVehiclesSummary,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        color: Color(0xFF5E6D82),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  color: isChecked ? orangeAccent : Colors.white,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(
+                                    color: isChecked ? orangeAccent : Colors.grey.shade400,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: isChecked
+                                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+
+                    const SizedBox(height: 12),
+
+                    // Step 2 Label: Vehicle Type Dropdown
+                    const Text(
+                      '2. Apna Vehicle Type Select Karein',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: navyDark,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: bgCream,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: navyDark, width: 1.3),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: tempVehicle,
+                          isExpanded: true,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: orangeAccent, size: 26),
+                          dropdownColor: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          items: allVehicleCategories.map((v) {
+                            return DropdownMenuItem<String>(
+                              value: v.id,
+                              child: Row(
+                                children: [
+                                  Icon(v.icon, color: navyDark, size: 20),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          v.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: navyDark,
+                                          ),
+                                        ),
+                                        Text(
+                                          v.platformsNote,
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            color: Color(0xFF6B7280),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setDialogState(() => tempVehicle = val);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: orangeAccent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          elevation: 2,
+                        ),
+                        onPressed: () async {
+                          await _applyOnboardingSelection(tempApps, tempVehicle);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                        icon: const Icon(Icons.check_circle_rounded, size: 20),
+                        label: const Text(
+                          'Save & Dashboard Open Karein',
+                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _openQuickMasterSheet() {
+    final visible = _visiblePlatforms;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -461,22 +1028,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.bolt_rounded, color: orangeAccent, size: 24),
-                      SizedBox(width: 8),
-                      Text(
-                        'Quick Master Control',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: navyDark,
+                      const Icon(Icons.bolt_rounded, color: orangeAccent, size: 24),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Quick Control (${_currentVehicleInfo.shortLabel})',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: navyDark,
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _showOnboardingSetupPopup(isFirstTime: false);
+                        },
+                        icon: const Icon(Icons.edit_rounded, size: 16, color: orangeAccent),
+                        label: const Text(
+                          'Change',
+                          style: TextStyle(color: orangeAccent, fontWeight: FontWeight.w800),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  ..._platforms.map((p) {
+                  const SizedBox(height: 10),
+                  ...visible.map((p) {
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -556,6 +1136,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildTopHeader() {
+    final selectedNames = _visiblePlatforms.map((e) => e.title).join(' • ');
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
       child: Row(
@@ -572,18 +1154,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               color: navyDark,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.moped_rounded,
-              color: Color(0xFFFFC107),
-              size: 22,
+            child: Icon(
+              _currentVehicleInfo.icon,
+              color: const Color(0xFFFFC107),
+              size: 21,
             ),
           ),
           const SizedBox(width: 9),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Auto Order Accept',
                   style: TextStyle(
                     fontSize: 17.5,
@@ -593,10 +1175,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   ),
                 ),
                 Text(
-                  'Porter • Rapido • Ola • Uber',
-                  style: TextStyle(
+                  '$selectedNames (${_currentVehicleInfo.shortLabel})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                     color: Color(0xFF5E6D82),
                   ),
                 ),
@@ -604,14 +1188,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
           ),
           _HeaderIconButton(
-            icon: Icons.notifications_rounded,
-            showBadgeDot: true,
-            onTap: () => setState(() => _bottomNavIdx = 2),
+            icon: Icons.tune_rounded,
+            onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
           ),
           const SizedBox(width: 7),
           _HeaderIconButton(
-            icon: Icons.settings_rounded,
-            onTap: () => setState(() => _bottomNavIdx = 3),
+            icon: Icons.notifications_rounded,
+            showBadgeDot: true,
+            onTap: () => setState(() => _bottomNavIdx = 2),
           ),
         ],
       ),
@@ -619,7 +1203,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildHomeTab() {
-    final activePlatform = _platforms[_selectedPlatformIdx];
+    final visible = _visiblePlatforms;
+    final safeIdx = _selectedPlatformIdx.clamp(0, visible.length - 1);
+    final activePlatform = visible[safeIdx];
 
     return ListView(
       physics: const ClampingScrollPhysics(),
@@ -629,7 +1215,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         const SizedBox(height: 8),
         _buildAccessibilityNavyCard(),
         const SizedBox(height: 8),
-        _buildPlatformTabsRow(),
+        _buildPlatformTabsRow(visible, safeIdx),
         const SizedBox(height: 8),
         _buildStatsStripCard(activePlatform),
         const SizedBox(height: 8),
@@ -700,7 +1286,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   const SizedBox(height: 6),
                   _buildBannerBullet('Auto Scan & Accept Orders'),
                   const SizedBox(height: 3),
-                  _buildBannerBullet('Filter by Fare, Distance & Type'),
+                  _buildBannerBullet('Vehicle: ${_currentVehicleInfo.shortLabel}'),
                   const SizedBox(height: 3),
                   _buildBannerBullet('Runs in Background (24×7)'),
                 ],
@@ -834,18 +1420,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildPlatformTabsRow() {
+  Widget _buildPlatformTabsRow(List<PlatformConfig> visible, int safeIdx) {
     return Row(
-      children: List.generate(_platforms.length, (index) {
-        final p = _platforms[index];
-        final isSelected = _selectedPlatformIdx == index;
+      children: List.generate(visible.length, (index) {
+        final p = visible[index];
+        final isSelected = safeIdx == index;
 
         return Expanded(
           child: GestureDetector(
             onTap: () => setState(() => _selectedPlatformIdx = index),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              margin: EdgeInsets.only(right: index < 3 ? 7 : 0),
+              margin: EdgeInsets.only(right: index < visible.length - 1 ? 7 : 0),
               height: 56,
               decoration: BoxDecoration(
                 color: isSelected ? navyDark : Colors.white,
@@ -938,14 +1524,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildStatsStripCard(PlatformConfig p) {
-    final activeCats = p.categories.where((c) => c.enabled).toList();
-    final fourthLabel = p.usesDropLocation ? 'Drop\nRange' : 'Active\nTypes';
-    final fourthValue = p.usesDropLocation
-        ? '${p.maxDropKm.toStringAsFixed(1)} km'
-        : (activeCats.length == 1
-            ? activeCats.first.title.split('/').first.trim()
-            : '${activeCats.length}/${p.categories.length} ON');
-
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
       decoration: BoxDecoration(
@@ -991,10 +1569,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           _verticalThinDivider(),
           Expanded(
             child: _buildStatItem(
-              icon: p.usesDropLocation ? Icons.route_rounded : Icons.category_rounded,
+              icon: Icons.route_rounded,
               iconColor: orangeAccent,
-              label: fourthLabel,
-              value: fourthValue,
+              label: 'Drop\nRange',
+              value: '${p.maxDropKm.toStringAsFixed(1)} km',
             ),
           ),
         ],
@@ -1053,6 +1631,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildMainPlatformControlCard(PlatformConfig p) {
+    final isVehicleSupported = _currentVehicleInfo.supportedApps.contains(p.keyName);
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1093,7 +1673,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 color: navyDark,
                               ),
                             )
-                          : Icon(p.icon, color: navyDark, size: 22),
+                          : Icon(_currentVehicleInfo.icon, color: navyDark, size: 22),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1111,27 +1691,51 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(p.modeIcon, size: 12.5, color: navyDark),
-                              const SizedBox(width: 4),
-                              Text(
-                                p.modeLabel,
-                                style: const TextStyle(
-                                  color: navyDark,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(p.modeIcon, size: 12.5, color: navyDark),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    p.modeLabel,
+                                    style: const TextStyle(
+                                      color: navyDark,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                decoration: BoxDecoration(
+                                  color: orangeAccent,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  '${_currentVehicleInfo.shortLabel} ▾',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1146,6 +1750,25 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ],
               ),
             ),
+
+            if (!isVehicleSupported)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                color: const Color(0xFFFFF3E0),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, color: Color(0xFFE65100), size: 17),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${_currentVehicleInfo.shortLabel} ${p.title} par nahi chalta. Vehicle change karne ke liye tap karein.',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFE65100)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             // 1. Minimum Fare Filter (₹)
             Padding(
@@ -1179,7 +1802,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             Text(
-                              (p.usesDropLocation && p.dropLocEnabled)
+                              (p.keyName == 'porter' && p.dropLocEnabled)
                                   ? 'Drop Location ON hone se auto-OFF hai'
                                   : '₹${p.minFare.isEmpty ? "50" : p.minFare} ya usse upar ka order accept hoga',
                               style: const TextStyle(
@@ -1195,7 +1818,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         onChanged: (val) {
                           setState(() {
                             p.minFareEnabled = val;
-                            if (val && p.usesDropLocation && p.dropLocEnabled) {
+                            if (val && p.keyName == 'porter' && p.dropLocEnabled) {
                               p.dropLocEnabled = false;
                             }
                           });
@@ -1425,8 +2048,58 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ),
 
-            // 4. Porter -> Drop Location Area Filter | Rapido/Ola/Uber -> 3 Order Type Toggles
-            if (p.usesDropLocation) ...[
+            // 4. Vehicle-Specific Sub-Toggles (Bike/Direct, Parcel, Delivery, Auto, Cab, etc.)
+            for (int i = 0; i < p.subFilters.length; i++) ...[
+              const Divider(height: 1, color: Color(0xFFECEAE4)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                child: Row(
+                  children: [
+                    _FilterSquareBadge(
+                      bgColor: p.subFilters[i].badgeBg,
+                      child: Icon(
+                        p.subFilters[i].icon,
+                        color: p.subFilters[i].iconColor,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.subFilters[i].title,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: navyDark,
+                            ),
+                          ),
+                          Text(
+                            p.subFilters[i].subtitle,
+                            style: const TextStyle(
+                              fontSize: 10.6,
+                              color: Color(0xFF4B5563),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _CustomPillSwitch(
+                      value: p.subFilters[i].enabled,
+                      onChanged: (val) {
+                        setState(() => p.subFilters[i].enabled = val);
+                        _savePlatform(p);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // 5. Porter Drop Location Area Filter
+            if (p.keyName == 'porter') ...[
               const Divider(height: 1, color: Color(0xFFECEAE4)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 9, 10, 10),
@@ -1537,56 +2210,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   ],
                 ),
               ),
-            ] else ...[
-              // Render the 3 Order / Ride Type Toggles (e.g., Bike/Direct Bike, Parcel, Delivery)
-              for (int i = 0; i < p.categories.length; i++) ...[
-                const Divider(height: 1, color: Color(0xFFECEAE4)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
-                  child: Row(
-                    children: [
-                      _FilterSquareBadge(
-                        bgColor: p.categories[i].badgeBg,
-                        child: Icon(
-                          p.categories[i].icon,
-                          color: p.categories[i].iconColor,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.categories[i].title,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: navyDark,
-                              ),
-                            ),
-                            Text(
-                              p.categories[i].subtitle,
-                              style: const TextStyle(
-                                fontSize: 10.6,
-                                color: Color(0xFF4B5563),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _CustomPillSwitch(
-                        value: p.categories[i].enabled,
-                        onChanged: (val) {
-                          setState(() => p.categories[i].enabled = val);
-                          _savePlatform(p);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ],
           ],
         ),
@@ -1776,6 +2399,43 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
+                'Selected Apps & Vehicle Profile',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: navyDark,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFFFDECD8),
+                  child: Icon(_currentVehicleInfo.icon, color: orangeAccent),
+                ),
+                title: Text(_currentVehicleInfo.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Apps: ${_visiblePlatforms.map((e) => e.title).join(", ")}'),
+                trailing: ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                  onPressed: () => _showOnboardingSetupPopup(isFirstTime: false),
+                  child: const Text('Change'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E5DF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
                 'Service & Background Permissions',
                 style: TextStyle(
                   fontSize: 15,
@@ -1836,7 +2496,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ),
               ),
               const SizedBox(height: 10),
-              ..._platforms.map((p) => Padding(
+              ..._allPlatforms.map((p) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: TextField(
                       controller: _pkgControllers[p.keyName],

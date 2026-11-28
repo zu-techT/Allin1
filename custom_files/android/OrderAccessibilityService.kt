@@ -63,7 +63,7 @@ class OrderAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
         if (now - lastActionTimestamp < 2500L) return
 
-        // 2. Parse Screen Info
+        // 2. Parse Screen Text, Fare, Distances
         val combinedText = allNodes.joinToString(" | ") { it.text }
         val lowerCombined = combinedText.lowercase(Locale.getDefault())
 
@@ -72,7 +72,7 @@ class OrderAccessibilityService : AccessibilityService() {
         val pickupKm = if (distances.isNotEmpty()) distances[0] else null
         val dropKm = if (distances.size >= 2) distances[1] else null
 
-        // 3. Common Filters (Min Fare, Pickup Range, Drop Range)
+        val vehicleType = prefs.getString("flutter.selected_vehicle", "2w") ?: "2w"
         val minFareEnabled = prefs.getBoolean("flutter.${appKey}_min_fare_enabled", true)
         val minFare = prefs.getString("flutter.${appKey}_min_fare", "50")?.toDoubleOrNull() ?: 50.0
 
@@ -96,9 +96,28 @@ class OrderAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 4. Platform-Specific Category / Area Logic
-        var matchedTag = ""
+        // Filter C: Platform + Vehicle Sub-Toggles
+        val subCount = prefs.getString("flutter.${appKey}_sub_count", "0")?.toIntOrNull() ?: 0
+        var matchedSubLabel = ""
 
+        if (subCount > 0) {
+            val subStates = BooleanArray(subCount) { idx ->
+                prefs.getBoolean("flutter.${appKey}_sub_$idx", true)
+            }
+            if (subStates.none { it }) {
+                logOnce(prefs, "$displayTitle SKIP: Koi bhi service mode ON nahi hai")
+                return
+            }
+
+            val detectedSub = detectSubCategory(appKey, vehicleType, lowerCombined, subCount)
+            if (detectedSub.index in 0 until subCount && !subStates[detectedSub.index]) {
+                logOnce(prefs, "$displayTitle SKIP: ${detectedSub.label} OFF hai")
+                return
+            }
+            matchedSubLabel = "${detectedSub.label} | "
+        }
+
+        // Filter D: Porter Drop Location Filter (Auto-bypasses Min Fare when ON)
         if (appKey == "porter") {
             val dropLocationEnabled = prefs.getBoolean("flutter.porter_drop_loc_enabled", false)
             val dropLocationsRaw = prefs.getString("flutter.porter_drop_locations", "") ?: ""
@@ -119,42 +138,17 @@ class OrderAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // Drop Location ON bypasses Minimum Fare check
                 lastActionTimestamp = now
                 executeAccept(appKey, acceptNode)
                 incrementAcceptedCount(prefs)
                 val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
                 val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
-                addLog(prefs, "PORTER ACCEPTED [Area: $matchedArea | Fare: $fareStr | Pick: $pickStr]")
+                addLog(prefs, "PORTER ACCEPTED [${matchedSubLabel}Area: $matchedArea | Fare: $fareStr | Pick: $pickStr]")
                 return
             }
-        } else {
-            // Rapido, Ola, Uber -> Check 3 Order/Ride Type Toggles
-            val cat0Enabled = prefs.getBoolean("flutter.${appKey}_cat_0", true)
-            val cat1Enabled = prefs.getBoolean("flutter.${appKey}_cat_1", true)
-            val cat2Enabled = prefs.getBoolean("flutter.${appKey}_cat_2", true)
-
-            if (!cat0Enabled && !cat1Enabled && !cat2Enabled) {
-                logOnce(prefs, "$displayTitle SKIP: Koi bhi order type ON nahi hai")
-                return
-            }
-
-            val detectedCategory = detectOrderCategory(appKey, lowerCombined)
-            val isCategoryAllowed = when (detectedCategory.index) {
-                0 -> cat0Enabled
-                1 -> cat1Enabled
-                2 -> cat2Enabled
-                else -> false
-            }
-
-            if (!isCategoryAllowed) {
-                logOnce(prefs, "$displayTitle SKIP: ${detectedCategory.label} OFF hai")
-                return
-            }
-            matchedTag = "${detectedCategory.label} | "
         }
 
-        // 5. Minimum Fare Check
+        // Filter E: Minimum Fare
         if (minFareEnabled) {
             if (fare == null) {
                 logOnce(prefs, "$displayTitle WAIT: Fare detect nahi ho paya")
@@ -166,94 +160,99 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        // All filters passed -> Accept!
+        // All checks passed -> Accept Order!
         lastActionTimestamp = now
         executeAccept(appKey, acceptNode)
         incrementAcceptedCount(prefs)
         val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
         val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
-        addLog(prefs, "$displayTitle ACCEPTED [${matchedTag}Fare: $fareStr | Pick: $pickStr]")
+        addLog(prefs, "$displayTitle ACCEPTED [${matchedSubLabel}Fare: $fareStr | Pick: $pickStr]")
     }
 
-    data class DetectedCategory(val index: Int, val label: String)
+    data class SubMatch(val index: Int, val label: String)
 
-    private fun detectOrderCategory(appKey: String, lowerText: String): DetectedCategory {
+    private fun detectSubCategory(appKey: String, vehicleType: String, lowerText: String, subCount: Int): SubMatch {
         return when (appKey) {
+            "porter" -> {
+                if (vehicleType == "2w") {
+                    val isCourier = lowerText.contains("courier") || lowerText.contains("parcel") || lowerText.contains("document")
+                    if (isCourier && subCount > 1) SubMatch(1, "2W Courier") else SubMatch(0, "2W Delivery")
+                } else {
+                    val hasHelper = lowerText.contains("helper") || lowerText.contains("loading") || lowerText.contains("unloading")
+                    if (hasHelper && subCount > 1) SubMatch(1, "Helper Order") else SubMatch(0, "Standard Trip")
+                }
+            }
             "rapido" -> {
-                // 0: Bike / Direct Bike, 1: Parcel, 2: Delivery
-                val isParcel = lowerText.contains("parcel") ||
-                    lowerText.contains("package") ||
-                    lowerText.contains("send item") ||
-                    lowerText.contains("c2c")
-
-                val isDelivery = !isParcel && (
-                    lowerText.contains("delivery") ||
-                    lowerText.contains("food") ||
-                    lowerText.contains("grocery") ||
-                    lowerText.contains("restaurant") ||
-                    lowerText.contains("store") ||
-                    lowerText.contains("merchant") ||
-                    lowerText.contains("swiggy") ||
-                    lowerText.contains("zomato") ||
-                    lowerText.contains("ondc")
-                )
-
-                when {
-                    isParcel -> DetectedCategory(1, "Parcel")
-                    isDelivery -> DetectedCategory(2, "Delivery")
-                    else -> DetectedCategory(0, "Bike/Direct")
+                when (vehicleType) {
+                    "2w" -> {
+                        val isParcel = lowerText.contains("parcel") || lowerText.contains("package") || lowerText.contains("send item") || lowerText.contains("c2c")
+                        val isDelivery = !isParcel && (
+                            lowerText.contains("delivery") || lowerText.contains("food") ||
+                            lowerText.contains("grocery") || lowerText.contains("store") ||
+                            lowerText.contains("restaurant") || lowerText.contains("swiggy") ||
+                            lowerText.contains("zomato") || lowerText.contains("ondc")
+                        )
+                        when {
+                            isParcel -> SubMatch(1, "Parcel")
+                            isDelivery -> SubMatch(2, "Delivery")
+                            else -> SubMatch(0, "Bike/Direct")
+                        }
+                    }
+                    "3w" -> {
+                        val isParcel = lowerText.contains("parcel") || lowerText.contains("goods") || lowerText.contains("cargo")
+                        if (isParcel && subCount > 1) SubMatch(1, "Auto Parcel") else SubMatch(0, "Rapido Auto")
+                    }
+                    else -> {
+                        val isPremium = lowerText.contains("sedan") || lowerText.contains("suv") || lowerText.contains("xl") || lowerText.contains("ac")
+                        if (isPremium && subCount > 1) SubMatch(1, "Cab AC/XL") else SubMatch(0, "Cab Economy")
+                    }
                 }
             }
             "ola" -> {
-                // 0: Bike / Auto, 1: Mini / Prime Cab, 2: Ola Parcel
-                val isParcel = lowerText.contains("parcel") ||
-                    lowerText.contains("package") ||
-                    lowerText.contains("delivery")
-
-                val isCab = lowerText.contains("mini") ||
-                    lowerText.contains("micro") ||
-                    lowerText.contains("prime") ||
-                    lowerText.contains("sedan") ||
-                    lowerText.contains("suv") ||
-                    lowerText.contains("cab") ||
-                    lowerText.contains("rental") ||
-                    lowerText.contains("outstation")
-
-                when {
-                    isParcel -> DetectedCategory(2, "Ola Parcel")
-                    isCab -> DetectedCategory(1, "Mini/Prime")
-                    else -> DetectedCategory(0, "Bike/Auto")
+                when (vehicleType) {
+                    "2w" -> {
+                        val isParcel = lowerText.contains("parcel") || lowerText.contains("package") || lowerText.contains("delivery")
+                        if (isParcel && subCount > 1) SubMatch(1, "Ola Parcel") else SubMatch(0, "Ola Bike")
+                    }
+                    "3w" -> SubMatch(0, "Ola Auto")
+                    "cab_mini" -> {
+                        val isSedan = lowerText.contains("prime") || lowerText.contains("sedan") || lowerText.contains("plus")
+                        if (isSedan && subCount > 1) SubMatch(1, "Prime Sedan") else SubMatch(0, "Ola Mini/Micro")
+                    }
+                    else -> {
+                        val isOutstation = lowerText.contains("outstation") || lowerText.contains("rental")
+                        if (isOutstation && subCount > 1) SubMatch(1, "Outstation/Rental") else SubMatch(0, "Prime SUV/XL")
+                    }
                 }
             }
             "uber" -> {
-                // 0: Moto / Auto, 1: Uber Go / Premier, 2: Courier / Package
-                val isCourier = lowerText.contains("courier") ||
-                    lowerText.contains("connect") ||
-                    lowerText.contains("package") ||
-                    lowerText.contains("parcel") ||
-                    lowerText.contains("delivery")
-
-                val isCar = lowerText.contains("ubergo") ||
-                    lowerText.contains("uber go") ||
-                    lowerText.contains("premier") ||
-                    lowerText.contains("uberxl") ||
-                    lowerText.contains("uber xl") ||
-                    lowerText.contains("sedan") ||
-                    lowerText.contains("intercity") ||
-                    lowerText.contains("rentals") ||
-                    lowerText.contains("comfort")
-
-                when {
-                    isCourier -> DetectedCategory(2, "Courier/Pkg")
-                    isCar -> DetectedCategory(1, "Go/Premier")
-                    else -> DetectedCategory(0, "Moto/Auto")
+                when (vehicleType) {
+                    "2w" -> {
+                        val isCourier = lowerText.contains("courier") || lowerText.contains("connect") || lowerText.contains("package") || lowerText.contains("parcel")
+                        if (isCourier && subCount > 1) SubMatch(1, "Uber Courier") else SubMatch(0, "Uber Moto")
+                    }
+                    "3w" -> {
+                        val isCourier = lowerText.contains("courier") || lowerText.contains("connect") || lowerText.contains("package")
+                        if (isCourier && subCount > 1) SubMatch(1, "Auto Courier") else SubMatch(0, "Uber Auto")
+                    }
+                    "cab_mini" -> {
+                        val isPremier = lowerText.contains("premier") || lowerText.contains("comfort")
+                        if (isPremier && subCount > 1) SubMatch(1, "Uber Premier") else SubMatch(0, "Uber Go/Sedan")
+                    }
+                    else -> {
+                        val isIntercity = lowerText.contains("intercity") || lowerText.contains("rental")
+                        if (isIntercity && subCount > 1) SubMatch(1, "Intercity/Rental") else SubMatch(0, "Uber XL")
+                    }
                 }
             }
-            else -> DetectedCategory(0, "Standard")
+            else -> SubMatch(0, "Standard")
         }
     }
 
     private fun resolveEnabledAppKey(pkg: String, prefs: SharedPreferences): String? {
+        val selectedAppsRaw = prefs.getString("flutter.selected_apps", "porter,rapido,ola,uber") ?: "porter,rapido,ola,uber"
+        val selectedApps = selectedAppsRaw.split(",").map { it.trim().lowercase(Locale.getDefault()) }.toSet()
+
         val apps = mapOf(
             "porter" to (prefs.getString("flutter.porter_pkg", "com.theporter.android.driverapp") ?: "com.theporter.android.driverapp"),
             "rapido" to (prefs.getString("flutter.rapido_pkg", "com.rapido.rider") ?: "com.rapido.rider"),
@@ -262,6 +261,7 @@ class OrderAccessibilityService : AccessibilityService() {
         )
 
         for ((key, configuredPkg) in apps) {
+            if (!selectedApps.contains(key)) continue
             val isEnabled = prefs.getBoolean("flutter.${key}_enabled", false)
             if (!isEnabled) continue
 
