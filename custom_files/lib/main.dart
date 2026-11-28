@@ -284,79 +284,82 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Row(
-                    children: [
-                      Icon(Icons.bolt_rounded, color: orangeAccent, size: 24),
-                      SizedBox(width: 8),
-                      Text(
-                        'Quick Master Control',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: navyDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ..._platforms.map((p) {
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 4,
                       decoration: BoxDecoration(
-                        color: bgCream,
-                        borderRadius: BorderRadius.circular(14),
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Row(
-                        children: [
-                          _buildPlatformGlyph(p, isSelected: false, size: 24),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  p.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                    color: navyDark,
+                    ),
+                    const SizedBox(height: 12),
+                    const Row(
+                      children: [
+                        Icon(Icons.bolt_rounded, color: orangeAccent, size: 22),
+                        SizedBox(width: 8),
+                        Text(
+                          'Quick Master Control',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: navyDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ..._platforms.map((p) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: bgCream,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            _buildPlatformGlyph(p, isSelected: false, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14.5,
+                                      color: navyDark,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  p.modeLabel,
-                                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
-                                ),
-                              ],
+                                  Text(
+                                    p.modeLabel,
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          _CustomPillSwitch(
-                            value: p.enabled,
-                            onChanged: (val) {
-                              setState(() => p.enabled = val);
-                              setModalState(() {});
-                              _savePlatform(p);
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                ],
+                            _CustomPillSwitch(
+                              value: p.enabled,
+                              onChanged: (val) {
+                                setState(() => p.enabled = val);
+                                setModalState(() {});
+                                _savePlatform(p);
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
             );
           },
@@ -394,17 +397,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Widget _buildTopHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
       child: Row(
         children: [
           _HeaderIconButton(
             icon: Icons.menu_rounded,
             onTap: _openQuickMasterSheet,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 9),
           Container(
-            width: 44,
-            height: 44,
+            width: 38,
+            height: 38,
             decoration: const BoxDecoration(
               color: navyDark,
               shape: BoxShape.circle,
@@ -412,10 +415,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: const Icon(
               Icons.moped_rounded,
               color: Color(0xFFFFC107),
-              size: 24,
+              size: 21,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 9),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,7 +426,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 Text(
                   'Auto Order Accept',
                   style: TextStyle(
-                    fontSize: 18.5,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w800,
                     color: navyDark,
                     letterSpacing: -0.3,
@@ -432,7 +435,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 Text(
                   'Porter • Rapido • Ola • Uber',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF5E6D82),
                   ),
@@ -445,7 +448,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             showBadgeDot: true,
             onTap: () => setState(() => _bottomNavIdx = 2),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 7),
           _HeaderIconButton(
             icon: Icons.settings_rounded,
             onTap: () => setState(() => _bottomNavIdx = 3),
@@ -458,43 +461,45 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Widget _buildHomeTab() {
     final activePlatform = _platforms[_selectedPlatformIdx];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 26),
-      children: [
-        _buildHeroBannerCard(),
-        const SizedBox(height: 12),
-        _buildAccessibilityNavyCard(),
-        const SizedBox(height: 12),
-        _buildPlatformTabsRow(),
-        const SizedBox(height: 12),
-        _buildStatsStripCard(activePlatform),
-        const SizedBox(height: 12),
-        _buildMainPlatformControlCard(activePlatform),
-      ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+      child: Column(
+        children: [
+          _buildHeroBannerCard(),
+          const SizedBox(height: 8),
+          _buildAccessibilityNavyCard(),
+          const SizedBox(height: 8),
+          _buildPlatformTabsRow(),
+          const SizedBox(height: 8),
+          _buildStatsStripCard(activePlatform),
+          const SizedBox(height: 8),
+          _buildMainPlatformControlCard(activePlatform),
+        ],
+      ),
     );
   }
 
   Widget _buildHeroBannerCard() {
     return Container(
-      height: 134,
+      height: 112,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           colors: [Color(0xFFFFFDF9), Color(0xFFFBE9D4)],
         ),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFEDE4D7)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
             Positioned(
@@ -503,11 +508,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               bottom: 0,
               width: 155,
               child: CustomPaint(
-                painter: _RiderBannerPainter(),
+                painter: _DeliveryBikerBannerPainter(),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 132, 12),
+              padding: const EdgeInsets.fromLTRB(13, 8, 134, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -515,7 +520,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   RichText(
                     text: const TextSpan(
                       style: TextStyle(
-                        fontSize: 16.5,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w900,
                         fontStyle: FontStyle.italic,
                       ),
@@ -531,11 +536,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   _buildBannerBullet('Auto Scan & Accept Orders'),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   _buildBannerBullet('Filter by Fare, Distance & Area'),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   _buildBannerBullet('Runs in Background (24×7)'),
                 ],
               ),
@@ -549,15 +554,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Widget _buildBannerBullet(String text) {
     return Row(
       children: [
-        const Icon(Icons.check_circle_rounded, color: orangeAccent, size: 15.5),
-        const SizedBox(width: 6),
+        const Icon(Icons.check_circle_rounded, color: orangeAccent, size: 14),
+        const SizedBox(width: 5),
         Expanded(
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
               color: Color(0xFF263548),
             ),
@@ -571,37 +576,37 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     return GestureDetector(
       onTap: () => _channel.invokeMethod('openAccessibilitySettings'),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
           color: navyDark,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(15),
           boxShadow: [
             BoxShadow(
-              color: navyDark.withOpacity(0.18),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: navyDark.withOpacity(0.16),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
         child: Row(
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(
                 Icons.accessibility_new_rounded,
                 color: navyDark,
-                size: 28,
+                size: 24,
               ),
             ),
             Container(
-              height: 36,
+              height: 30,
               width: 1,
-              margin: const EdgeInsets.symmetric(horizontal: 12),
+              margin: const EdgeInsets.symmetric(horizontal: 10),
               color: Colors.white24,
             ),
             Expanded(
@@ -612,34 +617,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     'Accessibility Service',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     _accessibilityEnabled
                         ? 'Background me auto order scanning chalu hai'
                         : 'Service ON karne ke liye yahan tap karein',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white70,
-                      fontSize: 11.2,
+                      fontSize: 10.5,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
               decoration: BoxDecoration(
                 color: _accessibilityEnabled ? greenActive : const Color(0xFFD9383A),
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: _accessibilityEnabled
                       ? const Color(0xFF81E07A)
                       : const Color(0xFFFF8A80),
-                  width: 1.3,
+                  width: 1.2,
                 ),
               ),
               child: Row(
@@ -648,15 +654,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   Icon(
                     _accessibilityEnabled ? Icons.check_circle : Icons.error_outline,
                     color: Colors.white,
-                    size: 16,
+                    size: 14,
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 4),
                   Text(
                     _accessibilityEnabled ? 'ACTIVE' : 'ENABLE',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
-                      fontSize: 11.5,
+                      fontSize: 11,
                       letterSpacing: 0.3,
                     ),
                   ),
@@ -679,34 +685,34 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           child: GestureDetector(
             onTap: () => setState(() => _selectedPlatformIdx = index),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: EdgeInsets.only(right: index < 3 ? 8 : 0),
-              height: 68,
+              duration: const Duration(milliseconds: 180),
+              margin: EdgeInsets.only(right: index < 3 ? 7 : 0),
+              height: 56,
               decoration: BoxDecoration(
                 color: isSelected ? navyDark : Colors.white,
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(13),
                 border: Border.all(
                   color: isSelected ? navyDark : const Color(0xFFE7E5DF),
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
+                    color: Colors.black.withOpacity(0.03),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(13),
                 child: Stack(
                   children: [
                     if (p.enabled)
                       Positioned(
-                        top: 7,
-                        right: 7,
+                        top: 6,
+                        right: 6,
                         child: Container(
-                          width: 7,
-                          height: 7,
+                          width: 6.5,
+                          height: 6.5,
                           decoration: const BoxDecoration(
                             color: Color(0xFF00E676),
                             shape: BoxShape.circle,
@@ -717,12 +723,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          _buildPlatformGlyph(p, isSelected: isSelected, size: 24),
-                          const SizedBox(height: 5),
+                          _buildPlatformGlyph(p, isSelected: isSelected, size: 21),
+                          const SizedBox(height: 3),
                           Text(
                             p.title,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: isSelected ? Colors.white : navyDark,
                             ),
@@ -733,10 +739,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     if (isSelected)
                       Positioned(
                         bottom: 0,
-                        left: 14,
-                        right: 14,
+                        left: 12,
+                        right: 12,
                         child: Container(
-                          height: 3.5,
+                          height: 3,
                           decoration: const BoxDecoration(
                             color: orangeAccent,
                             borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
@@ -753,7 +759,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildPlatformGlyph(PlatformConfig p, {required bool isSelected, double size = 24}) {
+  Widget _buildPlatformGlyph(PlatformConfig p, {required bool isSelected, double size = 22}) {
     if (p.keyName == 'uber') {
       return Text(
         'U',
@@ -774,18 +780,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Widget _buildStatsStripCard(PlatformConfig p) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFE7E5DF)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -831,7 +830,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Widget _verticalThinDivider() {
     return Container(
-      height: 34,
+      height: 28,
       width: 1,
       color: const Color(0xFFECEAE4),
     );
@@ -846,8 +845,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, color: iconColor, size: 21),
-        const SizedBox(width: 5),
+        Icon(icon, color: iconColor, size: 19),
+        const SizedBox(width: 4),
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -855,19 +854,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 10,
-                  height: 1.15,
+                  fontSize: 9.5,
+                  height: 1.1,
                   color: Color(0xFF6B7280),
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 1.5),
               Text(
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w800,
                   color: navyDark,
                 ),
@@ -883,29 +882,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFE7E5DF)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: Column(
           children: [
-            // Top Navy Header inside Card
+            // Navy Header Banner inside Card
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               color: navyDark,
               child: Row(
                 children: [
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: 40,
+                    height: 40,
                     decoration: const BoxDecoration(
                       color: Colors.white,
                       shape: BoxShape.circle,
@@ -915,15 +914,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ? const Text(
                               'U',
                               style: TextStyle(
-                                fontSize: 25,
+                                fontSize: 21,
                                 fontWeight: FontWeight.w900,
                                 color: navyDark,
                               ),
                             )
-                          : Icon(p.icon, color: navyDark, size: 26),
+                          : Icon(p.icon, color: navyDark, size: 22),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -932,14 +931,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           '${p.title} Auto Accept',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 17.5,
+                            fontSize: 16,
                             fontWeight: FontWeight.w800,
                             fontStyle: FontStyle.italic,
                           ),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 3),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(20),
@@ -947,13 +946,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(p.modeIcon, size: 14, color: navyDark),
-                              const SizedBox(width: 5),
+                              Icon(p.modeIcon, size: 13, color: navyDark),
+                              const SizedBox(width: 4),
                               Text(
                                 p.modeLabel,
                                 style: const TextStyle(
                                   color: navyDark,
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -974,9 +973,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ),
 
-            // Filter 1: Minimum Fare Filter (₹)
+            // 1. Minimum Fare Filter (₹)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
               child: Column(
                 children: [
                   Row(
@@ -986,13 +985,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: const Text(
                           '₹',
                           style: TextStyle(
-                            fontSize: 19,
+                            fontSize: 17,
                             fontWeight: FontWeight.w800,
                             color: navyDark,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1000,24 +999,26 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             const Text(
                               'Minimum Fare Filter (₹)',
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               p.dropLocEnabled
                                   ? 'Drop Location ON hone se auto-OFF hai'
                                   : '₹${p.minFare.isEmpty ? "50" : p.minFare} ya usse upar ka order accept hoga',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 10.8,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 6),
                       _CustomPillSwitch(
                         value: p.minFareEnabled,
                         onChanged: (val) {
@@ -1033,54 +1034,55 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ],
                   ),
                   if (p.minFareEnabled) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 96,
-                          height: 38,
-                          child: TextField(
-                            controller: _fareControllers[p.keyName],
-                            keyboardType: TextInputType.number,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: navyDark,
-                              fontSize: 14,
-                            ),
-                            decoration: InputDecoration(
-                              prefixText: '₹ ',
-                              prefixStyle: const TextStyle(
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 31,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 82,
+                            child: TextField(
+                              controller: _fareControllers[p.keyName],
+                              keyboardType: TextInputType.number,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: orangeAccent,
+                                color: navyDark,
+                                fontSize: 12.5,
                               ),
-                              filled: true,
-                              fillColor: bgCream,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                              decoration: InputDecoration(
+                                prefixText: '₹ ',
+                                prefixStyle: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: orangeAccent,
+                                  fontSize: 12.5,
+                                ),
+                                filled: true,
+                                fillColor: bgCream,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                                ),
                               ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
-                              ),
+                              onChanged: (val) {
+                                p.minFare = val;
+                                _savePlatform(p);
+                                setState(() {});
+                              },
                             ),
-                            onChanged: (val) {
-                              p.minFare = val;
-                              _savePlatform(p);
-                              setState(() {});
-                            },
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
                               children: ['50', '80', '100', '150'].map((amt) {
                                 final active = p.minFare == amt;
                                 return Padding(
-                                  padding: const EdgeInsets.only(right: 6),
+                                  padding: const EdgeInsets.only(right: 5),
                                   child: GestureDetector(
                                     onTap: () {
                                       setState(() {
@@ -1090,7 +1092,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       _savePlatform(p);
                                     },
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                                      alignment: Alignment.center,
                                       decoration: BoxDecoration(
                                         color: active ? orangeAccent : bgCream,
                                         borderRadius: BorderRadius.circular(8),
@@ -1101,7 +1104,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       child: Text(
                                         '₹$amt',
                                         style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w700,
                                           color: active ? Colors.white : navyDark,
                                         ),
@@ -1112,8 +1115,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               }).toList(),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ],
@@ -1122,9 +1125,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             const Divider(height: 1, color: Color(0xFFECEAE4)),
 
-            // Filter 2: Pickup Range (3.0 km)
+            // 2. Pickup Range (3.0 km)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 8),
               child: Column(
                 children: [
                   Row(
@@ -1134,10 +1137,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: const Icon(
                           Icons.my_location_rounded,
                           color: navyDark,
-                          size: 20,
+                          size: 18,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1145,22 +1148,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             Text(
                               'Pickup Range (${p.maxPickupKm.toStringAsFixed(1)} km)',
                               style: const TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               'Max ${p.maxPickupKm.toStringAsFixed(1)} km door tak ka pickup uthayega',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 10.8,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 6),
                       _CustomPillSwitch(
                         value: p.pickupEnabled,
                         onChanged: (val) {
@@ -1171,7 +1176,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ],
                   ),
                   if (p.pickupEnabled) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     _RangeSliderWithBubble(
                       value: p.maxPickupKm,
                       min: 0.5,
@@ -1189,9 +1194,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             const Divider(height: 1, color: Color(0xFFECEAE4)),
 
-            // Filter 3: Drop Range (15.0 km)
+            // 3. Drop Range (15.0 km)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
               child: Column(
                 children: [
                   Row(
@@ -1201,10 +1206,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: const Icon(
                           Icons.route_rounded,
                           color: Color(0xFF5E35B1),
-                          size: 20,
+                          size: 18,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1212,22 +1217,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             Text(
                               'Drop Range (${p.maxDropKm.toStringAsFixed(1)} km)',
                               style: const TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               'ON karne par max ${p.maxDropKm.toStringAsFixed(1)} km drop limit lagegi',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 10.8,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 6),
                       _CustomPillSwitch(
                         value: p.dropRangeEnabled,
                         onChanged: (val) {
@@ -1238,7 +1245,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ],
                   ),
                   if (p.dropRangeEnabled) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     _RangeSliderWithBubble(
                       value: p.maxDropKm,
                       min: 1.0,
@@ -1256,9 +1263,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             const Divider(height: 1, color: Color(0xFFECEAE4)),
 
-            // Filter 4: Drop Location Area Filter
+            // 4. Drop Location Area Filter
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+              padding: const EdgeInsets.fromLTRB(14, 9, 10, 10),
               child: Column(
                 children: [
                   Row(
@@ -1268,10 +1275,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: const Icon(
                           Icons.pin_drop_rounded,
                           color: Color(0xFF2E7D32),
-                          size: 20,
+                          size: 18,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1279,22 +1286,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             const Text(
                               'Drop Location Area Filter',
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             const Text(
                               'ON karte hi Minimum Fare automatically OFF ho jayega',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11.2,
+                                fontSize: 10.5,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 4),
                       _CustomPillSwitch(
                         value: p.dropLocEnabled,
                         onChanged: (val) {
@@ -1319,45 +1328,48 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           }
                         },
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 2),
                       const Icon(
                         Icons.chevron_right_rounded,
                         color: Color(0xFF6B7280),
-                        size: 20,
+                        size: 18,
                       ),
                     ],
                   ),
                   if (p.dropLocEnabled) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     Padding(
                       padding: const EdgeInsets.only(right: 4),
-                      child: TextField(
-                        controller: _locControllers[p.keyName],
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: navyDark,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: 'Area dalein (jaise: Hoodi, Whitefield, KR Puram)',
-                          hintStyle: TextStyle(fontSize: 12.5, color: Colors.grey.shade500),
-                          prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 20),
-                          filled: true,
-                          fillColor: bgCream,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                      child: SizedBox(
+                        height: 36,
+                        child: TextField(
+                          controller: _locControllers[p.keyName],
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: navyDark,
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                          decoration: InputDecoration(
+                            hintText: 'Area dalein (jaise: Hoodi, Whitefield, KR Puram)',
+                            hintStyle: TextStyle(fontSize: 11.5, color: Colors.grey.shade500),
+                            prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
+                            filled: true,
+                            fillColor: bgCream,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                            ),
                           ),
+                          onChanged: (val) {
+                            p.dropLocations = val;
+                            _savePlatform(p);
+                          },
                         ),
-                        onChanged: (val) {
-                          p.dropLocations = val;
-                          _savePlatform(p);
-                        },
                       ),
                     ),
                   ],
@@ -1638,10 +1650,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Widget _buildBottomNavBar() {
     return Container(
-      height: 76,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.06),
@@ -1650,48 +1661,55 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ),
         ],
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 4),
+        child: SizedBox(
+          height: 66,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
             children: [
-              _buildNavItem(0, Icons.home_rounded, 'Home'),
-              _buildNavItem(1, Icons.assignment_outlined, 'Orders'),
-              const SizedBox(width: 64),
-              _buildNavItem(2, Icons.bar_chart_rounded, 'Logs'),
-              _buildNavItem(3, Icons.person_outline_rounded, 'Profile'),
-            ],
-          ),
-          Positioned(
-            top: -14,
-            child: GestureDetector(
-              onTap: _openQuickMasterSheet,
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: orangeAccent,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: orangeAccent.withOpacity(0.38),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildNavItem(0, Icons.home_rounded, 'Home'),
+                  _buildNavItem(1, Icons.assignment_outlined, 'Orders'),
+                  const SizedBox(width: 60),
+                  _buildNavItem(2, Icons.bar_chart_rounded, 'Logs'),
+                  _buildNavItem(3, Icons.person_outline_rounded, 'Profile'),
+                ],
+              ),
+              Positioned(
+                top: -15,
+                child: GestureDetector(
+                  onTap: _openQuickMasterSheet,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: orangeAccent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 3.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: orangeAccent.withOpacity(0.38),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.bolt_rounded,
-                  color: Colors.white,
-                  size: 34,
+                    child: const Icon(
+                      Icons.bolt_rounded,
+                      color: Colors.white,
+                      size: 32,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1702,21 +1720,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       return GestureDetector(
         onTap: () => setState(() => _bottomNavIdx = idx),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
           decoration: BoxDecoration(
             color: navyDark,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(13),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: orangeAccent, size: 22),
-              const SizedBox(height: 2),
+              Icon(icon, color: orangeAccent, size: 20),
+              const SizedBox(height: 1.5),
               Text(
                 label,
                 style: const TextStyle(
                   color: orangeAccent,
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1729,17 +1747,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       onTap: () => setState(() => _bottomNavIdx = idx),
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: navyDark, size: 22),
-            const SizedBox(height: 2),
+            Icon(icon, color: navyDark, size: 20),
+            const SizedBox(height: 1.5),
             Text(
               label,
               style: const TextStyle(
                 color: navyDark,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1766,16 +1784,16 @@ class _HeaderIconButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 38,
-        height: 38,
+        width: 35,
+        height: 35,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(11),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFE7E5DF)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.03),
-              blurRadius: 6,
+              blurRadius: 5,
               offset: const Offset(0, 2),
             ),
           ],
@@ -1783,14 +1801,14 @@ class _HeaderIconButton extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Icon(icon, color: const Color(0xFF162B49), size: 20),
+            Icon(icon, color: const Color(0xFF162B49), size: 19),
             if (showBadgeDot)
               Positioned(
-                top: 8,
-                right: 9,
+                top: 7,
+                right: 8,
                 child: Container(
-                  width: 7.5,
-                  height: 7.5,
+                  width: 7,
+                  height: 7,
                   decoration: BoxDecoration(
                     color: const Color(0xFFE53935),
                     shape: BoxShape.circle,
@@ -1814,11 +1832,11 @@ class _FilterSquareBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 38,
-      height: 38,
+      width: 34,
+      height: 34,
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(9),
       ),
       child: Center(child: child),
     );
@@ -1836,28 +1854,28 @@ class _CustomPillSwitch extends StatelessWidget {
     return GestureDetector(
       onTap: () => onChanged(!value),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: 52,
-        height: 30,
-        padding: const EdgeInsets.all(3),
+        duration: const Duration(milliseconds: 180),
+        width: 48,
+        height: 27,
+        padding: const EdgeInsets.all(2.5),
         decoration: BoxDecoration(
           color: value ? const Color(0xFFF47B1E) : const Color(0xFFCBD2D9),
           borderRadius: BorderRadius.circular(20),
         ),
         child: AnimatedAlign(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
-            width: 24,
-            height: 24,
+            width: 22,
+            height: 22,
             decoration: BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(0.16),
-                  blurRadius: 4,
+                  blurRadius: 3,
                   offset: const Offset(0, 1),
                 ),
               ],
@@ -1885,7 +1903,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
   });
 
   void _updateFromLocalX(double dx, double width) {
-    const horizontalPad = 14.0;
+    const horizontalPad = 12.0;
     final usable = (width - horizontalPad * 2).clamp(1.0, double.infinity);
     final ratio = ((dx - horizontalPad) / usable).clamp(0.0, 1.0);
     final raw = min + ratio * (max - min);
@@ -1900,10 +1918,10 @@ class _RangeSliderWithBubble extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        const pad = 14.0;
+        const pad = 12.0;
         final usable = width - pad * 2;
         final thumbX = pad + usable * ratio;
-        const bubbleW = 58.0;
+        const bubbleW = 54.0;
         final bubbleLeft = (thumbX - bubbleW / 2).clamp(0.0, width - bubbleW);
 
         return GestureDetector(
@@ -1913,7 +1931,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
           child: Column(
             children: [
               SizedBox(
-                height: 52,
+                height: 42,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -1922,17 +1940,17 @@ class _RangeSliderWithBubble extends StatelessWidget {
                       top: 0,
                       child: Container(
                         width: bubbleW,
-                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        padding: const EdgeInsets.symmetric(vertical: 2),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF47B1E),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         alignment: Alignment.center,
                         child: Text(
                           '${value.toStringAsFixed(1)} km',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -1941,9 +1959,9 @@ class _RangeSliderWithBubble extends StatelessWidget {
                     Positioned(
                       left: pad,
                       right: pad,
-                      top: 34,
+                      top: 27,
                       child: Container(
-                        height: 4,
+                        height: 3.5,
                         decoration: BoxDecoration(
                           color: const Color(0xFFD5D9DF),
                           borderRadius: BorderRadius.circular(4),
@@ -1953,14 +1971,14 @@ class _RangeSliderWithBubble extends StatelessWidget {
                     Positioned(
                       left: pad,
                       right: pad,
-                      top: 33,
+                      top: 26,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: List.generate(
                           10,
                           (_) => Container(
-                            width: 6,
-                            height: 6,
+                            width: 5,
+                            height: 5,
                             decoration: const BoxDecoration(
                               color: Color(0xFFBFC5CE),
                               shape: BoxShape.circle,
@@ -1972,9 +1990,9 @@ class _RangeSliderWithBubble extends StatelessWidget {
                     Positioned(
                       left: pad,
                       width: (thumbX - pad).clamp(0.0, usable),
-                      top: 33.5,
+                      top: 26.5,
                       child: Container(
-                        height: 5,
+                        height: 4.5,
                         decoration: BoxDecoration(
                           color: const Color(0xFFF47B1E),
                           borderRadius: BorderRadius.circular(4),
@@ -1982,20 +2000,20 @@ class _RangeSliderWithBubble extends StatelessWidget {
                       ),
                     ),
                     Positioned(
-                      left: thumbX - 11,
-                      top: 25,
+                      left: thumbX - 9.5,
+                      top: 19,
                       child: Container(
-                        width: 22,
-                        height: 22,
+                        width: 19,
+                        height: 19,
                         decoration: BoxDecoration(
                           color: const Color(0xFFF47B1E),
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2.5),
+                          border: Border.all(color: Colors.white, width: 2.2),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withOpacity(0.22),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
+                              blurRadius: 3,
+                              offset: const Offset(0, 1.5),
                             ),
                           ],
                         ),
@@ -2010,7 +2028,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
                   Text(
                     '${min.toStringAsFixed(1)} km',
                     style: const TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF162B49),
                     ),
@@ -2018,7 +2036,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
                   Text(
                     '${max.toStringAsFixed(1)} km',
                     style: const TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF162B49),
                     ),
@@ -2033,78 +2051,239 @@ class _RangeSliderWithBubble extends StatelessWidget {
   }
 }
 
-class _RiderBannerPainter extends CustomPainter {
+class _DeliveryBikerBannerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final cityPaint = Paint()..color = const Color(0xFFEAE4D9).withOpacity(0.8);
+    // 1. Soft City Skyline Silhouettes
+    final buildingLight = Paint()..color = const Color(0xFFE9E4DA).withOpacity(0.85);
+    final buildingMid = Paint()..color = const Color(0xFFDFD9CD).withOpacity(0.75);
 
-    // City skyline silhouettes
-    canvas.drawRect(Rect.fromLTWH(16, 36, 22, size.height - 36), cityPaint);
-    canvas.drawRect(Rect.fromLTWH(42, 16, 28, size.height - 16), cityPaint);
-    canvas.drawRect(Rect.fromLTWH(76, 42, 20, size.height - 42), cityPaint);
-    canvas.drawRect(Rect.fromLTWH(102, 22, 32, size.height - 22), cityPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(10, 34, 22, size.height - 34),
+        topLeft: const Radius.circular(3),
+        topRight: const Radius.circular(3),
+      ),
+      buildingLight,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(36, 14, 28, size.height - 14),
+        topLeft: const Radius.circular(4),
+        topRight: const Radius.circular(4),
+      ),
+      buildingMid,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(70, 28, 24, size.height - 28),
+        topLeft: const Radius.circular(3),
+        topRight: const Radius.circular(3),
+      ),
+      buildingLight,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(102, 16, 36, size.height - 16),
+        topLeft: const Radius.circular(4),
+        topRight: const Radius.circular(4),
+      ),
+      buildingMid,
+    );
 
-    // Red map pin floating
+    // 2. Floating Red Location Pin
+    final pinShadow = Paint()..color = Colors.black.withOpacity(0.10);
+    canvas.drawOval(const Rect.fromLTWH(19, 54, 16, 5), pinShadow);
+
     final pinPaint = Paint()..color = const Color(0xFFE53935);
-    canvas.drawCircle(const Offset(34, 48), 9.5, pinPaint);
+    canvas.drawCircle(const Offset(27, 36), 8.5, pinPaint);
     final pinTip = Path()
-      ..moveTo(25.5, 51)
-      ..lineTo(34, 65)
-      ..lineTo(42.5, 51)
+      ..moveTo(19.5, 39)
+      ..lineTo(27, 52)
+      ..lineTo(34.5, 39)
       ..close();
     canvas.drawPath(pinTip, pinPaint);
-    canvas.drawCircle(const Offset(34, 48), 3.8, Paint()..color = Colors.white);
+    canvas.drawCircle(const Offset(27, 36), 3.4, Paint()..color = Colors.white);
 
-    final scooterOrange = Paint()..color = const Color(0xFFF47B1E);
-    final darkNavy = Paint()..color = const Color(0xFF283D58);
-    final yellowHelmet = Paint()..color = const Color(0xFFFFB300);
+    // 3. Scooter Front Apron, Headlight & Handlebar
+    final scooterOrange = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFFF9838), Color(0xFFF47B1E), Color(0xFFD9620B)],
+      ).createShader(Rect.fromLTWH(38, 62, 95, size.height - 62));
 
-    // Scooter front & lower body
-    final scooterPath = Path()
-      ..moveTo(42, size.height)
-      ..quadraticBezierTo(48, 86, 68, 88)
-      ..lineTo(132, 96)
+    // Scooter front curved shield + footboard
+    final scooterBody = Path()
+      ..moveTo(41, size.height)
+      ..quadraticBezierTo(39, 76, 53, 68)
+      ..lineTo(66, 68)
+      ..quadraticBezierTo(65, 88, 86, 90)
+      ..lineTo(132, 93)
       ..lineTo(132, size.height)
       ..close();
-    canvas.drawPath(scooterPath, scooterOrange);
+    canvas.drawPath(scooterBody, scooterOrange);
 
-    // Handlebar mirror & grip
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(45, 73, 22, 8), const Radius.circular(4)),
-      darkNavy,
+    // Scooter front accent stripe
+    final stripePaint = Paint()
+      ..color = const Color(0xFFFFD54F)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke;
+    final stripePath = Path()
+      ..moveTo(46, size.height - 2)
+      ..quadraticBezierTo(45, 81, 55, 73);
+    canvas.drawPath(stripePath, stripePaint);
+
+    // Headlight on scooter nose
+    canvas.drawOval(
+      const Rect.fromLTWH(41, 72, 6, 10),
+      Paint()..color = const Color(0xFFFFF9C4),
     );
 
-    // Rider torso jacket
-    final jacketPath = Path()
-      ..moveTo(73, 52)
-      ..quadraticBezierTo(96, 52, 102, 90)
-      ..lineTo(66, 94)
-      ..close();
-    canvas.drawPath(jacketPath, darkNavy);
-
-    // Arm reaching handlebar
-    final armPaint = Paint()
-      ..color = const Color(0xFF334C6C)
-      ..strokeWidth = 10
+    // Side Mirror & Handlebar
+    final darkMetal = Paint()
+      ..color = const Color(0xFF162B49)
+      ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(80, 62), const Offset(55, 78), armPaint);
+    canvas.drawLine(const Offset(56, 67), const Offset(52, 54), darkMetal);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(45, 51, 11, 6), const Radius.circular(3)),
+      Paint()..color = const Color(0xFF1E3557),
+    );
+    // Handlebar grip
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(51, 64, 16, 6.5), const Radius.circular(3.5)),
+      Paint()..color = const Color(0xFF162B49),
+    );
 
-    // Rider head & yellow helmet
-    canvas.drawCircle(const Offset(80, 38), 13, Paint()..color = const Color(0xFFF3C6A5));
-    final helmetPath = Path()
-      ..addArc(Rect.fromCircle(center: const Offset(81, 36), radius: 15), 2.7, 3.7);
-    canvas.drawPath(helmetPath, yellowHelmet);
+    // 4. Rider Legs & Navy Jacket
+    final pantsPaint = Paint()..color = const Color(0xFF162B49);
+    final pantsPath = Path()
+      ..moveTo(74, 74)
+      ..lineTo(96, 74)
+      ..lineTo(92, 96)
+      ..lineTo(67, 96)
+      ..close();
+    canvas.drawPath(pantsPath, pantsPaint);
 
-    // Orange delivery bag
-    final bagRect = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(98, 46, 38, 46),
+    final jacketPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF284773), Color(0xFF162B49)],
+      ).createShader(const Rect.fromLTWH(68, 40, 36, 42));
+
+    final jacketPath = Path()
+      ..moveTo(74, 42)
+      ..quadraticBezierTo(94, 41, 98, 76)
+      ..lineTo(69, 77)
+      ..quadraticBezierTo(68, 56, 74, 42)
+      ..close();
+    canvas.drawPath(jacketPath, jacketPaint);
+
+    // Rider Arm reaching Handlebar
+    final sleevePaint = Paint()
+      ..color = const Color(0xFF2B4C7A)
+      ..strokeWidth = 9.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(81, 50), const Offset(59, 66), sleevePaint);
+
+    // Hand/Glove on handlebar
+    canvas.drawCircle(const Offset(58, 66), 4.2, Paint()..color = const Color(0xFF162B49));
+
+    // 5. Rider Head & Yellow Helmet with Visor
+    // Neck
+    canvas.drawRect(const Rect.fromLTWH(78, 36, 8, 8), Paint()..color = const Color(0xFFE5B08A));
+
+    // Face profile facing left
+    canvas.drawCircle(const Offset(80, 29), 11.5, Paint()..color = const Color(0xFFF4C29F));
+    // Nose bump
+    final nosePath = Path()
+      ..moveTo(69, 28)
+      ..lineTo(66.5, 31)
+      ..lineTo(69.5, 32.5)
+      ..close();
+    canvas.drawPath(nosePath, Paint()..color = const Color(0xFFF4C29F));
+
+    // Yellow Helmet Dome
+    final helmetPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFFFD54F), Color(0xFFFFB300), Color(0xFFFB8C00)],
+      ).createShader(const Rect.fromLTWH(68, 13, 28, 26));
+
+    final helmetDome = Path()
+      ..moveTo(69, 25)
+      ..cubicTo(69, 13, 94, 13, 94, 27)
+      ..cubicTo(94, 34, 89, 38, 82, 37)
+      ..lineTo(82, 27)
+      ..close();
+    canvas.drawPath(helmetDome, helmetPaint);
+
+    // Dark Tinted Visor
+    final visorPath = Path()
+      ..moveTo(68, 24)
+      ..quadraticBezierTo(75, 22, 81, 25)
+      ..lineTo(79, 30)
+      ..quadraticBezierTo(72, 29, 67.5, 27)
+      ..close();
+    canvas.drawPath(visorPath, Paint()..color = const Color(0xFF1E293B));
+
+    // Helmet chin strap
+    canvas.drawLine(
+      const Offset(81, 32),
+      const Offset(78, 39),
+      Paint()
+        ..color = const Color(0xFF162B49)
+        ..strokeWidth = 2,
+    );
+
+    // 6. Orange Delivery Backpack with White Location Pin Badge
+    // Backpack shoulder strap
+    canvas.drawLine(
+      const Offset(96, 46),
+      const Offset(84, 58),
+      Paint()
+        ..color = const Color(0xFF102038)
+        ..strokeWidth = 3.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Main bag body
+    final bagPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFFF922E), Color(0xFFF47B1E), Color(0xFFD86008)],
+      ).createShader(const Rect.fromLTWH(96, 38, 38, 46));
+
+    final bagRRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(96, 38, 38, 46),
       const Radius.circular(8),
     );
-    canvas.drawRRect(bagRect, scooterOrange);
+    canvas.drawRRect(bagRRect, bagPaint);
 
-    // White pin icon on delivery bag
-    canvas.drawCircle(const Offset(117, 66), 7, Paint()..color = Colors.white);
-    canvas.drawCircle(const Offset(117, 66), 3, scooterOrange);
+    // Top flap seam line on delivery bag
+    canvas.drawLine(
+      const Offset(97, 48),
+      const Offset(133, 48),
+      Paint()
+        ..color = const Color(0xFFC85404)
+        ..strokeWidth = 1.6,
+    );
+
+    // White circular badge on bag
+    canvas.drawCircle(const Offset(115, 63), 9, Paint()..color = Colors.white);
+    // Orange pin inside white badge
+    canvas.drawCircle(const Offset(115, 61.5), 3.6, Paint()..color = const Color(0xFFF47B1E));
+    final bagPinTip = Path()
+      ..moveTo(111.8, 63)
+      ..lineTo(115, 68.5)
+      ..lineTo(118.2, 63)
+      ..close();
+    canvas.drawPath(bagPinTip, Paint()..color = const Color(0xFFF47B1E));
+    canvas.drawCircle(const Offset(115, 61.5), 1.4, Paint()..color = Colors.white);
   }
 
   @override
