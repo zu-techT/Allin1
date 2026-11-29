@@ -95,11 +95,6 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -f android/app/build.gradle.kts ]; then
             echo "Configuring persistent Android release signing..."
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
-            printf '%s\n' \
-              "storePassword=$ANDROID_STORE_PASSWORD" \
-              "keyPassword=$ANDROID_KEY_PASSWORD" \
-              "keyAlias=$ANDROID_KEY_ALIAS" \
-              "storeFile=upload-keystore.jks" > android/key.properties
             python3 - << 'PYEOF'
           import re
           p = "android/app/build.gradle.kts"
@@ -108,15 +103,10 @@ jobs:
               signing_block = (
                   '    signingConfigs {\n'
                   '        create("release") {\n'
-                  '            val props = java.util.Properties()\n'
-                  '            val propsFile = rootProject.file("key.properties")\n'
-                  '            if (propsFile.exists()) {\n'
-                  '                propsFile.inputStream().use { props.load(it) }\n'
-                  '            }\n'
-                  '            keyAlias = props.getProperty("keyAlias")\n'
-                  '            keyPassword = props.getProperty("keyPassword")\n'
-                  '            storeFile = props.getProperty("storeFile")?.let { file(it) }\n'
-                  '            storePassword = props.getProperty("storePassword")\n'
+                  '            keyAlias = System.getenv("ANDROID_KEY_ALIAS")\n'
+                  '            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")\n'
+                  '            storeFile = file("upload-keystore.jks")\n'
+                  '            storePassword = System.getenv("ANDROID_STORE_PASSWORD")\n'
                   '        }\n'
                   '    }\n\n'
               )
@@ -147,6 +137,9 @@ jobs:
       - name: Build Release APK
         env:
           RIDOVEXA_SERVER_URL: ${{ vars.RIDOVEXA_SERVER_URL }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release --dart-define=RIDOVEXA_SERVER_URL="${RIDOVEXA_SERVER_URL}"
           keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA1:|SHA256:" || true
