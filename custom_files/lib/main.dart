@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -10,7 +10,7 @@ void main() {
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
+      statusBarIconBrightness: Brightness.light,
     ),
   );
   runApp(const AutoOrderApp());
@@ -34,9 +34,355 @@ class AutoOrderApp extends StatelessWidget {
           surface: Colors.white,
         ),
       ),
-      home: const MainShellScreen(),
+      home: const SplashIntroScreen(),
     );
   }
+}
+
+class SplashIntroScreen extends StatefulWidget {
+  const SplashIntroScreen({super.key});
+
+  @override
+  State<SplashIntroScreen> createState() => _SplashIntroScreenState();
+}
+
+class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProviderStateMixin {
+  static const _channel = MethodChannel('com.autoaccept.ride_auto_accept/accessibility');
+
+  late AnimationController _entryController;
+  late AnimationController _radarController;
+  late Animation<double> _logoScale;
+  late Animation<double> _textFade;
+  late Animation<Offset> _textSlide;
+  late Animation<double> _progressAnim;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1750),
+    );
+
+    _radarController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+
+    _logoScale = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOutBack),
+    );
+
+    _textFade = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.25, 0.65, curve: Curves.easeOut),
+    );
+
+    _textSlide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.25, 0.65, curve: Curves.easeOutCubic),
+    ));
+
+    _progressAnim = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0.15, 0.95, curve: Curves.easeInOutCubic),
+    );
+
+    _triggerStartupSequence();
+  }
+
+  Future<void> _triggerStartupSequence() async {
+    try {
+      await _channel.invokeMethod('playStartupSound');
+    } catch (_) {}
+
+    await _entryController.forward();
+    if (!mounted) return;
+
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+      ),
+    );
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 450),
+        pageBuilder: (_, __, ___) => const MainShellScreen(),
+        transitionsBuilder: (_, anim, __, child) {
+          return FadeTransition(opacity: anim, child: child);
+        },
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _entryController.dispose();
+    _radarController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const navyDeep = Color(0xFF0E1D34);
+    const navyMid = Color(0xFF162B49);
+    const orangeAccent = Color(0xFFF47B1E);
+
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.15),
+            radius: 1.15,
+            colors: [navyMid, navyDeep],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Spacer(flex: 3),
+              // Animated Radar + Orbital Emblem
+              SizedBox(
+                width: 210,
+                height: 210,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_radarController, _entryController]),
+                  builder: (context, child) {
+                    return CustomPaint(
+                      painter: _SplashRadarPainter(
+                        radarProgress: _radarController.value,
+                        spinProgress: _entryController.value,
+                      ),
+                      child: Center(
+                        child: ScaleTransition(
+                          scale: _logoScale,
+                          child: Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFFFF9838), orangeAccent],
+                              ),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 3),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: orangeAccent.withOpacity(0.55),
+                                  blurRadius: 28,
+                                  spreadRadius: 4,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.bolt_rounded,
+                              color: Colors.white,
+                              size: 54,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              // Brand Title & App Chips
+              FadeTransition(
+                opacity: _textFade,
+                child: SlideTransition(
+                  position: _textSlide,
+                  child: Column(
+                    children: [
+                      RichText(
+                        text: const TextSpan(
+                          style: TextStyle(
+                            fontSize: 27,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.4,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: 'Auto Order ',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            TextSpan(
+                              text: 'Accept',
+                              style: TextStyle(color: orangeAccent),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'SMART 24×7 DISPATCH AUTOMATION',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.6,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _splashPill('Porter', const Color(0xFF2979FF)),
+                          const SizedBox(width: 7),
+                          _splashPill('Rapido', const Color(0xFFFFC107)),
+                          const SizedBox(width: 7),
+                          _splashPill('Ola', const Color(0xFF4CAF50)),
+                          const SizedBox(width: 7),
+                          _splashPill('Uber', Colors.white),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const Spacer(flex: 3),
+
+              // Animated Progress Bar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 54),
+                child: AnimatedBuilder(
+                  animation: _progressAnim,
+                  builder: (_, __) {
+                    return Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: LinearProgressIndicator(
+                            value: _progressAnim.value,
+                            minHeight: 5,
+                            backgroundColor: Colors.white12,
+                            valueColor: const AlwaysStoppedAnimation<Color>(orangeAccent),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Initializing Accessibility Scanner...',
+                          style: TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 36),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _splashPill(String label, Color dotColor) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6.5,
+            height: 6.5,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SplashRadarPainter extends CustomPainter {
+  final double radarProgress;
+  final double spinProgress;
+
+  _SplashRadarPainter({
+    required this.radarProgress,
+    required this.spinProgress,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+
+    // 2 expanding concentric radar pulses
+    for (int i = 0; i < 2; i++) {
+      final p = (radarProgress + i * 0.5) % 1.0;
+      final radius = 48.0 + p * 56.0;
+      final opacity = (1.0 - p).clamp(0.0, 1.0) * 0.45;
+      final ringPaint = Paint()
+        ..color = const Color(0xFFF47B1E).withOpacity(opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2;
+      canvas.drawCircle(center, radius, ringPaint);
+    }
+
+    // Rotating dashed orbital ring
+    final orbitRadius = 64.0;
+    final orbitPaint = Paint()
+      ..color = Colors.white.withOpacity(0.28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+
+    final baseAngle = spinProgress * math.pi * 2.5;
+    for (int s = 0; s < 4; s++) {
+      final start = baseAngle + s * (math.pi / 2);
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: orbitRadius),
+        start,
+        0.85,
+        false,
+        orbitPaint,
+      );
+    }
+
+    // Orbiting glowing dot
+    final dotX = center.dx + orbitRadius * math.cos(baseAngle);
+    final dotY = center.dy + orbitRadius * math.sin(baseAngle);
+    canvas.drawCircle(
+      Offset(dotX, dotY),
+      4.5,
+      Paint()..color = const Color(0xFFFFC107),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplashRadarPainter oldDelegate) => true;
 }
 
 class VehicleCategoryInfo {
@@ -185,67 +531,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       supportedApps: ['porter'],
     ),
   ];
-
-  static const String _deliveryRiderSvg = '''
-<svg viewBox="0 0 190 135" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="bagGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FF9838"/>
-      <stop offset="100%" stop-color="#E8640C"/>
-    </linearGradient>
-    <linearGradient id="scootGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF8C2E"/>
-      <stop offset="100%" stop-color="#D95B08"/>
-    </linearGradient>
-    <linearGradient id="helmGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFD54F"/>
-      <stop offset="100%" stop-color="#F59E0B"/>
-    </linearGradient>
-  </defs>
-
-  <rect x="14" y="34" width="22" height="90" rx="2" fill="#E8E1D5" opacity="0.7"/>
-  <rect x="42" y="16" width="28" height="108" rx="2" fill="#E2D9C8" opacity="0.75"/>
-  <rect x="76" y="38" width="22" height="86" rx="2" fill="#E8E1D5" opacity="0.7"/>
-  <rect x="104" y="20" width="32" height="104" rx="2" fill="#DFD5C3" opacity="0.75"/>
-  <rect x="142" y="32" width="26" height="92" rx="2" fill="#E8E1D5" opacity="0.7"/>
-
-  <ellipse cx="102" cy="123" rx="68" ry="6" fill="#D5C8B4" opacity="0.7"/>
-
-  <path d="M36 28 C28.5 28 23 33.5 23 40.5 C23 49.5 36 61 36 61 C36 61 49 49.5 49 40.5 C49 33.5 43.5 28 36 28 Z" fill="#E53935"/>
-  <circle cx="36" cy="40.5" r="5" fill="#FFFFFF"/>
-
-  <circle cx="136" cy="108" r="14" fill="#1E293B"/>
-  <circle cx="136" cy="108" r="7" fill="#94A3B8"/>
-  <circle cx="136" cy="108" r="3" fill="#1E293B"/>
-
-  <circle cx="62" cy="108" r="14" fill="#1E293B"/>
-  <circle cx="62" cy="108" r="7" fill="#94A3B8"/>
-  <circle cx="62" cy="108" r="3" fill="#1E293B"/>
-  <path d="M68 78 L60 108 L66 108 L75 80 Z" fill="#334155"/>
-
-  <path d="M62 82 C62 68 72 62 82 64 L84 96 L112 96 L118 82 L152 84 C156 84 158 92 152 102 L72 104 C64 104 60 94 62 82 Z" fill="url(#scootGrad)"/>
-  <ellipse cx="63" cy="72" rx="4" ry="6" fill="#FFF9C4" stroke="#1E293B" stroke-width="1.5"/>
-  <rect x="68" y="58" width="16" height="6" rx="3" fill="#1E293B"/>
-  <line x1="76" y1="58" x2="73" y2="48" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
-  <ellipse cx="72" cy="47" rx="5.5" ry="3.2" fill="#1E293B"/>
-
-  <path d="M96 76 L86 96 L98 98 L108 78 Z" fill="#1E3A5F"/>
-  <rect x="82" y="95" width="16" height="6" rx="3" fill="#0F172A"/>
-
-  <path d="M88 44 C98 42 110 48 112 76 L88 78 C86 64 85 52 88 44 Z" fill="#162B49"/>
-  <path d="M96 50 L76 61" stroke="#223E66" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="75" cy="61" r="4" fill="#F1C29B"/>
-
-  <circle cx="94" cy="31" r="10.5" fill="#F1C29B"/>
-  <path d="M83 31 C83 20 92 16 101 18 C108 20 110 29 106 36 L95 36 L92 31 Z" fill="url(#helmGrad)"/>
-  <path d="M83 27 L93 27 L91 33 L83 32 Z" fill="#1E293B"/>
-
-  <rect x="110" y="38" width="38" height="44" rx="7" fill="url(#bagGrad)" stroke="#C25106" stroke-width="1.2"/>
-  <rect x="110" y="46" width="38" height="4" fill="#FFB74D" opacity="0.6"/>
-  <path d="M129 54 C124.5 54 121 57.5 121 61.5 C121 67 129 74 129 74 C129 74 137 67 137 61.5 C137 57.5 133.5 54 129 54 Z" fill="#FFFFFF"/>
-  <circle cx="129" cy="61.5" r="3" fill="#F47B1E"/>
-</svg>
-''';
 
   bool _accessibilityEnabled = false;
   bool _batteryIgnored = true;
@@ -777,7 +1062,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
                     Row(
                       children: [
                         Container(
@@ -811,10 +1095,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 16),
-
-                    // Step 1 Label
                     const Text(
                       '1. Kaun se Apps chalane hain? (Multi-Tick)',
                       style: TextStyle(
@@ -824,8 +1105,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ),
                     const SizedBox(height: 8),
-
-                    // 4 Multi-Tick App Cards
                     ..._allPlatforms.map((p) {
                       final isChecked = tempApps.contains(p.keyName);
                       return GestureDetector(
@@ -896,10 +1175,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       );
                     }),
-
                     const SizedBox(height: 12),
-
-                    // Step 2 Label: Vehicle Type Dropdown
                     const Text(
                       '2. Apna Vehicle Type Select Karein',
                       style: TextStyle(
@@ -909,7 +1185,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ),
                     const SizedBox(height: 8),
-
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                       decoration: BoxDecoration(
@@ -968,9 +1243,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 18),
-
                     SizedBox(
                       width: double.infinity,
                       height: 46,
@@ -1147,17 +1420,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             onTap: _openQuickMasterSheet,
           ),
           const SizedBox(width: 9),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: navyDark,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              _currentVehicleInfo.icon,
-              color: const Color(0xFFFFC107),
-              size: 21,
+          GestureDetector(
+            onTap: () => _channel.invokeMethod('playStartupSound'),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: navyDark,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                _currentVehicleInfo.icon,
+                color: const Color(0xFFFFC107),
+                size: 21,
+              ),
             ),
           ),
           const SizedBox(width: 9),
@@ -1209,9 +1485,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     return ListView(
       physics: const ClampingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 20),
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
       children: [
-        _buildHeroBannerCard(),
+        _LiveAutomationHeroBanner(vehicleInfo: _currentVehicleInfo),
         const SizedBox(height: 8),
         _buildAccessibilityNavyCard(),
         const SizedBox(height: 8),
@@ -1220,101 +1496,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         _buildStatsStripCard(activePlatform),
         const SizedBox(height: 8),
         _buildMainPlatformControlCard(activePlatform),
-      ],
-    );
-  }
-
-  Widget _buildHeroBannerCard() {
-    return Container(
-      height: 112,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xFFFFFDF9), Color(0xFFFBE9D4)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEDE4D7)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          children: [
-            Positioned(
-              right: 2,
-              top: 0,
-              bottom: 0,
-              width: 158,
-              child: SvgPicture.string(
-                _deliveryRiderSvg,
-                fit: BoxFit.contain,
-                alignment: Alignment.bottomRight,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(13, 9, 136, 9),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  RichText(
-                    text: const TextSpan(
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w900,
-                        fontStyle: FontStyle.italic,
-                      ),
-                      children: [
-                        TextSpan(
-                          text: 'Smart Order ',
-                          style: TextStyle(color: navyDark),
-                        ),
-                        TextSpan(
-                          text: 'Automation',
-                          style: TextStyle(color: orangeAccent),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _buildBannerBullet('Auto Scan & Accept Orders'),
-                  const SizedBox(height: 3),
-                  _buildBannerBullet('Vehicle: ${_currentVehicleInfo.shortLabel}'),
-                  const SizedBox(height: 3),
-                  _buildBannerBullet('Runs in Background (24×7)'),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBannerBullet(String text) {
-    return Row(
-      children: [
-        const Icon(Icons.check_circle_rounded, color: orangeAccent, size: 14),
-        const SizedBox(width: 5),
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF263548),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -1650,7 +1831,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         borderRadius: BorderRadius.circular(18),
         child: Column(
           children: [
-            // Top Navy Banner inside Card
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               color: navyDark,
@@ -1752,21 +1932,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
 
             if (!isVehicleSupported)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                color: const Color(0xFFFFF3E0),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline_rounded, color: Color(0xFFE65100), size: 17),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${_currentVehicleInfo.shortLabel} ${p.title} par nahi chalta. Vehicle change karne ke liye tap karein.',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFE65100)),
+              GestureDetector(
+                onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  color: const Color(0xFFFFF3E0),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded, color: Color(0xFFE65100), size: 17),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_currentVehicleInfo.shortLabel} ${p.title} par nahi chalta. Vehicle change karne ke liye tap karein.',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFE65100)),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
 
@@ -2048,7 +2231,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ),
 
-            // 4. Vehicle-Specific Sub-Toggles (Bike/Direct, Parcel, Delivery, Auto, Cab, etc.)
+            // 4. Vehicle-Specific Sub-Toggles
             for (int i = 0; i < p.subFilters.length; i++) ...[
               const Divider(height: 1, color: Color(0xFFECEAE4)),
               Padding(
@@ -2635,6 +2818,498 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       ),
     );
   }
+}
+
+class _LiveAutomationHeroBanner extends StatefulWidget {
+  final VehicleCategoryInfo vehicleInfo;
+
+  const _LiveAutomationHeroBanner({required this.vehicleInfo});
+
+  @override
+  State<_LiveAutomationHeroBanner> createState() => _LiveAutomationHeroBannerState();
+}
+
+class _LiveAutomationHeroBannerState extends State<_LiveAutomationHeroBanner>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _animController;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const navyDark = Color(0xFF162B49);
+    const orangeAccent = Color(0xFFF47B1E);
+
+    return Container(
+      height: 114,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFFFFFDF9), Color(0xFFFBE9D4)],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDE4D7)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          children: [
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: 175,
+              child: AnimatedBuilder(
+                animation: _animController,
+                builder: (_, __) {
+                  return CustomPaint(
+                    painter: _AdvancedVehicleScenePainter(
+                      t: _animController.value,
+                      vehicleId: widget.vehicleInfo.id,
+                    ),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(13, 9, 148, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  RichText(
+                    text: const TextSpan(
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w900,
+                        fontStyle: FontStyle.italic,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: 'Smart Order ',
+                          style: TextStyle(color: navyDark),
+                        ),
+                        TextSpan(
+                          text: 'Automation',
+                          style: TextStyle(color: orangeAccent),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _bullet('Auto Scan & Accept Orders'),
+                  const SizedBox(height: 3),
+                  _bullet('Vehicle: ${widget.vehicleInfo.shortLabel}'),
+                  const SizedBox(height: 3),
+                  _bullet('Runs in Background (24×7)'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bullet(String text) {
+    return Row(
+      children: [
+        const Icon(Icons.check_circle_rounded, color: Color(0xFFF47B1E), size: 14),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF263548),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AdvancedVehicleScenePainter extends CustomPainter {
+  final double t;
+  final String vehicleId;
+
+  _AdvancedVehicleScenePainter({
+    required this.t,
+    required this.vehicleId,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final twoPi = math.pi * 2;
+    final wheelAngle = -t * twoPi * 3.0; // Counter-clockwise spin for left-facing vehicles
+    final bounce = math.sin(t * twoPi * 4.0) * 1.4;
+
+    // 1. Parallax City Skyline
+    final skylinePaint = Paint()..color = const Color(0xFFE7DEC9).withOpacity(0.75);
+    final shift = (t * 48.0) % 48.0;
+    final buildings = [
+      [10.0, 32.0, 20.0],
+      [34.0, 16.0, 26.0],
+      [64.0, 38.0, 18.0],
+      [86.0, 20.0, 28.0],
+      [118.0, 30.0, 22.0],
+      [144.0, 18.0, 26.0],
+      [174.0, 34.0, 20.0],
+    ];
+    for (final b in buildings) {
+      final bx = b[0] - shift;
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(bx, b[1], b[2], h - b[1] - 12),
+          topLeft: const Radius.circular(3),
+          topRight: const Radius.circular(3),
+        ),
+        skylinePaint,
+      );
+    }
+
+    // 2. Road Surface & Moving Lane Dashes
+    final roadY = h - 13.0;
+    canvas.drawRect(
+      Rect.fromLTWH(0, roadY, w, 13),
+      Paint()..color = const Color(0xFF23354D).withOpacity(0.14),
+    );
+    final dashPaint = Paint()
+      ..color = const Color(0xFFF47B1E).withOpacity(0.55)
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+    final dashShift = (t * 60.0) % 24.0;
+    for (double dx = -24.0 + dashShift; dx < w; dx += 24.0) {
+      canvas.drawLine(Offset(dx, roadY + 6.5), Offset(dx + 11.0, roadY + 6.5), dashPaint);
+    }
+
+    // 3. Pulsing Radar & Floating Red GPS Pin
+    final pinBob = math.sin(t * twoPi * 2.0) * 3.0;
+    final pinCenter = Offset(34, 34 + pinBob);
+    final radarP = (t * 2.0) % 1.0;
+    canvas.drawCircle(
+      pinCenter,
+      8 + radarP * 16,
+      Paint()
+        ..color = const Color(0xFFE53935).withOpacity((1.0 - radarP) * 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+
+    final pinPaint = Paint()..color = const Color(0xFFE53935);
+    canvas.drawCircle(pinCenter, 8.5, pinPaint);
+    final pinTip = Path()
+      ..moveTo(pinCenter.dx - 7.5, pinCenter.dy + 3)
+      ..lineTo(pinCenter.dx, pinCenter.dy + 15)
+      ..lineTo(pinCenter.dx + 7.5, pinCenter.dy + 3)
+      ..close();
+    canvas.drawPath(pinTip, pinPaint);
+    canvas.drawCircle(pinCenter, 3.3, Paint()..color = Colors.white);
+
+    // 4. Speed Wind Streaks
+    final windPaint = Paint()
+      ..color = const Color(0xFFF47B1E).withOpacity(0.4)
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    final windOffset = (t * 45.0) % 30.0;
+    canvas.drawLine(Offset(135 + windOffset, 46), Offset(154 + windOffset, 46), windPaint);
+    canvas.drawLine(Offset(142 + windOffset, 60), Offset(164 + windOffset, 60), windPaint);
+
+    // 5. Render Dynamic Vehicle Based on User's Selection
+    canvas.save();
+    canvas.translate(0, bounce);
+
+    if (vehicleId == 'cab_mini' || vehicleId == 'cab_suv') {
+      _drawAnimatedCab(canvas, roadY, wheelAngle, isSuv: vehicleId == 'cab_suv');
+    } else if (vehicleId == '3w') {
+      _drawAnimatedAutoRickshaw(canvas, roadY, wheelAngle);
+    } else if (vehicleId == 'truck_mini' || vehicleId == 'truck_heavy') {
+      _drawAnimatedTruck(canvas, roadY, wheelAngle, isHeavy: vehicleId == 'truck_heavy');
+    } else {
+      _drawAnimatedTwoWheeler(canvas, roadY, wheelAngle);
+    }
+
+    canvas.restore();
+
+    // 6. Futuristic Scanning Laser Sweep across Vehicle
+    final scanX = 48.0 + ((math.sin(t * twoPi) + 1.0) / 2.0) * 108.0;
+    final scanShader = LinearGradient(
+      colors: [
+        const Color(0xFFF47B1E).withOpacity(0.0),
+        const Color(0xFFF47B1E).withOpacity(0.32),
+        const Color(0xFFFFD54F).withOpacity(0.55),
+        const Color(0xFFF47B1E).withOpacity(0.0),
+      ],
+    ).createShader(Rect.fromLTWH(scanX - 14, 14, 28, h - 24));
+
+    canvas.drawRect(
+      Rect.fromLTWH(scanX - 14, 14, 28, h - 24),
+      Paint()..shader = scanShader,
+    );
+  }
+
+  void _drawSpinningWheel(Canvas canvas, Offset center, double radius, double angle) {
+    // Tire
+    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF162B49));
+    // Rim
+    canvas.drawCircle(center, radius * 0.54, Paint()..color = const Color(0xFFE2E8F0));
+    // Rotating Spokes
+    final spokePaint = Paint()
+      ..color = const Color(0xFF162B49)
+      ..strokeWidth = 1.6;
+    for (int i = 0; i < 4; i++) {
+      final a = angle + i * (math.pi / 4);
+      canvas.drawLine(
+        Offset(center.dx + math.cos(a) * radius * 0.5, center.dy + math.sin(a) * radius * 0.5),
+        Offset(center.dx - math.cos(a) * radius * 0.5, center.dy - math.sin(a) * radius * 0.5),
+        spokePaint,
+      );
+    }
+    canvas.drawCircle(center, radius * 0.22, Paint()..color = const Color(0xFFF47B1E));
+  }
+
+  void _drawHeadlightCone(Canvas canvas, Offset origin) {
+    final cone = Path()
+      ..moveTo(origin.dx, origin.dy - 3)
+      ..lineTo(origin.dx - 34, origin.dy - 12)
+      ..lineTo(origin.dx - 34, origin.dy + 12)
+      ..lineTo(origin.dx, origin.dy + 3)
+      ..close();
+    final beamPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.centerRight,
+        end: Alignment.centerLeft,
+        colors: [
+          const Color(0xFFFFD54F).withOpacity(0.65),
+          const Color(0xFFFFD54F).withOpacity(0.0),
+        ],
+      ).createShader(Rect.fromLTWH(origin.dx - 34, origin.dy - 12, 34, 24));
+    canvas.drawPath(cone, beamPaint);
+  }
+
+  void _drawAnimatedTwoWheeler(Canvas canvas, double roadY, double wheelAngle) {
+    final orangePaint = Paint()..color = const Color(0xFFF47B1E);
+    final navyPaint = Paint()..color = const Color(0xFF162B49);
+
+    _drawHeadlightCone(canvas, const Offset(56, 62));
+
+    // Scooter Body
+    final scoot = Path()
+      ..moveTo(56, 68)
+      ..quadraticBezierTo(62, 54, 74, 56)
+      ..lineTo(78, 82)
+      ..lineTo(106, 82)
+      ..lineTo(114, 68)
+      ..lineTo(144, 70)
+      ..quadraticBezierTo(150, 82, 140, 88)
+      ..lineTo(66, 88)
+      ..close();
+    canvas.drawPath(scoot, orangePaint);
+
+    // Handlebar
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(64, 49, 14, 5), const Radius.circular(2.5)),
+      navyPaint,
+    );
+
+    // Rider Jacket
+    final jacket = Path()
+      ..moveTo(82, 36)
+      ..quadraticBezierTo(98, 35, 102, 64)
+      ..lineTo(80, 66)
+      ..close();
+    canvas.drawPath(jacket, navyPaint);
+
+    // Arm
+    canvas.drawLine(
+      const Offset(88, 43),
+      const Offset(70, 52),
+      Paint()
+        ..color = const Color(0xFF234069)
+        ..strokeWidth = 6.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Helmet
+    canvas.drawCircle(const Offset(87, 25), 9.5, Paint()..color = const Color(0xFFF1C29B));
+    final helm = Path()..addArc(Rect.fromCircle(center: const Offset(88, 24), radius: 10.5), 2.8, 3.6);
+    canvas.drawPath(helm, Paint()..color = const Color(0xFFFFB300));
+
+    // Orange Backpack
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(102, 31, 32, 37), const Radius.circular(6)),
+      orangePaint,
+    );
+    canvas.drawCircle(const Offset(118, 49), 5.5, Paint()..color = Colors.white);
+    canvas.drawCircle(const Offset(118, 49), 2.5, orangePaint);
+
+    // Spinning Wheels
+    _drawSpinningWheel(canvas, Offset(64, roadY - 11), 11, wheelAngle);
+    _drawSpinningWheel(canvas, Offset(132, roadY - 11), 11, wheelAngle);
+  }
+
+  void _drawAnimatedAutoRickshaw(Canvas canvas, double roadY, double wheelAngle) {
+    _drawHeadlightCone(canvas, const Offset(54, 68));
+
+    // Canopy Roof (Yellow/Orange)
+    final roof = Path()
+      ..moveTo(68, 30)
+      ..quadraticBezierTo(106, 26, 142, 32)
+      ..lineTo(146, 56)
+      ..lineTo(64, 56)
+      ..close();
+    canvas.drawPath(roof, Paint()..color = const Color(0xFFFFB300));
+
+    // Lower Body (Deep Navy & Green stripe)
+    final body = Path()
+      ..moveTo(54, 62)
+      ..lineTo(66, 54)
+      ..lineTo(146, 54)
+      ..lineTo(148, 86)
+      ..lineTo(54, 86)
+      ..close();
+    canvas.drawPath(body, Paint()..color = const Color(0xFF162B49));
+
+    // Cabin Window Cutout
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(96, 36, 36, 18), const Radius.circular(4)),
+      Paint()..color = const Color(0xFFFFF8E7),
+    );
+    // Windshield
+    canvas.drawLine(
+      const Offset(66, 32),
+      const Offset(58, 56),
+      Paint()
+        ..color = const Color(0xFF162B49)
+        ..strokeWidth = 3,
+    );
+
+    _drawSpinningWheel(canvas, Offset(64, roadY - 10), 10, wheelAngle);
+    _drawSpinningWheel(canvas, Offset(134, roadY - 10), 10, wheelAngle);
+  }
+
+  void _drawAnimatedCab(Canvas canvas, double roadY, double wheelAngle, {required bool isSuv}) {
+    _drawHeadlightCone(canvas, const Offset(46, 68));
+
+    final bodyPaint = Paint()..color = const Color(0xFF162B49);
+    final glassPaint = Paint()..color = const Color(0xFF93C5FD);
+    final roofTop = isSuv ? 34.0 : 38.0;
+    final rearX = isSuv ? 156.0 : 152.0;
+
+    // Car Silhouette
+    final car = Path()
+      ..moveTo(46, 72)
+      ..quadraticBezierTo(48, 58, 66, 56)
+      ..lineTo(84, roofTop)
+      ..lineTo(isSuv ? 148.0 : 134.0, roofTop)
+      ..lineTo(rearX, 56)
+      ..lineTo(rearX, 84)
+      ..lineTo(46, 84)
+      ..close();
+    canvas.drawPath(car, bodyPaint);
+
+    // Orange Side Livery Stripe
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(52, 65, rearX - 58, 5), const Radius.circular(2.5)),
+      Paint()..color = const Color(0xFFF47B1E),
+    );
+
+    // Windows
+    final win = Path()
+      ..moveTo(72, 54)
+      ..lineTo(87, roofTop + 4)
+      ..lineTo(isSuv ? 143.0 : 130.0, roofTop + 4)
+      ..lineTo(144, 54)
+      ..close();
+    canvas.drawPath(win, glassPaint);
+
+    // Glowing Taxi Top Sign
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(102, roofTop - 6, 20, 6), const Radius.circular(3)),
+      Paint()..color = const Color(0xFFFFC107),
+    );
+
+    _drawSpinningWheel(canvas, Offset(68, roadY - 11.5), 11.5, wheelAngle);
+    _drawSpinningWheel(canvas, Offset(134, roadY - 11.5), 11.5, wheelAngle);
+  }
+
+  void _drawAnimatedTruck(Canvas canvas, double roadY, double wheelAngle, {required bool isHeavy}) {
+    _drawHeadlightCone(canvas, const Offset(46, 68));
+
+    // Cargo Box (Vibrant Orange)
+    final boxLeft = isHeavy ? 80.0 : 84.0;
+    final boxWidth = isHeavy ? 76.0 : 68.0;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(boxLeft, 28, boxWidth, 50), const Radius.circular(5)),
+      Paint()..color = const Color(0xFFF47B1E),
+    );
+
+    // White Location Badge on Cargo Box
+    final badgeCenter = Offset(boxLeft + boxWidth / 2, 52);
+    canvas.drawCircle(badgeCenter, 9, Paint()..color = Colors.white);
+    canvas.drawCircle(badgeCenter, 4, Paint()..color = const Color(0xFFF47B1E));
+
+    // Driver Cabin (Deep Navy)
+    final cab = Path()
+      ..moveTo(46, 60)
+      ..lineTo(56, 38)
+      ..lineTo(boxLeft - 2, 38)
+      ..lineTo(boxLeft - 2, 78)
+      ..lineTo(46, 78)
+      ..close();
+    canvas.drawPath(cab, Paint()..color = const Color(0xFF162B49));
+
+    // Cabin Windshield
+    final wind = Path()
+      ..moveTo(50, 56)
+      ..lineTo(58, 42)
+      ..lineTo(72, 42)
+      ..lineTo(72, 56)
+      ..close();
+    canvas.drawPath(wind, Paint()..color = const Color(0xFF93C5FD));
+
+    // Chassis
+    canvas.drawRect(
+      Rect.fromLTWH(46, 78, (boxLeft + boxWidth) - 46, 6),
+      Paint()..color = const Color(0xFF0F172A),
+    );
+
+    _drawSpinningWheel(canvas, Offset(62, roadY - 11), 11, wheelAngle);
+    _drawSpinningWheel(canvas, Offset(132, roadY - 11), 11, wheelAngle);
+    if (isHeavy) {
+      _drawSpinningWheel(canvas, Offset(110, roadY - 11), 11, wheelAngle);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdvancedVehicleScenePainter oldDelegate) => true;
 }
 
 class _HeaderIconButton extends StatelessWidget {
