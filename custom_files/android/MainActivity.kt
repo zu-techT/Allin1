@@ -18,7 +18,10 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.autoaccept.ride_auto_accept/accessibility"
@@ -45,7 +48,7 @@ class MainActivity : FlutterActivity() {
                     result.success(isBatteryIgnored())
                 }
                 "playStartupSound" -> {
-                    playStartupChime()
+                    playZupStartupSound()
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -53,11 +56,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun playStartupChime() {
+    private fun playZupStartupSound() {
         try {
-            val wavFile = File(cacheDir, "startup_chime.wav")
+            val wavFile = File(cacheDir, "zup_whoosh_v2.wav")
             if (!wavFile.exists() || wavFile.length() < 1000L) {
-                generateHarmonicChimeWav(wavFile)
+                generateZupWhooshWav(wavFile)
             }
 
             mediaPlayer?.release()
@@ -65,11 +68,11 @@ class MainActivity : FlutterActivity() {
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setContentType(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION.let { AudioAttributes.CONTENT_TYPE_SONIFICATION })
                         .build()
                 )
                 setDataSource(wavFile.absolutePath)
-                setVolume(0.85f, 0.85f)
+                setVolume(0.95f, 0.95f)
                 setOnCompletionListener { mp ->
                     mp.release()
                     if (mediaPlayer === mp) mediaPlayer = null
@@ -81,40 +84,57 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun generateHarmonicChimeWav(targetFile: File) {
+    private fun generateZupWhooshWav(targetFile: File) {
         val sampleRate = 44100
-        val durationSec = 0.78
+        val durationSec = 0.72
         val numSamples = (sampleRate * durationSec).toInt()
         val pcmBytes = ByteArray(numSamples * 2)
         val buffer = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
 
-        // Ascending 4-note futuristic chime: C5 -> E5 -> G5 -> C6
-        data class NoteSpec(val startSec: Double, val endSec: Double, val freq: Double, val gain: Double)
-        val notes = listOf(
-            NoteSpec(0.00, 0.22, 523.25, 0.34),
-            NoteSpec(0.13, 0.36, 659.25, 0.34),
-            NoteSpec(0.26, 0.52, 783.99, 0.36),
-            NoteSpec(0.39, 0.78, 1046.50, 0.42)
-        )
+        val rng = Random(42)
+        var phaseMain = 0.0
+        var phaseSub = 0.0
+        var filteredNoise = 0.0
 
         for (i in 0 until numSamples) {
             val t = i.toDouble() / sampleRate
-            var sampleVal = 0.0
+            val norm = (t / durationSec).coerceIn(0.0, 1.0)
 
-            for (n in notes) {
-                if (t in n.startSec..n.endSec) {
-                    val localT = t - n.startSec
-                    val noteLen = n.endSec - n.startSec
-                    val attack = (localT / 0.018).coerceIn(0.0, 1.0)
-                    val release = ((noteLen - localT) / (noteLen * 0.65)).coerceIn(0.0, 1.0)
-                    val env = attack * release * release
-                    val fundamental = sin(2.0 * PI * n.freq * localT)
-                    val overtone = 0.28 * sin(2.0 * PI * (n.freq * 2.0) * localT)
-                    sampleVal += n.gain * env * (fundamental + overtone)
-                }
+            // Fast "ZUPPPPP!" upward frequency sweep: 170 Hz -> 2150 Hz
+            val sweepCurve = norm.pow(0.62)
+            val freq = 170.0 * (2150.0 / 170.0).pow(sweepCurve)
+
+            phaseMain += 2.0 * PI * freq / sampleRate
+            phaseSub += 2.0 * PI * (freq * 0.5) / sampleRate
+
+            // Punchy attack + long smooth "pppp" air tail
+            val attack = (t / 0.025).coerceIn(0.0, 1.0)
+            val tailDecay = exp(-3.4 * norm)
+            val env = attack * tailDecay
+
+            // Synth zip core (fundamental + crisp harmonic)
+            val zipCore = 0.58 * sin(phaseMain) +
+                0.24 * sin(phaseMain * 2.0) +
+                0.22 * sin(phaseSub)
+
+            // Filtered air-rush noise for realistic "pppp" tail
+            val white = rng.nextDouble(-1.0, 1.0)
+            val alpha = (0.12 + 0.45 * sweepCurve).coerceIn(0.05, 0.85)
+            filteredNoise += alpha * (white - filteredNoise)
+            val airEnv = ((norm - 0.06) / 0.14).coerceIn(0.0, 1.0) * exp(-2.9 * norm)
+            val airWhoosh = 0.42 * filteredNoise * airEnv
+
+            // Subtle bright sparkle ping at the end of the zip
+            var sparkle = 0.0
+            if (t >= 0.24) {
+                val st = t - 0.24
+                val sEnv = (st / 0.015).coerceIn(0.0, 1.0) * exp(-7.5 * st)
+                sparkle = 0.26 * sEnv * sin(2.0 * PI * 1567.98 * st)
             }
 
-            val clamped = (sampleVal * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            val combined = (zipCore * env) + airWhoosh + sparkle
+            val clamped = (combined * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             buffer.putShort(clamped.toShort())
         }
 
