@@ -117,7 +117,6 @@ class AppLang {
       'perm_bat_title': '24×7 Background Battery',
       'perm_bat_on': 'Unrestricted Allowed',
       'perm_bat_off': 'Allow background run',
-      'profile_pkg_title': 'Target Driver App Package Names',
       'choose_lang_title': 'Choose App Language',
       'choose_lang_sub': 'Entire app will switch to your selected language',
       'quick_open_apps': 'Direct Open Driver Apps',
@@ -179,7 +178,6 @@ class AppLang {
       'perm_bat_title': '24×7 बैकग्राउंड बैटरी',
       'perm_bat_on': 'बिना रुकावट अनुमति प्राप्त',
       'perm_bat_off': 'बैकग्राउंड में चलने की अनुमति दें',
-      'profile_pkg_title': 'ड्राइवर ऐप पैकेज नाम',
       'choose_lang_title': 'ऐप की भाषा चुनें',
       'choose_lang_sub': 'पूरा एप्लीकेशन आपकी चुनी हुई भाषा में बदल जाएगा',
       'quick_open_apps': 'ड्राइवर ऐप सीधे खोलें',
@@ -241,7 +239,6 @@ class AppLang {
       'perm_bat_title': '24×7 ಹಿನ್ನೆಲೆ ಬ್ಯಾಟರಿ',
       'perm_bat_on': 'ನಿರ್ಬಂಧವಿಲ್ಲದೆ ಅನುಮತಿಸಲಾಗಿದೆ',
       'perm_bat_off': 'ಹಿನ್ನೆಲೆಯಲ್ಲಿ ನಡೆಯಲು ಅನುಮತಿಸಿ',
-      'profile_pkg_title': 'ಡ್ರೈವರ್ ಆ್ಯಪ್ ಪ್ಯಾಕೇಜ್ ಹೆಸರುಗಳು',
       'choose_lang_title': 'ಆ್ಯಪ್ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ',
       'choose_lang_sub': 'ಸಂಪೂರ್ಣ ಆ್ಯಪ್ ನಿಮ್ಮ ಆಯ್ಕೆಯ ಭಾಷೆಗೆ ಬದಲಾಗುತ್ತದೆ',
       'quick_open_apps': 'ಡ್ರೈವರ್ ಆ್ಯಪ್‌ಗಳನ್ನು ನೇರವಾಗಿ ತೆರೆಯಿರಿ',
@@ -303,7 +300,6 @@ class AppLang {
       'perm_bat_title': '24×7 బ్యాక్‌గ్రౌండ్ బ్యాటరీ',
       'perm_bat_on': 'అంతరాయం లేకుండా అనుమతించబడింది',
       'perm_bat_off': 'బ్యాక్‌గ్రౌండ్‌లో నడవడానికి అనుమతించండి',
-      'profile_pkg_title': 'డ్రైవర్ యాప్ ప్యాకేజీ పేర్లు',
       'choose_lang_title': 'యాప్ భాషను ఎంచుకోండి',
       'choose_lang_sub': 'మొత్తం యాప్ మీరు ఎంచుకున్న భాషలోకి మారుతుంది',
       'quick_open_apps': 'డ్రైవర్ యాప్‌లను నేరుగా తెరవండి',
@@ -609,19 +605,6 @@ class AppLang {
         return 'యాప్‌లు: $apps';
       default:
         return 'Apps: $apps';
-    }
-  }
-
-  static String pkgLabel(String lang, String plat) {
-    switch (lang) {
-      case 'hi':
-        return '$plat पैकेज';
-      case 'kn':
-        return '$plat ಪ್ಯಾಕೇಜ್';
-      case 'te':
-        return '$plat ప్యాకేజీ';
-      default:
-        return '$plat Package';
     }
   }
 
@@ -2007,7 +1990,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   late List<PlatformConfig> _allPlatforms;
   final Map<String, TextEditingController> _fareControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
-  final Map<String, TextEditingController> _pkgControllers = {};
 
   List<PlatformConfig> get _visiblePlatforms {
     final filtered = _allPlatforms.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
@@ -2060,7 +2042,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     for (final p in _allPlatforms) {
       _fareControllers[p.keyName] = TextEditingController(text: p.minFare);
       _locControllers[p.keyName] = TextEditingController(text: p.dropLocations);
-      _pkgControllers[p.keyName] = TextEditingController(text: p.packageName);
     }
 
     _initializeApp();
@@ -2079,9 +2060,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       c.dispose();
     }
     for (final c in _locControllers.values) {
-      c.dispose();
-    }
-    for (final c in _pkgControllers.values) {
       c.dispose();
     }
     super.dispose();
@@ -2394,7 +2372,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
         _fareControllers[p.keyName]?.text = p.minFare;
         _locControllers[p.keyName]?.text = p.dropLocations;
-        _pkgControllers[p.keyName]?.text = p.packageName;
       }
 
       if (_selectedPlatformIdx >= _visiblePlatforms.length) {
@@ -4613,7 +4590,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ),
         const SizedBox(height: 12),
 
-        // 4. Package Names Card
+        // 4. Direct Open Driver Apps Card (no package IDs shown)
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -4624,41 +4601,81 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                AppLang.tr(_lang, 'profile_pkg_title'),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: navyDark,
-                ),
+              Row(
+                children: [
+                  const Icon(Icons.rocket_launch_rounded, color: orangeAccent, size: 19),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      AppLang.tr(_lang, 'quick_open_apps'),
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: navyDark,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
-              ..._allPlatforms.map((p) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TextField(
-                      controller: _pkgControllers[p.keyName],
-                      style: const TextStyle(fontSize: 13, color: navyDark),
-                      decoration: InputDecoration(
-                        labelText: AppLang.pkgLabel(
-                          _lang,
-                          AppLang.platformName(_lang, p.keyName),
-                        ),
-                        filled: true,
-                        fillColor: bgCream,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        suffixIcon: IconButton(
-                          tooltip: AppLang.tr(_lang, 'open_btn'),
-                          icon: const Icon(Icons.open_in_new_rounded, color: orangeAccent, size: 20),
-                          onPressed: () => _launchDriverApp(p),
+              ..._allPlatforms.map((p) {
+                final installed = _installedApps[p.keyName] ?? false;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: bgCream,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE7E5DF)),
+                  ),
+                  child: Row(
+                    children: [
+                      _buildPlatformGlyph(p, isSelected: false, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppLang.platformName(_lang, p.keyName),
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: navyDark,
+                              ),
+                            ),
+                            Text(
+                              AppLang.platformSummary(_lang, p.keyName),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: Color(0xFF5E6D82),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      onChanged: (val) {
-                        p.packageName = val;
-                        _savePlatform(p);
-                        _refreshInstalledApps();
-                      },
-                    ),
-                  )),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: installed ? greenActive : navyDark,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _launchDriverApp(p),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                        label: Text(
+                          AppLang.tr(_lang, 'open_btn'),
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
             ],
           ),
         ),

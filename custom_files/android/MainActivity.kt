@@ -19,9 +19,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.exp
-import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.random.Random
+import kotlin.math.tanh
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.autoaccept.ride_auto_accept/accessibility"
@@ -48,7 +47,7 @@ class MainActivity : FlutterActivity() {
                     result.success(isBatteryIgnored())
                 }
                 "playStartupSound" -> {
-                    playZupStartupSound()
+                    playStartupChime()
                     result.success(true)
                 }
                 "launchApp" -> {
@@ -112,23 +111,26 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun playZupStartupSound() {
+    private fun playStartupChime() {
         try {
-            val wavFile = File(cacheDir, "zup_whoosh_v2.wav")
+            val oldFile = File(cacheDir, "zup_whoosh_v2.wav")
+            if (oldFile.exists()) oldFile.delete()
+
+            val wavFile = File(cacheDir, "ridovexa_chime_v3.wav")
             if (!wavFile.exists() || wavFile.length() < 1000L) {
-                generateZupWhooshWav(wavFile)
+                generateRidovexaChimeWav(wavFile)
             }
 
             mediaPlayer?.release()
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION.let { AudioAttributes.CONTENT_TYPE_SONIFICATION })
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 setDataSource(wavFile.absolutePath)
-                setVolume(0.95f, 0.95f)
+                setVolume(0.90f, 0.90f)
                 setOnCompletionListener { mp ->
                     mp.release()
                     if (mediaPlayer === mp) mediaPlayer = null
@@ -140,56 +142,50 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun generateZupWhooshWav(targetFile: File) {
+    private fun generateRidovexaChimeWav(targetFile: File) {
         val sampleRate = 44100
-        val durationSec = 0.72
+        val durationSec = 1.15
         val numSamples = (sampleRate * durationSec).toInt()
         val pcmBytes = ByteArray(numSamples * 2)
         val buffer = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
 
-        val rng = Random(42)
-        var phaseMain = 0.0
-        var phaseSub = 0.0
-        var filteredNoise = 0.0
+        // Warm ascending C-Major crystal bell-marimba arpeggio (C5 -> E5 -> G5 -> C6)
+        val noteStarts = doubleArrayOf(0.00, 0.095, 0.19, 0.295)
+        val noteFreqs = doubleArrayOf(523.25, 659.25, 783.99, 1046.50)
+        val noteAmps = doubleArrayOf(0.34, 0.34, 0.36, 0.44)
+        val noteDecays = doubleArrayOf(5.4, 5.0, 4.6, 3.1)
 
         for (i in 0 until numSamples) {
             val t = i.toDouble() / sampleRate
-            val norm = (t / durationSec).coerceIn(0.0, 1.0)
+            var mix = 0.0
 
-            // Fast "ZUPPPPP!" upward frequency sweep: 170 Hz -> 2150 Hz
-            val sweepCurve = norm.pow(0.62)
-            val freq = 170.0 * (2150.0 / 170.0).pow(sweepCurve)
-
-            phaseMain += 2.0 * PI * freq / sampleRate
-            phaseSub += 2.0 * PI * (freq * 0.5) / sampleRate
-
-            // Punchy attack + long smooth "pppp" air tail
-            val attack = (t / 0.025).coerceIn(0.0, 1.0)
-            val tailDecay = exp(-3.4 * norm)
-            val env = attack * tailDecay
-
-            // Synth zip core (fundamental + crisp harmonic)
-            val zipCore = 0.58 * sin(phaseMain) +
-                0.24 * sin(phaseMain * 2.0) +
-                0.22 * sin(phaseSub)
-
-            // Filtered air-rush noise for realistic "pppp" tail
-            val white = rng.nextDouble(-1.0, 1.0)
-            val alpha = (0.12 + 0.45 * sweepCurve).coerceIn(0.05, 0.85)
-            filteredNoise += alpha * (white - filteredNoise)
-            val airEnv = ((norm - 0.06) / 0.14).coerceIn(0.0, 1.0) * exp(-2.9 * norm)
-            val airWhoosh = 0.42 * filteredNoise * airEnv
-
-            // Subtle bright sparkle ping at the end of the zip
-            var sparkle = 0.0
-            if (t >= 0.24) {
-                val st = t - 0.24
-                val sEnv = (st / 0.015).coerceIn(0.0, 1.0) * exp(-7.5 * st)
-                sparkle = 0.26 * sEnv * sin(2.0 * PI * 1567.98 * st)
+            for (n in noteStarts.indices) {
+                val dt = t - noteStarts[n]
+                if (dt >= 0.0) {
+                    val attack = (dt / 0.009).coerceIn(0.0, 1.0)
+                    val env = attack * exp(-noteDecays[n] * dt)
+                    val f = noteFreqs[n]
+                    val tone = 0.76 * sin(2.0 * PI * f * dt) +
+                        0.18 * sin(2.0 * PI * (f * 2.0) * dt) * exp(-9.5 * dt) +
+                        0.06 * sin(2.0 * PI * (f * 3.0) * dt) * exp(-22.0 * dt)
+                    mix += noteAmps[n] * env * tone
+                }
             }
 
-            val combined = (zipCore * env) + airWhoosh + sparkle
-            val clamped = (combined * Short.MAX_VALUE).toInt()
+            // Soft warm harmonic pad beneath the arpeggio (C4 + G4)
+            if (t >= 0.12) {
+                val pt = t - 0.12
+                val padAttack = (pt / 0.12).coerceIn(0.0, 1.0)
+                val padEnv = padAttack * exp(-2.7 * pt)
+                val padTone = 0.55 * sin(2.0 * PI * 261.63 * pt) +
+                    0.45 * sin(2.0 * PI * 392.00 * pt)
+                mix += 0.11 * padEnv * padTone
+            }
+
+            // Smooth end fade-out to prevent trailing click
+            val endFade = ((durationSec - t) / 0.15).coerceIn(0.0, 1.0)
+            val shaped = tanh(mix * 0.95) * 0.85 * endFade
+            val clamped = (shaped * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             buffer.putShort(clamped.toShort())
         }
