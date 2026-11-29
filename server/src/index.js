@@ -10,6 +10,7 @@ const db = require('./db');
 const firebase = require('./firebase');
 const publicRoutes = require('./routes/public');
 const adminRoutes = require('./routes/admin');
+const paymentRoutes = require('./routes/payment');
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.use(
 );
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Static assets & Web Apps
 const publicDir = path.join(__dirname, '..', 'public');
@@ -32,6 +34,7 @@ app.use('/admin', express.static(path.join(publicDir, 'admin')));
 // API routes
 app.use('/api', publicRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/payment', paymentRoutes);
 
 // Root serves the Live RIDOVEXA User Web App
 app.get('/', (_req, res) => {

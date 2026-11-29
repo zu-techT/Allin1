@@ -3774,6 +3774,51 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
           ),
         ],
+        if (cloud.isSubscriptionLocked) ...[
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: _showSubscriptionPlansSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3E0),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: orangeAccent.withOpacity(0.7)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.workspace_premium_rounded, color: orangeAccent, size: 22),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Text(
+                      'Free limit reached or subscription required — Tap to unlock with UPI',
+                      style: TextStyle(
+                        fontSize: 11.8,
+                        fontWeight: FontWeight.w800,
+                        color: navyDark,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: orangeAccent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      'Upgrade',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         _buildQuickLaunchAppsCard(),
         const SizedBox(height: 8),
@@ -5437,7 +5482,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
               ),
               subtitle: Text(
-                '${user['email'] ?? ''} • Plan: $plan',
+                cloud.planExpiresAt != null && cloud.userPlan != 'free'
+                    ? '${user['email'] ?? ''} • $plan (${cloud.planRemainingDays}d left)'
+                    : '${user['email'] ?? ''} • Plan: $plan',
                 style: const TextStyle(fontSize: 11),
               ),
               trailing: TextButton(
@@ -5490,7 +5537,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Text(
-                'Daily free quota reached or subscription needed. Contact RIDOVEXA admin to upgrade your plan.',
+                'Daily free quota reached or subscription needed. Upgrade instantly below via UPI.',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -5500,6 +5547,26 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
           ],
           const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: orangeAccent,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              onPressed: _showSubscriptionPlansSheet,
+              icon: const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 19),
+              label: Text(
+                cloud.userPlan == 'free'
+                    ? 'Upgrade Plan with UPI ⚡'
+                    : 'Manage / Extend $plan (${cloud.planRemainingDays}d left)',
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.8),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -5565,6 +5632,696 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ],
       ),
     );
+  }
+
+  String _formatDateShort(DateTime dt) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}';
+  }
+
+  Future<void> _showSubscriptionPlansSheet() async {
+    final cloud = RidovexaCloudService.instance;
+    final prefs = await SharedPreferences.getInstance();
+    final mobileController = TextEditingController(text: prefs.getString('payment_mobile') ?? '');
+
+    if (cloud.subscriptionPlans.isEmpty) {
+      await cloud.fetchSubscriptionPlans();
+    } else {
+      cloud.fetchSubscriptionPlans();
+    }
+
+    List<Map<String, dynamic>> history = [];
+    bool historyLoaded = false;
+    String? creatingPlanCode;
+    String? inlineError;
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            if (!historyLoaded && cloud.isSignedIn) {
+              historyLoaded = true;
+              cloud.fetchMyPayments().then((list) {
+                if (sheetCtx.mounted) {
+                  setSheetState(() => history = list);
+                }
+              });
+            }
+
+            final plans = cloud.subscriptionPlans.isNotEmpty
+                ? cloud.subscriptionPlans
+                : <Map<String, dynamic>>[
+                    {
+                      'code': 'trial',
+                      'name': 'Trial Pass',
+                      'grant_plan': 'trial',
+                      'price_inr': 99,
+                      'duration_days': 30,
+                      'badge': 'STARTER',
+                      'description': 'Start automatic order accept on all apps',
+                      'features': ['All 4 apps auto accept', 'Fare & range filters'],
+                    },
+                    {
+                      'code': 'vip',
+                      'name': 'VIP Pro',
+                      'grant_plan': 'vip',
+                      'price_inr': 199,
+                      'duration_days': 90,
+                      'badge': 'POPULAR',
+                      'description': '3 months unlimited auto accept',
+                      'features': ['Unlimited daily orders', 'Priority cloud updates'],
+                    },
+                    {
+                      'code': 'vip_yearly',
+                      'name': 'VIP Annual',
+                      'grant_plan': 'vip',
+                      'price_inr': 599,
+                      'duration_days': 365,
+                      'badge': 'BEST VALUE',
+                      'description': 'Full 1 year VIP pass',
+                      'features': ['365 days VIP access', 'All upcoming updates'],
+                    },
+                  ];
+
+            final currentPlan = cloud.userPlan.toUpperCase();
+            final exp = cloud.planExpiresAt;
+
+            Future<void> startCheckout(Map<String, dynamic> planObj) async {
+              final planCode = (planObj['code'] ?? '').toString();
+              setSheetState(() {
+                inlineError = null;
+                creatingPlanCode = planCode;
+              });
+
+              if (!cloud.isSignedIn) {
+                final signRes = await cloud.signInWithGoogle();
+                if (!sheetCtx.mounted) return;
+                if (signRes['ok'] != true) {
+                  setSheetState(() {
+                    creatingPlanCode = null;
+                    inlineError = (signRes['error'] ?? 'Please sign in with Google first.').toString();
+                  });
+                  return;
+                }
+                if (mounted) setState(() {});
+              }
+
+              final mobileText = mobileController.text.replaceAll(RegExp(r'\D'), '');
+              if (mobileText.length >= 10) {
+                await prefs.setString('payment_mobile', mobileText.substring(mobileText.length - 10));
+              }
+
+              final res = await cloud.createPaymentOrder(
+                planCode: planCode,
+                customerMobile: mobileText,
+              );
+
+              if (!sheetCtx.mounted) return;
+              setSheetState(() => creatingPlanCode = null);
+
+              if (res['ok'] != true) {
+                setSheetState(() {
+                  inlineError = (res['error'] ?? 'Payment creation failed.').toString();
+                });
+                return;
+              }
+
+              await _showUpiCheckoutDialog(res, planObj);
+              if (cloud.isSignedIn) {
+                final refreshed = await cloud.fetchMyPayments();
+                if (sheetCtx.mounted) setSheetState(() => history = refreshed);
+              }
+              if (mounted) setState(() {});
+            }
+
+            return Container(
+              height: MediaQuery.of(ctx).size.height * 0.88,
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                16 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              decoration: const BoxDecoration(
+                color: bgCream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD1D5DB),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: navyDark,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.workspace_premium_rounded, color: orangeAccent, size: 22),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'RIDOVEXA Plans & UPI Pay',
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w900,
+                                color: navyDark,
+                              ),
+                            ),
+                            Text(
+                              'Instant activation via GPay, PhonePe, Paytm or UPI QR',
+                              style: TextStyle(fontSize: 11, color: Color(0xFF5E6D82)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: navyDark),
+                        onPressed: () => Navigator.pop(sheetCtx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        // Current Account & Plan Banner
+                        Container(
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: navyDark,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: orangeAccent.withOpacity(0.45)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'CURRENT PLAN: $currentPlan',
+                                      style: const TextStyle(
+                                        color: orangeAccent,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.4,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      !cloud.isSignedIn
+                                          ? 'Sign in with Google to link your subscription'
+                                          : exp != null && cloud.userPlan != 'free'
+                                              ? 'Active until ${_formatDateShort(exp)} (${cloud.planRemainingDays} days left)'
+                                              : cloud.requireSubscription
+                                                  ? 'Today Free Usage: ${cloud.todayAcceptedCount}/${cloud.freeDailyLimit} orders'
+                                                  : 'All features active on ${cloud.remoteUser?['email'] ?? 'Account'}',
+                                      style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!cloud.isSignedIn)
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: orangeAccent,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: () async {
+                                    final r = await cloud.signInWithGoogle();
+                                    if (!sheetCtx.mounted) return;
+                                    setSheetState(() {
+                                      if (r['ok'] != true) {
+                                        inlineError = (r['error'] ?? 'Login failed').toString();
+                                      }
+                                    });
+                                    if (mounted) setState(() {});
+                                  },
+                                  child: const Text('Sign In', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: mobileController,
+                          keyboardType: TextInputType.phone,
+                          maxLength: 10,
+                          decoration: InputDecoration(
+                            counterText: '',
+                            filled: true,
+                            fillColor: Colors.white,
+                            prefixIcon: const Icon(Icons.phone_android_rounded, color: orangeAccent, size: 19),
+                            labelText: 'Mobile Number for UPI Receipt (Optional)',
+                            hintText: '10-digit mobile number',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                        ),
+                        if (inlineError != null) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEE2E2),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                            ),
+                            child: Text(
+                              inlineError!,
+                              style: const TextStyle(
+                                color: Color(0xFFB91C1C),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        ...plans.map((p) {
+                          final code = (p['code'] ?? '').toString();
+                          final name = (p['name'] ?? code).toString();
+                          final badge = (p['badge'] ?? '').toString().trim();
+                          final desc = (p['description'] ?? '').toString().trim();
+                          final priceNum = num.tryParse((p['price_inr'] ?? '0').toString()) ?? 0;
+                          final priceLabel = priceNum % 1 == 0
+                              ? priceNum.toInt().toString()
+                              : priceNum.toStringAsFixed(2);
+                          final days = int.tryParse((p['duration_days'] ?? '30').toString()) ?? 30;
+                          final features = (p['features'] is List)
+                              ? (p['features'] as List).map((e) => e.toString()).toList()
+                              : <String>[];
+                          final isBusy = creatingPlanCode == code;
+                          final isPopular = badge.toUpperCase().contains('POPULAR') ||
+                              badge.toUpperCase().contains('BEST') ||
+                              (p['grant_plan'] ?? '') == 'vip';
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isPopular ? orangeAccent : const Color(0xFFE5E7EB),
+                                width: isPopular ? 1.6 : 1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.04),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        name,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w900,
+                                          color: navyDark,
+                                        ),
+                                      ),
+                                    ),
+                                    if (badge.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: isPopular
+                                              ? orangeAccent.withOpacity(0.15)
+                                              : const Color(0xFFEFF6FF),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          badge.toUpperCase(),
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w900,
+                                            color: isPopular ? orangeAccent : navyDark,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '₹$priceLabel',
+                                      style: const TextStyle(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w900,
+                                        color: orangeAccent,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 3),
+                                      child: Text(
+                                        '/ $days Days',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF6B7280),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (desc.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    desc,
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+                                  ),
+                                ],
+                                if (features.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  ...features.map(
+                                    (f) => Padding(
+                                      padding: const EdgeInsets.only(bottom: 3),
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.check_circle_rounded, color: greenActive, size: 15),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              f,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: navyDark,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: isPopular ? orangeAccent : navyDark,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      padding: const EdgeInsets.symmetric(vertical: 11),
+                                    ),
+                                    onPressed: creatingPlanCode != null ? null : () => startCheckout(p),
+                                    icon: isBusy
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                          )
+                                        : const Icon(Icons.bolt_rounded, size: 18),
+                                    label: Text(
+                                      isBusy ? 'Creating UPI Order...' : 'Pay ₹$priceLabel with UPI',
+                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        if (history.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Recent Transactions',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: navyDark),
+                          ),
+                          const SizedBox(height: 6),
+                          ...history.take(5).map((h) {
+                            final st = (h['status'] ?? 'pending').toString();
+                            final stColor = st == 'success' || st == 'admin_grant'
+                                ? greenActive
+                                : st == 'pending'
+                                    ? orangeAccent
+                                    : Colors.red;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: const Color(0xFFE5E7EB)),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${(h['plan_code'] ?? h['plan'] ?? '').toString().toUpperCase()} • ₹${h['amount'] ?? 0}',
+                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: navyDark),
+                                        ),
+                                        Text(
+                                          (h['client_txn_id'] ?? '').toString(),
+                                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: stColor.withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      st.toUpperCase(),
+                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: stColor),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    mobileController.dispose();
+  }
+
+  Future<void> _showUpiCheckoutDialog(
+    Map<String, dynamic> order,
+    Map<String, dynamic> planObj,
+  ) async {
+    final cloud = RidovexaCloudService.instance;
+    final clientTxnId = (order['client_txn_id'] ?? '').toString();
+    final paymentUrl = (order['payment_url'] ?? '').toString().trim();
+    final upiIntent = (order['upi_intent'] ?? '').toString().trim();
+    final amountStr = (order['amount'] ?? planObj['price_inr'] ?? '').toString();
+    final planName = (planObj['name'] ?? 'Plan').toString();
+
+    String status = 'pending';
+    bool checking = false;
+    bool launchedOnce = false;
+    Timer? pollTimer;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            Future<void> pollNow() async {
+              if (checking || status != 'pending' || clientTxnId.isEmpty) return;
+              if (dlgCtx.mounted) setDlgState(() => checking = true);
+              final res = await cloud.checkPaymentStatus(clientTxnId);
+              if (!dlgCtx.mounted) return;
+              final nextStatus = (res['status'] ?? 'pending').toString().toLowerCase();
+              setDlgState(() {
+                checking = false;
+                if (nextStatus == 'success' || nextStatus == 'failed') {
+                  status = nextStatus;
+                  pollTimer?.cancel();
+                }
+              });
+              if (nextStatus == 'success' && mounted) {
+                setState(() {});
+              }
+            }
+
+            if (!launchedOnce) {
+              launchedOnce = true;
+              pollTimer = Timer.periodic(const Duration(seconds: 4), (_) => pollNow());
+              Future.microtask(() async {
+                if (upiIntent.isNotEmpty) {
+                  final ok = await cloud.openExternalUrl(upiIntent);
+                  if (!ok && paymentUrl.isNotEmpty) {
+                    await cloud.openExternalUrl(paymentUrl);
+                  }
+                } else if (paymentUrl.isNotEmpty) {
+                  await cloud.openExternalUrl(paymentUrl);
+                }
+              });
+            }
+
+            final isSuccess = status == 'success';
+            final isFailed = status == 'failed';
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                title: Row(
+                  children: [
+                    Icon(
+                      isSuccess
+                          ? Icons.verified_rounded
+                          : isFailed
+                              ? Icons.error_outline_rounded
+                              : Icons.qr_code_2_rounded,
+                      color: isSuccess ? greenActive : isFailed ? Colors.red : orangeAccent,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isSuccess
+                            ? 'Plan Activated!'
+                            : isFailed
+                                ? 'Payment Failed'
+                                : 'Complete UPI Payment',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                          color: navyDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isSuccess
+                          ? 'Thank you! Your $planName (₹$amountStr) is now active.'
+                          : isFailed
+                              ? 'Payment did not go through. Please try again.'
+                              : 'Complete ₹$amountStr payment for $planName in your UPI app, then return here. Status verifies automatically every 4s.',
+                      style: const TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF374151)),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F4F6),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Order ID: $clientTxnId',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: navyDark),
+                      ),
+                    ),
+                    if (!isSuccess && !isFailed) ...[
+                      const SizedBox(height: 12),
+                      if (upiIntent.isNotEmpty)
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: orangeAccent,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () => cloud.openExternalUrl(upiIntent),
+                            icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
+                            label: const Text('Open UPI App (GPay / PhonePe)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                          ),
+                        ),
+                      if (paymentUrl.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: navyDark,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () => cloud.openExternalUrl(paymentUrl),
+                            icon: const Icon(Icons.open_in_browser_rounded, size: 18),
+                            label: const Text('Open EkQR / QR Checkout Page', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+                actions: [
+                  if (!isSuccess && !isFailed)
+                    TextButton.icon(
+                      onPressed: checking ? null : pollNow,
+                      icon: checking
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(checking ? 'Checking...' : 'Verify Status'),
+                    ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isSuccess ? greenActive : navyDark,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () {
+                      pollTimer?.cancel();
+                      Navigator.pop(dlgCtx);
+                    },
+                    child: Text(isSuccess ? 'Awesome!' : 'Close'),
+                  ),
+                ],
+              );
+          },
+        );
+      },
+    );
+    pollTimer?.cancel();
   }
 
   Widget _buildBottomNavBar() {

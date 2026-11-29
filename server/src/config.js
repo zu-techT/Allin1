@@ -45,5 +45,13 @@ module.exports = {
   firebaseClientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim(),
   firebasePrivateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
   firebaseWebConfig: parseFirebaseWebConfig(),
+  ekqrApiKey: (process.env.EKQR_API_KEY || '').trim(),
+  publicBaseUrl: (
+    process.env.PUBLIC_BASE_URL ||
+    process.env.RAILWAY_STATIC_URL ||
+    'https://allin1-production-66cf2f2e.up.railway.app'
+  )
+    .trim()
+    .replace(/\/+$/, ''),
   serverVersion: '1.0.0',
 };

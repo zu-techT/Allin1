@@ -10,6 +10,12 @@
     rules: [],
     notifications: [],
     orders: [],
+    payments: [],
+    paymentStats: {},
+    paymentsFilter: 'all',
+    plans: [],
+    planSubscriberCounts: {},
+    ekqrConfigured: false,
   };
 
   function showToast(msg) {
@@ -94,13 +100,15 @@
 
   async function loadAll(toast = false) {
     try {
-      const [ov, usr, cfg, rls, ntf, ord] = await Promise.all([
+      const [ov, usr, cfg, rls, ntf, ord, pay, pln] = await Promise.all([
         api('/api/admin/overview'),
         api('/api/admin/users'),
         api('/api/admin/config'),
         api('/api/admin/rules'),
         api('/api/admin/notifications'),
         api('/api/admin/orders'),
+        api('/api/payment/admin/payments').catch(() => ({ payments: [], stats: {} })),
+        api('/api/payment/admin/plans').catch(() => ({ plans: [], subscriberCounts: {}, ekqrConfigured: false })),
       ]);
       state.overview = ov;
       state.users = usr.users || [];
@@ -108,6 +116,11 @@
       state.rules = rls.platformRules || [];
       state.notifications = ntf.notifications || [];
       state.orders = ord.orders || [];
+      state.payments = pay.payments || [];
+      state.paymentStats = pay.stats || {};
+      state.plans = pln.plans || [];
+      state.planSubscriberCounts = pln.subscriberCounts || {};
+      state.ekqrConfigured = Boolean(pln.ekqrConfigured);
 
       const dbPill = document.getElementById('pill-db');
       dbPill.textContent = ov.dbReady ? 'DB: PostgreSQL OK' : 'DB: Not Configured';
@@ -219,9 +232,18 @@
                     <td>
                       <select data-plan-user="${u.id}" style="width:125px;padding:6px;">
                         <option value="free" ${u.plan === 'free' ? 'selected' : ''}>Free</option>
-                        <option value="trial" ${u.plan === 'trial' ? 'selected' : ''}>Trial (7d)</option>
-                        <option value="vip" ${u.plan === 'vip' ? 'selected' : ''}>VIP (30d)</option>
+                        <option value="trial" ${u.plan === 'trial' ? 'selected' : ''}>Trial (30d)</option>
+                        <option value="vip" ${u.plan === 'vip' ? 'selected' : ''}>VIP (90d)</option>
                       </select>
+                      <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">
+                        ${
+                          u.plan === 'free'
+                            ? 'Free tier'
+                            : u.plan_expires_at
+                            ? `Exp: ${new Date(u.plan_expires_at).toLocaleDateString()}`
+                            : 'No expiry'
+                        }
+                      </div>
                     </td>
                     <td>
                       <span class="pill ${u.status === 'active' ? 'ok' : 'warn'}">${esc(u.status)}</span>
@@ -236,6 +258,7 @@
                             ? `<button class="btn btn-sm btn-dark" data-quick-push="${u.id}" data-name="${esc(u.display_name || u.email)}">🔔 Push</button>`
                             : ''
                         }
+                        <button class="btn btn-sm btn-orange" data-grant-user="${esc(u.id)}">🎁 Grant Plan</button>
                       </div>
                     </td>
                   </tr>`
@@ -245,7 +268,7 @@
         document.querySelectorAll('[data-plan-user]').forEach((sel) => {
           sel.onchange = async () => {
             const plan = sel.value;
-            const days = plan === 'trial' ? 7 : plan === 'vip' ? 30 : 0;
+            const days = plan === 'trial' ? 30 : plan === 'vip' ? 90 : 0;
             await api(`/api/admin/users/${sel.dataset.planUser}`, {
               method: 'PATCH',
               body: JSON.stringify({ plan, planExpiresDays: days }),
@@ -280,6 +303,10 @@
             showToast(`Push sent (${res.pushResult?.sentCount || 0} delivered)`);
             loadAll();
           };
+        });
+
+        document.querySelectorAll('[data-grant-user]').forEach((btn) => {
+          btn.onclick = () => openGrantModal(btn.dataset.grantUser);
         });
       };
       renderRows();
@@ -493,6 +520,307 @@
           </table>
         </div>
       `;
+    } else if (state.section === 'plans') {
+      titleEl.textContent = 'Plan & Subscription Management';
+      const c = state.config || {};
+      const counts = state.planSubscriberCounts || {};
+      const activeCount = state.plans.filter(p => p.is_active).length;
+      const webhookUrl = `${API_BASE || window.location.origin}/api/payment/callback`;
+
+      body.innerHTML = `
+        <div class="grid-4">
+          <div class="card">
+            <div class="kpi-lbl">Active Plans</div>
+            <div class="kpi-val" style="color:var(--orange);">${activeCount} / ${state.plans.length}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-lbl">VIP Drivers</div>
+            <div class="kpi-val" style="color:#86efac;">${counts.vip || 0}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-lbl">Trial Drivers</div>
+            <div class="kpi-val" style="color:#fcd34d;">${counts.trial || 0}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-lbl">EkQR UPI Gateway</div>
+            <div class="kpi-val" style="font-size:18px;color:${state.ekqrConfigured ? '#86efac' : '#fca5a5'};">
+              ${state.ekqrConfigured ? 'Connected ✓' : 'Key Missing'}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:16px;">
+          <form id="plan-gate-form" class="card">
+            <h3 style="margin-top:0;">Subscription Paywall & Quota Gate</h3>
+            <div class="toggle-row">
+              <span>Require Subscription Plan (Paywall ON/OFF)</span>
+              <input type="checkbox" id="pm-req-sub" ${c.require_subscription ? 'checked' : ''} />
+            </div>
+            <label class="field-lbl">Free Daily Auto-Accept Quota (0 = block free users completely)</label>
+            <input type="number" id="pm-free-limit" min="0" value="${c.free_daily_limit ?? 50}" />
+            <button type="submit" class="btn btn-orange" style="margin-top:14px;width:100%;">💾 Save Gate Settings Live</button>
+          </form>
+
+          <div class="card">
+            <h3 style="margin-top:0;">EkQR Webhook & Quick Actions</h3>
+            <label class="field-lbl">EkQR Webhook URL (paste into portal.ekqr.in)</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="text" id="pm-webhook-url" value="${esc(webhookUrl)}" readonly />
+              <button type="button" class="btn btn-dark btn-sm" id="btn-copy-webhook" style="white-space:nowrap;">📋 Copy</button>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5;">
+              Payments auto-activate user plans immediately on EkQR confirmation and sync live to the Android app.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+              <button type="button" class="btn btn-orange btn-sm" id="btn-new-plan">➕ Create New Plan</button>
+              <button type="button" class="btn btn-dark btn-sm" id="btn-plans-grant">🎁 Grant Plan to User</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <h3 style="margin:0;">App Subscription Plans (Shown Live in RIDOVEXA App)</h3>
+            <button class="btn btn-orange btn-sm" id="btn-add-plan-top">➕ Add Plan</button>
+          </div>
+          <div class="plan-cards-grid">
+            ${
+              state.plans.length === 0
+                ? '<div style="color:var(--muted);">No subscription plans configured yet.</div>'
+                : state.plans.map(pl => {
+                    const feats = Array.isArray(pl.features) ? pl.features : [];
+                    return `<div class="plan-admin-card ${pl.grant_plan === 'vip' ? 'is-vip' : ''} ${pl.is_active ? '' : 'is-hidden'}">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                        <div>
+                          <div style="font-weight:900;font-size:16px;">${esc(pl.name)}</div>
+                          <div style="font-size:11px;color:var(--muted);">code: <code>${esc(pl.code)}</code> • tier: <strong style="text-transform:uppercase;">${esc(pl.grant_plan)}</strong></div>
+                        </div>
+                        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                          <span class="pill ${pl.is_active ? 'ok' : 'warn'}">${pl.is_active ? 'ACTIVE' : 'HIDDEN'}</span>
+                          ${pl.badge ? `<span class="pill info">${esc(pl.badge)}</span>` : ''}
+                        </div>
+                      </div>
+                      <div class="plan-price-row">
+                        <span class="plan-price-big">₹${Number(pl.price_inr || 0).toLocaleString('en-IN')}</span>
+                        <span style="color:var(--muted);font-size:13px;">/ ${pl.duration_days} days</span>
+                      </div>
+                      ${pl.description ? `<div style="font-size:12px;color:#cbd5e1;">${esc(pl.description)}</div>` : ''}
+                      ${
+                        feats.length > 0
+                          ? `<ul class="plan-feat-list">${feats.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
+                          : '<div style="flex:1;"></div>'
+                      }
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                        <button class="btn btn-sm btn-dark" data-edit-plan="${pl.id}">✏️ Edit</button>
+                        <button class="btn btn-sm ${pl.is_active ? 'btn-dark' : 'btn-green'}" data-toggle-plan="${pl.id}" data-active="${pl.is_active ? '1' : '0'}">
+                          ${pl.is_active ? 'Hide' : 'Enable'}
+                        </button>
+                        <button class="btn btn-sm btn-red" data-del-plan="${pl.id}" data-name="${esc(pl.name)}">🗑</button>
+                      </div>
+                    </div>`;
+                  }).join('')
+            }
+          </div>
+        </div>
+      `;
+
+      document.getElementById('plan-gate-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/config', {
+            method: 'PUT',
+            body: JSON.stringify({
+              require_subscription: document.getElementById('pm-req-sub').checked,
+              free_daily_limit: Number(document.getElementById('pm-free-limit').value || 0),
+            }),
+          });
+          showToast('Subscription gate settings updated live!');
+          loadAll();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
+      document.getElementById('btn-copy-webhook')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(webhookUrl);
+        showToast('Webhook URL copied!');
+      });
+
+      document.getElementById('btn-new-plan')?.addEventListener('click', () => openPlanModal(null));
+      document.getElementById('btn-add-plan-top')?.addEventListener('click', () => openPlanModal(null));
+      document.getElementById('btn-plans-grant')?.addEventListener('click', () => openGrantModal(''));
+
+      document.querySelectorAll('[data-edit-plan]').forEach((btn) => {
+        btn.onclick = () => {
+          const found = state.plans.find((x) => String(x.id) === String(btn.dataset.editPlan));
+          if (found) openPlanModal(found);
+        };
+      });
+
+      document.querySelectorAll('[data-toggle-plan]').forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const nextActive = btn.dataset.active !== '1';
+            await api(`/api/payment/admin/plans/${btn.dataset.togglePlan}`, {
+              method: 'PUT',
+              body: JSON.stringify({ is_active: nextActive }),
+            });
+            showToast(nextActive ? 'Plan activated in app' : 'Plan hidden from app');
+            loadAll();
+          } catch (err) {
+            showToast(err.message);
+          }
+        };
+      });
+
+      document.querySelectorAll('[data-del-plan]').forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm(`Delete plan "${btn.dataset.name}"?`)) return;
+          try {
+            await api(`/api/payment/admin/plans/${btn.dataset.delPlan}`, { method: 'DELETE' });
+            showToast('Plan deleted');
+            loadAll();
+          } catch (err) {
+            showToast(err.message);
+          }
+        };
+      });
+    } else if (state.section === 'payments') {
+      titleEl.textContent = 'Payments & Revenue';
+
+      const all = state.payments;
+      const st = state.paymentStats || {};
+      const totalRevenue = st.total_revenue != null
+        ? Number(st.total_revenue)
+        : all.filter(p => p.status === 'success').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const countSuccess = st.total_success ?? all.filter(p => p.status === 'success').length;
+      const countPending = st.total_pending ?? all.filter(p => p.status === 'pending').length;
+      const countFailed  = st.total_failed  ?? all.filter(p => p.status === 'failed').length;
+
+      const filtered = state.paymentsFilter === 'all' ? all : all.filter(p => p.status === state.paymentsFilter);
+
+      const statusPill = (s) => {
+        const cls = s === 'success' ? 'ok' : s === 'pending' ? 'warn' : s === 'admin_grant' ? 'info' : 'err';
+        return `<span class="pill ${cls}">${esc(s)}</span>`;
+      };
+
+      body.innerHTML = `
+        <div class="grid-4">
+          <div class="card">
+            <div class="kpi-lbl">Total Revenue (₹)</div>
+            <div class="kpi-val" style="color:var(--orange);">₹${totalRevenue.toLocaleString('en-IN')}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-lbl">Successful Payments</div>
+            <div class="kpi-val" style="color:#86efac;">${countSuccess}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-lbl">Pending</div>
+            <div class="kpi-val" style="color:#fcd34d;">${countPending}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-lbl">Failed</div>
+            <div class="kpi-val" style="color:#fca5a5;">${countFailed}</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div class="filter-tabs">
+              <button class="filter-tab ${state.paymentsFilter === 'all'         ? 'active' : ''}" data-pf="all">All</button>
+              <button class="filter-tab ${state.paymentsFilter === 'success'     ? 'active' : ''}" data-pf="success">Success</button>
+              <button class="filter-tab ${state.paymentsFilter === 'pending'     ? 'active' : ''}" data-pf="pending">Pending</button>
+              <button class="filter-tab ${state.paymentsFilter === 'failed'      ? 'active' : ''}" data-pf="failed">Failed</button>
+              <button class="filter-tab ${state.paymentsFilter === 'admin_grant' ? 'active' : ''}" data-pf="admin_grant">Admin Grants</button>
+            </div>
+            <button class="btn btn-orange btn-sm" id="btn-open-grant">🎁 Grant Plan</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID / Ref</th>
+                  <th>User</th>
+                  <th>Plan</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="payments-tbody">
+                ${
+                  filtered.length === 0
+                    ? '<tr><td colspan="7" style="color:var(--muted);text-align:center;">No payment records found</td></tr>'
+                    : filtered.map(p => `<tr>
+                        <td>
+                          <div style="font-weight:700;font-size:12px;">#${esc(p.id)}</div>
+                          <div style="font-size:10.5px;color:var(--muted);">${esc(p.client_txn_id || '')}</div>
+                          ${p.ekqr_txn_id ? `<div style="font-size:10.5px;color:#93c5fd;">UTR/Ref: ${esc(p.ekqr_txn_id)}</div>` : ''}
+                        </td>
+                        <td>
+                          <div style="font-weight:700;">${esc(p.user_name || p.customer_name || p.user_id || '—')}</div>
+                          <div style="font-size:11px;color:var(--muted);">${esc(p.user_email || p.customer_email || '')}</div>
+                          ${p.note ? `<div style="font-size:10.5px;color:var(--muted);">${esc(p.note)}</div>` : ''}
+                        </td>
+                        <td>
+                          <strong style="text-transform:uppercase;">${esc(p.plan_code || p.plan || '—')}</strong>
+                          <div style="font-size:10.5px;color:var(--muted);">${p.plan_days || 0} days</div>
+                        </td>
+                        <td>${p.amount != null ? `₹${Number(p.amount).toLocaleString('en-IN')}` : '—'}</td>
+                        <td>${statusPill(p.status)}</td>
+                        <td style="font-size:11.5px;">${p.created_at ? new Date(p.created_at).toLocaleString() : '—'}</td>
+                        <td>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            ${
+                              p.status === 'pending'
+                                ? `<button class="btn btn-sm btn-dark" data-verify-payment="${esc(p.id)}">🔄 Verify</button>`
+                                : ''
+                            }
+                            <button class="btn btn-sm btn-red" data-del-payment="${esc(p.id)}">🗑</button>
+                          </div>
+                        </td>
+                      </tr>`).join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll('.filter-tab[data-pf]').forEach(btn => {
+        btn.onclick = () => {
+          state.paymentsFilter = btn.dataset.pf;
+          renderSection();
+        };
+      });
+
+      document.getElementById('btn-open-grant')?.addEventListener('click', () => openGrantModal(''));
+
+      document.querySelectorAll('[data-verify-payment]').forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            const res = await api(`/api/payment/admin/payments/${btn.dataset.verifyPayment}/verify`, { method: 'POST' });
+            showToast(`Status: ${(res.payment?.status || 'checked').toUpperCase()}`);
+            loadAll();
+          } catch (err) {
+            showToast(err.message);
+          }
+        };
+      });
+
+      document.querySelectorAll('[data-del-payment]').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('Delete this payment record?')) return;
+          try {
+            await api(`/api/payment/admin/payments/${btn.dataset.delPayment}`, { method: 'DELETE' });
+            showToast('Payment record deleted');
+            loadAll();
+          } catch (err) {
+            showToast(err.message);
+          }
+        };
+      });
     }
   }
 
@@ -501,4 +829,128 @@
     document.getElementById('dashboard-view').classList.remove('hidden');
     loadAll();
   }
+
+  // ── Grant Plan Modal ──────────────────────────────────────────────────
+  function openGrantModal(prefillUserId) {
+    const overlay = document.getElementById('grant-modal-overlay');
+    if (!overlay) return;
+    document.getElementById('grant-user-id').value = prefillUserId || '';
+    document.getElementById('grant-plan').value = 'vip';
+    document.getElementById('grant-days').value = '30';
+    const modeEl = document.getElementById('grant-mode');
+    if (modeEl) modeEl.value = 'replace';
+    document.getElementById('grant-reason').value = '';
+    document.querySelectorAll('.grant-day-btn').forEach(b => b.classList.remove('btn-orange'));
+    overlay.classList.remove('hidden');
+  }
+
+  document.getElementById('grant-modal-close')?.addEventListener('click', () => {
+    document.getElementById('grant-modal-overlay').classList.add('hidden');
+  });
+
+  document.getElementById('grant-modal-overlay')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+  });
+
+  document.querySelectorAll('.grant-day-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.days === 'custom') {
+        document.getElementById('grant-days').focus();
+      } else {
+        document.getElementById('grant-days').value = btn.dataset.days;
+      }
+      document.querySelectorAll('.grant-day-btn').forEach(b => b.classList.remove('btn-orange'));
+      btn.classList.add('btn-orange');
+    });
+  });
+
+  document.getElementById('grant-plan-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const user_id = document.getElementById('grant-user-id').value.trim();
+    const plan    = document.getElementById('grant-plan').value;
+    const days    = Number(document.getElementById('grant-days').value);
+    const mode    = document.getElementById('grant-mode')?.value || 'replace';
+    const reason  = document.getElementById('grant-reason').value.trim();
+    if (!user_id || (plan !== 'free' && (!days || days < 1))) {
+      return showToast('User ID/Email and valid days are required');
+    }
+    try {
+      await api('/api/payment/admin/grant', {
+        method: 'POST',
+        body: JSON.stringify({ user_id, plan, days: plan === 'free' ? 0 : days, reason, mode }),
+      });
+      showToast(plan === 'free' ? 'User reverted to FREE tier' : `Plan granted: ${plan.toUpperCase()} (${days}d)`);
+      document.getElementById('grant-modal-overlay').classList.add('hidden');
+      loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // ── Plan Editor Modal (Create / Edit Subscription Plans) ──────────────
+  function openPlanModal(planObj) {
+    const overlay = document.getElementById('plan-modal-overlay');
+    if (!overlay) return;
+    const isEdit = Boolean(planObj);
+    document.getElementById('plan-modal-title').textContent = isEdit
+      ? `📦 Edit Plan: ${planObj.name}`
+      : '➕ Create New Subscription Plan';
+    document.getElementById('pe-id').value = isEdit ? String(planObj.id) : '';
+    const codeInput = document.getElementById('pe-code');
+    codeInput.value = isEdit ? planObj.code : '';
+    codeInput.readOnly = isEdit;
+    document.getElementById('pe-name').value = isEdit ? planObj.name : '';
+    document.getElementById('pe-price').value = isEdit ? String(planObj.price_inr) : '99';
+    document.getElementById('pe-days').value = isEdit ? String(planObj.duration_days) : '30';
+    document.getElementById('pe-grant-plan').value = isEdit ? (planObj.grant_plan || 'vip') : 'vip';
+    document.getElementById('pe-badge').value = isEdit ? (planObj.badge || '') : '';
+    document.getElementById('pe-sort').value = isEdit ? String(planObj.sort_order ?? 1) : String(state.plans.length + 1);
+    document.getElementById('pe-active').checked = isEdit ? planObj.is_active !== false : true;
+    document.getElementById('pe-desc').value = isEdit ? (planObj.description || '') : '';
+    document.getElementById('pe-features').value = isEdit && Array.isArray(planObj.features)
+      ? planObj.features.join('\n')
+      : '';
+    overlay.classList.remove('hidden');
+  }
+
+  document.getElementById('plan-modal-close')?.addEventListener('click', () => {
+    document.getElementById('plan-modal-overlay').classList.add('hidden');
+  });
+
+  document.getElementById('plan-modal-overlay')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+  });
+
+  document.getElementById('plan-editor-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('pe-id').value.trim();
+    const payload = {
+      code: document.getElementById('pe-code').value.trim(),
+      name: document.getElementById('pe-name').value.trim(),
+      price_inr: Number(document.getElementById('pe-price').value),
+      duration_days: Number(document.getElementById('pe-days').value),
+      grant_plan: document.getElementById('pe-grant-plan').value,
+      badge: document.getElementById('pe-badge').value.trim(),
+      sort_order: Number(document.getElementById('pe-sort').value || 0),
+      is_active: document.getElementById('pe-active').checked,
+      description: document.getElementById('pe-desc').value.trim(),
+      features: document.getElementById('pe-features').value
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean),
+    };
+    try {
+      if (id) {
+        await api(`/api/payment/admin/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        showToast('Plan updated & pushed live to app!');
+      } else {
+        await api('/api/payment/admin/plans', { method: 'POST', body: JSON.stringify(payload) });
+        showToast('New plan created & pushed live to app!');
+      }
+      document.getElementById('plan-modal-overlay').classList.add('hidden');
+      loadAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 })();

@@ -69,6 +69,57 @@ const DEFAULT_PLATFORM_RULES = [
   },
 ];
 
+const DEFAULT_SUBSCRIPTION_PLANS = [
+  {
+    code: 'trial',
+    name: 'Trial Pass',
+    grant_plan: 'trial',
+    price_inr: 99,
+    duration_days: 30,
+    badge: 'STARTER',
+    description: 'Best to start 24x7 automatic accept on all apps',
+    features: [
+      'Auto accept for Porter, Rapido, Ola & Uber',
+      'Minimum fare, pickup & drop range filters',
+      'Live cloud sync & instant push alerts',
+    ],
+    is_active: true,
+    sort_order: 1,
+  },
+  {
+    code: 'vip',
+    name: 'VIP Pro',
+    grant_plan: 'vip',
+    price_inr: 199,
+    duration_days: 90,
+    badge: 'POPULAR',
+    description: '3 months unlimited auto accept + priority updates',
+    features: [
+      'Unlimited daily auto accepts (no quota limit)',
+      'All 4 driver platforms unlocked for 90 days',
+      'Priority cloud rule updates & background alerts',
+    ],
+    is_active: true,
+    sort_order: 2,
+  },
+  {
+    code: 'vip_yearly',
+    name: 'VIP Annual',
+    grant_plan: 'vip',
+    price_inr: 599,
+    duration_days: 365,
+    badge: 'BEST VALUE',
+    description: 'Full 1 year VIP access with maximum savings',
+    features: [
+      '365 days non-stop VIP unlimited orders',
+      'All upcoming features & updates included',
+      'Lowest effective monthly cost',
+    ],
+    is_active: true,
+    sort_order: 3,
+  },
+];
+
 let pool = null;
 let dbReady = false;
 let dbError = null;
@@ -182,7 +233,73 @@ async function initDb() {
       CREATE INDEX IF NOT EXISTS idx_users_last_active ON users(last_active_at DESC);
       CREATE INDEX IF NOT EXISTS idx_order_events_created ON order_events(created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_order_events_user_log ON order_events(user_id, log_text);
+
+      CREATE TABLE IF NOT EXISTS payments (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        client_txn_id VARCHAR(120) UNIQUE NOT NULL,
+        ekqr_txn_id VARCHAR(120) DEFAULT '',
+        amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+        plan VARCHAR(30) NOT NULL DEFAULT 'trial',
+        plan_days INTEGER NOT NULL DEFAULT 30,
+        status VARCHAR(30) NOT NULL DEFAULT 'pending',
+        customer_name TEXT DEFAULT '',
+        customer_email TEXT DEFAULT '',
+        customer_mobile TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
+      CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
+      CREATE INDEX IF NOT EXISTS idx_payments_created ON payments(created_at DESC);
+
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_code VARCHAR(40) DEFAULT '';
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_url TEXT DEFAULT '';
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS upi_intent TEXT DEFAULT '';
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_order_id TEXT DEFAULT '';
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS note TEXT DEFAULT '';
+
+      CREATE TABLE IF NOT EXISTS subscription_plans (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) UNIQUE NOT NULL,
+        name VARCHAR(80) NOT NULL,
+        grant_plan VARCHAR(20) NOT NULL DEFAULT 'vip',
+        price_inr NUMERIC(10, 2) NOT NULL DEFAULT 0,
+        duration_days INTEGER NOT NULL DEFAULT 30,
+        badge VARCHAR(40) DEFAULT '',
+        description TEXT DEFAULT '',
+        features JSONB NOT NULL DEFAULT '[]'::jsonb,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_sub_plans_sort ON subscription_plans(sort_order ASC, id ASC);
     `);
+
+    for (const p of DEFAULT_SUBSCRIPTION_PLANS) {
+      await pool.query(
+        `INSERT INTO subscription_plans (
+          code, name, grant_plan, price_inr, duration_days,
+          badge, description, features, is_active, sort_order
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
+        ON CONFLICT (code) DO NOTHING`,
+        [
+          p.code,
+          p.name,
+          p.grant_plan,
+          p.price_inr,
+          p.duration_days,
+          p.badge,
+          p.description,
+          JSON.stringify(p.features),
+          p.is_active,
+          p.sort_order,
+        ]
+      );
+    }
 
     await pool.query(
       `INSERT INTO remote_config (
@@ -271,13 +388,50 @@ async function getPlatformRules() {
   return res.rows;
 }
 
+async function getSubscriptionPlans({ includeInactive = false } = {}) {
+  if (!dbReady) {
+    return DEFAULT_SUBSCRIPTION_PLANS.filter((p) => includeInactive || p.is_active).map((p, idx) => ({
+      id: idx + 1,
+      ...p,
+    }));
+  }
+  const where = includeInactive ? '' : 'WHERE is_active = TRUE';
+  const res = await query(
+    `SELECT * FROM subscription_plans ${where} ORDER BY sort_order ASC, id ASC`
+  );
+  return res.rows;
+}
+
+async function withTransaction(fn) {
+  if (!pool || !dbReady) {
+    throw new Error(dbError || 'Database not connected');
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (_) {}
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   initDb,
   query,
+  withTransaction,
   isDbReady: () => dbReady,
   getDbError: () => dbError,
   getRemoteConfig,
   getPlatformRules,
+  getSubscriptionPlans,
   DEFAULT_REMOTE_CONFIG,
   DEFAULT_PLATFORM_RULES,
+  DEFAULT_SUBSCRIPTION_PLANS,
 };

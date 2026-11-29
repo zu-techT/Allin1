@@ -41,6 +41,8 @@
       </div>
       <button class="nav-btn active" data-section="overview">📊 Overview</button>
       <button class="nav-btn" data-section="users">👥 Drivers & Plans</button>
+      <button class="nav-btn" data-section="plans">📦 Plan Management</button>
+      <button class="nav-btn" data-section="payments">💳 Payments</button>
       <button class="nav-btn" data-section="config">🚀 Live App & OTA</button>
       <button class="nav-btn" data-section="rules">⚙️ App Rules</button>
       <button class="nav-btn" data-section="push">🔔 Push Alerts</button>
@@ -63,6 +65,100 @@
       </div>
       <div id="section-body"></div>
     </main>
+  </div>
+
+  <!-- Grant Plan Modal -->
+  <div id="grant-modal-overlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">🎁 Grant Plan to User</h3>
+        <button id="grant-modal-close" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">✕</button>
+      </div>
+      <form id="grant-plan-form">
+        <label class="field-lbl">User ID or Email</label>
+        <input type="text" id="grant-user-id" placeholder="User ID or email address" required />
+        <label class="field-lbl">Plan</label>
+        <select id="grant-plan">
+          <option value="trial">Trial</option>
+          <option value="vip">VIP</option>
+          <option value="free">Free</option>
+        </select>
+        <label class="field-lbl">Duration (Days)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <button type="button" class="btn btn-dark btn-sm grant-day-btn" data-days="7">7d</button>
+          <button type="button" class="btn btn-dark btn-sm grant-day-btn" data-days="30">30d</button>
+          <button type="button" class="btn btn-dark btn-sm grant-day-btn" data-days="90">90d</button>
+          <button type="button" class="btn btn-dark btn-sm grant-day-btn" data-days="365">365d</button>
+          <button type="button" class="btn btn-dark btn-sm grant-day-btn" data-days="custom">Custom</button>
+        </div>
+        <input type="number" id="grant-days" value="30" min="0" placeholder="Days" />
+        <label class="field-lbl">Apply Mode</label>
+        <select id="grant-mode">
+          <option value="replace">Set expiry from today</option>
+          <option value="extend">Extend existing expiry (+days)</option>
+        </select>
+        <label class="field-lbl">Reason / Note</label>
+        <textarea id="grant-reason" placeholder="e.g. Promo, refund, manual override..."></textarea>
+        <button type="submit" class="btn btn-orange" style="width:100%;margin-top:14px;">✅ Grant Plan</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Plan Editor Modal (Create / Edit Subscription Plan) -->
+  <div id="plan-modal-overlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 id="plan-modal-title" style="margin:0;">📦 Edit Plan</h3>
+        <button id="plan-modal-close" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">✕</button>
+      </div>
+      <form id="plan-editor-form">
+        <input type="hidden" id="pe-id" />
+        <label class="field-lbl">Plan Code (unique slug, e.g. vip_monthly)</label>
+        <input type="text" id="pe-code" placeholder="e.g. trial, vip, vip_yearly" required />
+        <label class="field-lbl">Display Name</label>
+        <input type="text" id="pe-name" placeholder="e.g. VIP Pro" required />
+        <div class="grid-2" style="gap:10px;">
+          <div>
+            <label class="field-lbl">Price (₹ INR)</label>
+            <input type="number" id="pe-price" min="1" step="1" required />
+          </div>
+          <div>
+            <label class="field-lbl">Duration (Days)</label>
+            <input type="number" id="pe-days" min="1" required />
+          </div>
+        </div>
+        <div class="grid-2" style="gap:10px;">
+          <div>
+            <label class="field-lbl">Activates Account Tier</label>
+            <select id="pe-grant-plan">
+              <option value="trial">Trial</option>
+              <option value="vip">VIP</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-lbl">Badge Tag (optional)</label>
+            <input type="text" id="pe-badge" placeholder="POPULAR / BEST VALUE" />
+          </div>
+        </div>
+        <div class="grid-2" style="gap:10px;">
+          <div>
+            <label class="field-lbl">Sort Order</label>
+            <input type="number" id="pe-sort" value="1" />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <div class="toggle-row" style="width:100%;margin-top:0;">
+              <span>Active in App</span>
+              <input type="checkbox" id="pe-active" checked />
+            </div>
+          </div>
+        </div>
+        <label class="field-lbl">Short Description</label>
+        <input type="text" id="pe-desc" placeholder="Short tagline shown under plan title" />
+        <label class="field-lbl">Features (one per line)</label>
+        <textarea id="pe-features" placeholder="Unlimited auto accepts&#10;All 4 driver apps&#10;Priority alerts" style="min-height:92px;"></textarea>
+        <button type="submit" class="btn btn-orange" style="width:100%;margin-top:14px;">💾 Save Plan</button>
+      </form>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>

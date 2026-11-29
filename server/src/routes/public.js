@@ -15,7 +15,8 @@ const router = express.Router();
 async function evaluateUserPlan(user) {
   if (!user) return null;
   if (
-    (user.plan === 'trial' || user.plan === 'vip') &&
+    user.plan &&
+    user.plan !== 'free' &&
     user.plan_expires_at &&
     new Date(user.plan_expires_at).getTime() < Date.now()
   ) {
@@ -42,23 +43,34 @@ async function getTodayOrderCount(userId) {
 }
 
 function buildAccessStatus(user, remoteConfig, todayCount = 0) {
+  const limit = Number(remoteConfig.free_daily_limit || 0);
   if (!user) {
-    return { hasAccess: !remoteConfig.require_subscription, reason: 'guest', todayCount };
+    return {
+      hasAccess: !remoteConfig.require_subscription,
+      reason: 'guest',
+      todayCount,
+      freeDailyLimit: limit,
+    };
   }
   if (user.status === 'blocked') {
-    return { hasAccess: false, reason: 'blocked', todayCount };
+    return { hasAccess: false, reason: 'blocked', todayCount, freeDailyLimit: limit };
   }
   if (!remoteConfig.require_subscription) {
-    return { hasAccess: true, reason: 'free_global', todayCount };
+    return { hasAccess: true, reason: 'free_global', todayCount, freeDailyLimit: limit };
   }
-  if (user.plan === 'vip' || user.plan === 'trial') {
-    return { hasAccess: true, reason: user.plan, todayCount };
+  if (user.plan && user.plan !== 'free') {
+    return { hasAccess: true, reason: user.plan, todayCount, freeDailyLimit: limit };
   }
-  const limit = Number(remoteConfig.free_daily_limit || 0);
   if (limit > 0 && todayCount < limit) {
-    return { hasAccess: true, reason: 'free_quota', remaining: limit - todayCount, todayCount };
+    return {
+      hasAccess: true,
+      reason: 'free_quota',
+      remaining: limit - todayCount,
+      todayCount,
+      freeDailyLimit: limit,
+    };
   }
-  return { hasAccess: false, reason: 'upgrade_required', todayCount };
+  return { hasAccess: false, reason: 'upgrade_required', todayCount, freeDailyLimit: limit };
 }
 
 router.get('/health', async (_req, res) => {
@@ -76,9 +88,10 @@ router.get('/health', async (_req, res) => {
 
 router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
   try {
-    const [remoteConfig, platformRules] = await Promise.all([
+    const [remoteConfig, platformRules, subscriptionPlans] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
+      db.getSubscriptionPlans(),
     ]);
 
     let user = await evaluateUserPlan(req.driver);
@@ -111,6 +124,7 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
       firebaseWebConfig: config.firebaseWebConfig,
       remoteConfig,
       platformRules,
+      subscriptionPlans,
       user,
       access: buildAccessStatus(user, remoteConfig, todayCount),
       notifications,

@@ -34,6 +34,7 @@ class RidovexaCloudService {
   Map<String, dynamic>? remoteConfig;
   Map<String, dynamic>? accessInfo;
   Map<String, dynamic> platformRules = {};
+  List<Map<String, dynamic>> subscriptionPlans = [];
   List<Map<String, dynamic>> notifications = [];
   int appVersionCode = 1;
   String appVersionName = '1.0.0';
@@ -47,6 +48,30 @@ class RidovexaCloudService {
   void Function(String title, String body)? onForegroundPush;
 
   bool get isSignedIn => remoteUser != null && (backendJwt ?? '').isNotEmpty;
+
+  String get userPlan => (remoteUser?['plan'] ?? 'free').toString().trim().toLowerCase();
+
+  DateTime? get planExpiresAt {
+    final raw = remoteUser?['plan_expires_at']?.toString() ?? '';
+    if (raw.isEmpty) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  int get planRemainingDays {
+    final exp = planExpiresAt;
+    if (exp == null) return 0;
+    final diff = exp.difference(DateTime.now()).inHours;
+    if (diff <= 0) return 0;
+    return (diff / 24).ceil();
+  }
+
+  bool get requireSubscription => remoteConfig?['require_subscription'] == true;
+
+  int get todayAcceptedCount =>
+      int.tryParse((accessInfo?['todayCount'] ?? '0').toString()) ?? 0;
+
+  int get freeDailyLimit =>
+      int.tryParse((accessInfo?['freeDailyLimit'] ?? remoteConfig?['free_daily_limit'] ?? '50').toString()) ?? 50;
 
   bool get isMaintenanceMode => remoteConfig?['maintenance_mode'] == true;
 
@@ -158,6 +183,16 @@ class RidovexaCloudService {
         final decoded = jsonDecode(rawRules);
         if (decoded is Map) {
           platformRules = Map<String, dynamic>.from(decoded);
+        }
+      }
+      final rawPlans = prefs.getString('subscription_plans_json');
+      if (rawPlans != null && rawPlans.isNotEmpty) {
+        final decoded = jsonDecode(rawPlans);
+        if (decoded is List) {
+          subscriptionPlans = decoded
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         }
       }
     } catch (_) {}
@@ -322,6 +357,14 @@ class RidovexaCloudService {
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
       await prefs.setString('notifications_json', jsonEncode(notifications));
+    }
+
+    if (bundle['subscriptionPlans'] is List) {
+      subscriptionPlans = (bundle['subscriptionPlans'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      await prefs.setString('subscription_plans_json', jsonEncode(subscriptionPlans));
     }
   }
 
@@ -520,9 +563,136 @@ class RidovexaCloudService {
     }
   }
 
-  Future<void> openExternalUrl(String url) async {
+  Future<bool> openExternalUrl(String url) async {
     try {
-      await _channel.invokeMethod('openExternalUrl', {'url': url});
+      final res = await _channel.invokeMethod<dynamic>('openExternalUrl', {'url': url});
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSubscriptionPlans() async {
+    if (backendUrl.isEmpty) return subscriptionPlans;
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('$backendUrl/api/payment/plans'),
+            headers: {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 8));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['plans'];
+        if (list is List) {
+          subscriptionPlans = list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('subscription_plans_json', jsonEncode(subscriptionPlans));
+          onStateChanged?.call();
+        }
+      }
     } catch (_) {}
+    return subscriptionPlans;
+  }
+
+  Future<Map<String, dynamic>> createPaymentOrder({
+    required String planCode,
+    String? customerMobile,
+  }) async {
+    if (backendUrl.isEmpty) {
+      return {'ok': false, 'error': 'Backend URL not configured.'};
+    }
+    if ((backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Please sign in with Google first.'};
+    }
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/payment/create'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+            body: jsonEncode({
+              'planCode': planCode,
+              if ((customerMobile ?? '').trim().isNotEmpty)
+                'customerMobile': customerMobile!.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      final decoded = jsonDecode(resp.body);
+      final data = decoded is Map
+          ? Map<String, dynamic>.from(decoded)
+          : <String, dynamic>{};
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        return data;
+      }
+      return {
+        'ok': false,
+        'error': data['message'] ?? data['error'] ?? 'Could not create payment order.',
+      };
+    } catch (e) {
+      return {'ok': false, 'error': 'Payment request failed: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> checkPaymentStatus(String clientTxnId) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Not signed in'};
+    }
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('$backendUrl/api/payment/status/$clientTxnId'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+          )
+          .timeout(const Duration(seconds: 12));
+      final decoded = jsonDecode(resp.body);
+      final data = decoded is Map
+          ? Map<String, dynamic>.from(decoded)
+          : <String, dynamic>{};
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        if (data['user'] is Map || data['access'] is Map) {
+          await applyRemoteBundle(data);
+          onStateChanged?.call();
+        }
+        return data;
+      }
+      return {'ok': false, 'error': data['message'] ?? 'Status check failed'};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMyPayments() async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return [];
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('$backendUrl/api/payment/my-payments'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['payments'];
+        if (list is List) {
+          return list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+      }
+    } catch (_) {}
+    return [];
   }
 }

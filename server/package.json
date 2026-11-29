@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js src/config.js src/db.js src/firebase.js src/middleware/auth.js src/routes/public.js src/routes/admin.js"
+    "check": "node --check src/index.js src/config.js src/db.js src/firebase.js src/middleware/auth.js src/routes/public.js src/routes/admin.js src/routes/payment.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
