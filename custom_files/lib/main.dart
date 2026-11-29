@@ -16,8 +16,31 @@ void main() {
   runApp(const AutoOrderApp());
 }
 
+class AutoOrderApp extends StatelessWidget {
+  const AutoOrderApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Auto Order Accept',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF6F5F0),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF162B49),
+          primary: const Color(0xFF162B49),
+          secondary: const Color(0xFFF47B1E),
+          surface: Colors.white,
+        ),
+      ),
+      home: const SplashIntroScreen(),
+    );
+  }
+}
+
 class AppLang {
-  static const List> supportedLanguages = [
+  static const List<Map<String, String>> supportedLanguages = [
     {'code': 'en', 'native': 'English', 'english': 'English', 'badge': 'EN'},
     {'code': 'hi', 'native': 'हिंदी', 'english': 'Hindi', 'badge': 'हिं'},
     {'code': 'kn', 'native': 'ಕನ್ನಡ', 'english': 'Kannada', 'badge': 'ಕ'},
@@ -594,7 +617,7 @@ class AppLang {
     }
   }
 
-  static List> subOptions(String lang, String appKey, String vehicleId) {
+  static List<Map<String, String>> subOptions(String lang, String appKey, String vehicleId) {
     if (appKey == 'porter') {
       if (vehicleId == '2w') {
         if (lang == 'hi') {
@@ -2551,7 +2574,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           child: GestureDetector(
                             onTap: () async {
                               await _setLanguage(code);
-                              setDialogState(() {});
+                              if (ctx.mounted) setDialogState(() {});
                             },
                             child: Container(
                               margin: const EdgeInsets.symmetric(horizontal: 2.5),
