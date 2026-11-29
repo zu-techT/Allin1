@@ -650,11 +650,26 @@ router.post('/callback', async (req, res) => {
   }
 });
 
-// POST /api/payment/eaglepay/callback — Eagle Pay Webhook
+// POST /api/payment/eaglepay/callback — Eagle Pay Webhook (supports test=true verification)
 router.post('/eaglepay/callback', async (req, res) => {
   try {
     const raw = req.body || {};
     const payload = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+
+    if (
+      raw.test === true ||
+      raw.test === 'true' ||
+      payload.test === true ||
+      payload.test === 'true'
+    ) {
+      return res.status(200).json({
+        code: 200,
+        success: true,
+        test: true,
+        message: 'RIDOVEXA Eagle Pay callback verified',
+      });
+    }
+
     const mchOrderNo = String(
       payload.mchOrderNo || payload.merchant_order_no || payload.order_no || raw.mchOrderNo || ''
     ).trim();
