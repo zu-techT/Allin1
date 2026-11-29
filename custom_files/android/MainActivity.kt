@@ -51,7 +51,63 @@ class MainActivity : FlutterActivity() {
                     playZupStartupSound()
                     result.success(true)
                 }
+                "launchApp" -> {
+                    val pkg = call.argument<String>("packageName")?.trim().orEmpty()
+                    result.success(launchTargetApp(pkg))
+                }
+                "getInstalledApps" -> {
+                    val pkgs = call.argument<Map<String, String>>("packages").orEmpty()
+                    val statusMap = mutableMapOf<String, Boolean>()
+                    for ((key, pkg) in pkgs) {
+                        val trimmed = pkg.trim()
+                        statusMap[key] = trimmed.isNotEmpty() &&
+                            packageManager.getLaunchIntentForPackage(trimmed) != null
+                    }
+                    result.success(statusMap)
+                }
+                "openPlayStore" -> {
+                    val pkg = call.argument<String>("packageName")?.trim().orEmpty()
+                    result.success(openPlayStoreFor(pkg))
+                }
                 else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun launchTargetApp(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return try {
+            val launchIntent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            launchIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            )
+            startActivity(launchIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openPlayStoreFor(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return try {
+            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(marketIntent)
+            true
+        } catch (_: Exception) {
+            try {
+                val webIntent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(webIntent)
+                true
+            } catch (_: Exception) {
+                false
             }
         }
     }

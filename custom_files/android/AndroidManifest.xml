@@ -45,6 +45,14 @@
     </application>
 
     <queries>
+        <package android:name="com.theporter.android.driverapp" />
+        <package android:name="com.rapido.rider" />
+        <package android:name="com.olacabs.oladriver" />
+        <package android:name="com.ubercab.driver" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
