@@ -17,11 +17,15 @@ import android.provider.Settings
 import android.text.TextUtils
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -31,6 +35,7 @@ import kotlin.math.tanh
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.autoaccept.ride_auto_accept/accessibility"
+    private var methodChannel: MethodChannel? = null
     private var mediaPlayer: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +76,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        methodChannel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isAccessibilityEnabled" -> {
                     result.success(isAccessibilityServiceEnabled())
@@ -118,6 +125,13 @@ class MainActivity : FlutterActivity() {
                 "getAppVersionCode" -> {
                     result.success(getCurrentVersionCode())
                 }
+                "getAppVersionName" -> {
+                    result.success(getCurrentVersionName())
+                }
+                "downloadAndInstallApk" -> {
+                    val url = call.argument<String>("url")?.trim().orEmpty()
+                    downloadAndInstallApk(url, result)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -130,6 +144,146 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             1L
         }
+    }
+
+    private fun getCurrentVersionName(): String {
+        return try {
+            val pInfo = packageManager.getPackageInfo(packageName, 0)
+            pInfo.versionName ?: "1.0.0"
+        } catch (_: Exception) {
+            "1.0.0"
+        }
+    }
+
+    private fun downloadAndInstallApk(urlStr: String, result: MethodChannel.Result) {
+        if (urlStr.isEmpty()) {
+            result.success("error:Download URL is empty")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            try {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(permIntent)
+            } catch (_: Exception) {}
+            result.success("needs_permission")
+            return
+        }
+
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                var currentUrl = urlStr
+                var redirects = 0
+                while (redirects < 5) {
+                    val url = URL(currentUrl)
+                    val nextConn = (url.openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 20000
+                        readTimeout = 60000
+                        setRequestProperty("User-Agent", "RIDOVEXA-Updater/1.0")
+                    }
+                    connection = nextConn
+                    nextConn.connect()
+                    val code = nextConn.responseCode
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                        code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                        code == HttpURLConnection.HTTP_SEE_OTHER ||
+                        code == 307 || code == 308
+                    ) {
+                        val location = nextConn.getHeaderField("Location")
+                        nextConn.disconnect()
+                        if (location.isNullOrBlank()) {
+                            throw IllegalStateException("Redirect without Location header")
+                        }
+                        currentUrl = URL(url, location).toString()
+                        redirects++
+                        continue
+                    }
+                    break
+                }
+
+                val conn = connection ?: throw IllegalStateException("No HTTP connection")
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
+                }
+
+                val contentLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    conn.contentLengthLong
+                } else {
+                    conn.contentLength.toLong()
+                }
+
+                val tempFile = File(cacheDir, "ridovexa_update.apk.part")
+                val outFile = File(cacheDir, "ridovexa_update.apk")
+                if (tempFile.exists()) tempFile.delete()
+
+                BufferedInputStream(conn.inputStream, 16384).use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        val buffer = ByteArray(16384)
+                        var downloaded = 0L
+                        var lastPct = -2
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val pct = if (contentLength > 0L) {
+                                ((downloaded * 100L) / contentLength).toInt().coerceIn(0, 100)
+                            } else {
+                                -1
+                            }
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                runOnUiThread {
+                                    methodChannel?.invokeMethod("onApkDownloadProgress", pct)
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+
+                if (outFile.exists()) outFile.delete()
+                if (!tempFile.renameTo(outFile)) {
+                    tempFile.copyTo(outFile, overwrite = true)
+                    tempFile.delete()
+                }
+
+                val apkUri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "$packageName.fileprovider",
+                    outFile
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+
+                runOnUiThread {
+                    try {
+                        methodChannel?.invokeMethod("onApkDownloadProgress", 100)
+                        startActivity(installIntent)
+                        result.success("started")
+                    } catch (e: Exception) {
+                        result.success("error:${e.message ?: "Installer launch failed"}")
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.success("error:${e.message ?: "Download failed"}")
+                }
+            } finally {
+                try {
+                    connection?.disconnect()
+                } catch (_: Exception) {}
+            }
+        }.start()
     }
 
     private fun openUrl(url: String): Boolean {

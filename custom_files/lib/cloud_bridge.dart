@@ -1,15 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -25,50 +23,115 @@ class RidovexaCloudService {
   static final RidovexaCloudService instance = RidovexaCloudService._();
 
   static const _channel = MethodChannel('com.autoaccept.ride_auto_accept/accessibility');
-  static const String compileTimeServerUrl =
-      String.fromEnvironment('RIDOVEXA_SERVER_URL', defaultValue: '');
 
-  bool firebaseReady = false;
-  String? fcmToken;
+  // Injected cleanly via GitHub Actions (--dart-define=RIDOVEXA_SERVER_URL=...)
+  static const String compileTimeServerUrl = String.fromEnvironment('RIDOVEXA_SERVER_URL');
+  static const String defaultServerUrl = 'https://allin1-production-66cf2f2e.up.railway.app';
+
   String backendUrl = '';
   String? backendJwt;
-  int appVersionCode = 1;
   Map<String, dynamic>? remoteUser;
   Map<String, dynamic>? remoteConfig;
-  Map<String, dynamic>? accessStatus;
-  List<dynamic> platformRules = [];
+  Map<String, dynamic>? accessInfo;
+  Map<String, dynamic> platformRules = {};
+  List<Map<String, dynamic>> notifications = [];
+  int appVersionCode = 1;
+  String appVersionName = '1.0.0';
+  bool firebaseReady = false;
+  String? fcmToken;
+  bool initialized = false;
+  DateTime? lastSyncAt;
+  bool lastBootstrapOk = false;
 
   VoidCallback? onStateChanged;
   void Function(String title, String body)? onForegroundPush;
 
-  bool get hasLiveWebApp {
-    final overrideUrl = (remoteConfig?['live_web_url'] ?? '').toString().trim();
-    if (overrideUrl.startsWith('http://') || overrideUrl.startsWith('https://')) {
-      return true;
-    }
-    return backendUrl.startsWith('http://') || backendUrl.startsWith('https://');
+  bool get isSignedIn => remoteUser != null && (backendJwt ?? '').isNotEmpty;
+
+  bool get isMaintenanceMode => remoteConfig?['maintenance_mode'] == true;
+
+  String get maintenanceMessage => (remoteConfig?['maintenance_message'] ??
+          'RIDOVEXA is currently undergoing scheduled maintenance. Please check back shortly.')
+      .toString();
+
+  bool get isUserBlocked =>
+      (remoteUser?['status'] ?? '') == 'blocked' ||
+      (accessInfo?['reason'] ?? '') == 'blocked';
+
+  String get blockedReason => 'Your RIDOVEXA account has been suspended by admin.';
+
+  bool get isSubscriptionLocked =>
+      accessInfo != null && accessInfo?['hasAccess'] == false && !isUserBlocked;
+
+  String get apkDownloadUrl => (remoteConfig?['apk_download_url'] ?? '').toString().trim();
+
+  int get latestVersionCode =>
+      int.tryParse((remoteConfig?['latest_app_version_code'] ?? '1').toString()) ?? 1;
+
+  int get minVersionCode =>
+      int.tryParse((remoteConfig?['min_app_version_code'] ?? '1').toString()) ?? 1;
+
+  String get latestVersionName =>
+      (remoteConfig?['latest_app_version_name'] ?? '1.0.0').toString();
+
+  bool get isForceUpdate =>
+      remoteConfig?['force_update'] == true || appVersionCode < minVersionCode;
+
+  bool get hasUpdateAvailable =>
+      latestVersionCode > appVersionCode && apkDownloadUrl.isNotEmpty;
+
+  Map<String, dynamic>? get announcement {
+    if (remoteConfig?['announcement_enabled'] != true) return null;
+    final title = (remoteConfig?['announcement_title'] ?? '').toString().trim();
+    final body = (remoteConfig?['announcement_body'] ?? '').toString().trim();
+    if (title.isEmpty && body.isEmpty) return null;
+    return {
+      'title': title.isEmpty ? 'RIDOVEXA Update' : title,
+      'body': body,
+      'type': (remoteConfig?['announcement_type'] ?? 'info').toString(),
+    };
   }
 
-  String get liveWebAppUrl {
-    final overrideUrl = (remoteConfig?['live_web_url'] ?? '').toString().trim();
-    if (overrideUrl.startsWith('http://') || overrideUrl.startsWith('https://')) {
-      return overrideUrl;
+  bool isPlatformGloballyEnabled(String key) {
+    final rule = platformRules[key];
+    if (rule is Map && rule.containsKey('globally_enabled')) {
+      return rule['globally_enabled'] != false;
     }
-    return '$backendUrl/app';
+    return true;
   }
 
   static String normalizeUrl(String raw) {
-    var trimmed = raw.trim();
-    while (trimmed.endsWith('/')) {
-      trimmed = trimmed.substring(0, trimmed.length - 1);
-    }
-    return trimmed;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed.endsWith('/') ? trimmed.substring(0, trimmed.length - 1) : trimmed;
   }
 
   Future<void> initialize() async {
+    if (initialized) return;
+    initialized = true;
+
+    try {
+      final verCode = await _channel.invokeMethod<dynamic>('getAppVersionCode');
+      if (verCode is int) {
+        appVersionCode = verCode;
+      } else if (verCode is num) {
+        appVersionCode = verCode.toInt();
+      }
+    } catch (_) {}
+
+    try {
+      final verName = await _channel.invokeMethod<String>('getAppVersionName');
+      if (verName != null && verName.trim().isNotEmpty) {
+        appVersionName = verName.trim();
+      }
+    } catch (_) {}
+
     final prefs = await SharedPreferences.getInstance();
     final savedUrl = normalizeUrl(prefs.getString('backend_url') ?? '');
-    backendUrl = savedUrl.isNotEmpty ? savedUrl : normalizeUrl(compileTimeServerUrl);
+    final compileUrl = normalizeUrl(compileTimeServerUrl);
+    backendUrl = savedUrl.isNotEmpty
+        ? savedUrl
+        : (compileUrl.isNotEmpty ? compileUrl : defaultServerUrl);
     backendJwt = prefs.getString('backend_jwt');
 
     try {
@@ -80,13 +143,30 @@ class RidovexaCloudService {
       if (rawCfg != null && rawCfg.isNotEmpty) {
         remoteConfig = Map<String, dynamic>.from(jsonDecode(rawCfg));
       }
+      final rawNotifs = prefs.getString('notifications_json');
+      if (rawNotifs != null && rawNotifs.isNotEmpty) {
+        final decoded = jsonDecode(rawNotifs);
+        if (decoded is List) {
+          notifications = decoded
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+      }
+      final rawRules = prefs.getString('remote_rules_json');
+      if (rawRules != null && rawRules.isNotEmpty) {
+        final decoded = jsonDecode(rawRules);
+        if (decoded is Map) {
+          platformRules = Map<String, dynamic>.from(decoded);
+        }
+      }
     } catch (_) {}
 
-    try {
-      final code = await _channel.invokeMethod<dynamic>('getAppVersionCode');
-      if (code is int) appVersionCode = code;
-    } catch (_) {}
+    await _initFirebase();
+    await refreshBootstrap();
+  }
 
+  Future<void> _initFirebase() async {
     try {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
@@ -95,47 +175,50 @@ class RidovexaCloudService {
       FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, badge: true, sound: true);
-      await messaging.subscribeToTopic('all_drivers').catchError((_) {});
-      fcmToken = await messaging.getToken().catchError((_) => null);
+      fcmToken = await messaging.getToken();
 
       messaging.onTokenRefresh.listen((newToken) {
         fcmToken = newToken;
-        _pushFcmTokenToServer();
+        _uploadFcmToken();
       });
 
       FirebaseMessaging.onMessage.listen((msg) {
         final title = msg.notification?.title ?? msg.data['title']?.toString() ?? 'RIDOVEXA';
         final body = msg.notification?.body ?? msg.data['body']?.toString() ?? '';
-        if (body.isNotEmpty) {
-          onForegroundPush?.call(title, body);
+        notifications.insert(0, {
+          'id': DateTime.now().millisecondsSinceEpoch,
+          'title': title,
+          'body': body,
+          'target_type': 'push',
+          'created_at': DateTime.now().toIso8601String(),
+        });
+        if (notifications.length > 30) {
+          notifications = notifications.sublist(0, 30);
         }
+        onForegroundPush?.call(title, body);
+        refreshBootstrap();
       });
+
+      if (fcmToken != null && isSignedIn) {
+        _uploadFcmToken();
+      }
     } catch (_) {
       firebaseReady = false;
     }
-
-    if (backendUrl.isNotEmpty) {
-      await refreshBootstrap();
-      await _pushFcmTokenToServer();
-    }
   }
 
-  Future<void> setBackendUrl(String url) async {
-    final normalized = normalizeUrl(url);
+  Future<void> setBackendUrl(String rawUrl) async {
+    final normalized = normalizeUrl(rawUrl);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('backend_url', normalized);
-    backendUrl = normalized;
-    if (normalized.isNotEmpty) {
-      await refreshBootstrap();
-      await _pushFcmTokenToServer();
+    if (normalized.isEmpty) {
+      await prefs.remove('backend_url');
+      final compileUrl = normalizeUrl(compileTimeServerUrl);
+      backendUrl = compileUrl.isNotEmpty ? compileUrl : defaultServerUrl;
     } else {
-      remoteConfig = null;
-      platformRules = [];
-      await prefs.remove('remote_config_json');
-      await prefs.remove('remote_rules_json');
-      await prefs.setBool('remote_maintenance_mode', false);
-      await prefs.setBool('remote_subscription_blocked', false);
+      await prefs.setString('backend_url', normalized);
+      backendUrl = normalized;
     }
+    await refreshBootstrap();
     onStateChanged?.call();
   }
 
@@ -143,20 +226,52 @@ class RidovexaCloudService {
     if (backendUrl.isEmpty) return false;
     try {
       final headers = <String, String>{'Accept': 'application/json'};
-      if (backendJwt != null && backendJwt!.isNotEmpty) {
+      if ((backendJwt ?? '').isNotEmpty) {
         headers['Authorization'] = 'Bearer $backendJwt';
       }
       final resp = await http
           .get(Uri.parse('$backendUrl/api/bootstrap'), headers: headers)
           .timeout(const Duration(seconds: 7));
-      if (resp.statusCode != 200) return false;
 
-      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
-      await applyRemoteBundle(data);
-      return true;
-    } catch (_) {
-      return false;
-    }
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        await applyRemoteBundle(data);
+        lastBootstrapOk = true;
+        lastSyncAt = DateTime.now();
+        onStateChanged?.call();
+        return true;
+      }
+    } catch (_) {}
+    lastBootstrapOk = false;
+    onStateChanged?.call();
+    return false;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchNotifications() async {
+    if (backendUrl.isEmpty) return notifications;
+    try {
+      final headers = <String, String>{'Accept': 'application/json'};
+      if ((backendJwt ?? '').isNotEmpty) {
+        headers['Authorization'] = 'Bearer $backendJwt';
+      }
+      final resp = await http
+          .get(Uri.parse('$backendUrl/api/driver/notifications'), headers: headers)
+          .timeout(const Duration(seconds: 7));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['notifications'];
+        if (list is List) {
+          notifications = list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('notifications_json', jsonEncode(notifications));
+          onStateChanged?.call();
+        }
+      }
+    } catch (_) {}
+    return notifications;
   }
 
   Future<void> applyRemoteBundle(Map<String, dynamic> bundle) async {
@@ -165,7 +280,10 @@ class RidovexaCloudService {
     if (bundle['remoteConfig'] is Map) {
       remoteConfig = Map<String, dynamic>.from(bundle['remoteConfig']);
       await prefs.setString('remote_config_json', jsonEncode(remoteConfig));
-      await prefs.setBool('remote_maintenance_mode', remoteConfig?['maintenance_mode'] == true);
+      await prefs.setBool(
+        'remote_maintenance_mode',
+        remoteConfig?['maintenance_mode'] == true,
+      );
     }
 
     if (bundle['user'] is Map) {
@@ -177,25 +295,34 @@ class RidovexaCloudService {
     }
 
     if (bundle['access'] is Map) {
-      accessStatus = Map<String, dynamic>.from(bundle['access']);
-      final blocked = accessStatus?['hasAccess'] == false;
+      accessInfo = Map<String, dynamic>.from(bundle['access']);
+      final blocked = accessInfo?['hasAccess'] == false;
       await prefs.setBool('remote_subscription_blocked', blocked);
-    } else if (bundle['subscriptionBlocked'] is bool) {
-      await prefs.setBool('remote_subscription_blocked', bundle['subscriptionBlocked'] == true);
+    } else if (bundle['subscriptionBlocked'] != null) {
+      await prefs.setBool(
+        'remote_subscription_blocked',
+        bundle['subscriptionBlocked'] == true,
+      );
     }
 
     if (bundle['platformRules'] is List) {
-      platformRules = List<dynamic>.from(bundle['platformRules']);
       final rulesMap = <String, dynamic>{};
-      for (final item in platformRules) {
+      for (final item in (bundle['platformRules'] as List)) {
         if (item is Map && item['key_name'] != null) {
-          rulesMap[item['key_name'].toString()] = item;
+          rulesMap[item['key_name'].toString()] = Map<String, dynamic>.from(item);
         }
       }
+      platformRules = rulesMap;
       await prefs.setString('remote_rules_json', jsonEncode(rulesMap));
     }
 
-    onStateChanged?.call();
+    if (bundle['notifications'] is List) {
+      notifications = (bundle['notifications'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      await prefs.setString('notifications_json', jsonEncode(notifications));
+    }
   }
 
   Future<Map<String, dynamic>> signInWithGoogle() async {
@@ -205,14 +332,11 @@ class RidovexaCloudService {
         'error': 'Firebase config (google-services.json) is not added to this APK yet.',
       };
     }
-
     try {
-      final googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
-      final googleUser = await googleSignIn.signIn();
+      final googleUser = await GoogleSignIn().signIn();
       if (googleUser == null) {
-        return {'ok': false, 'error': 'Google sign-in cancelled'};
+        return {'ok': false, 'error': 'Cancelled'};
       }
-
       final googleAuth = await googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
@@ -224,8 +348,8 @@ class RidovexaCloudService {
         return {'ok': false, 'error': 'Could not obtain Firebase ID token'};
       }
 
-      final prefs = await SharedPreferences.getInstance();
       if (backendUrl.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
         final resp = await http
             .post(
               Uri.parse('$backendUrl/api/auth/google'),
@@ -242,28 +366,32 @@ class RidovexaCloudService {
             .timeout(const Duration(seconds: 10));
 
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
-        if (resp.statusCode != 200) {
-          return {'ok': false, 'error': data['message'] ?? data['error'] ?? 'Backend auth failed'};
+        if (resp.statusCode >= 400) {
+          return {
+            'ok': false,
+            'error': data['message'] ?? data['error'] ?? 'Backend auth failed',
+          };
         }
 
-        backendJwt = data['token']?.toString();
-        if (backendJwt != null) {
+        if (data['token'] != null) {
+          backendJwt = data['token'].toString();
           await prefs.setString('backend_jwt', backendJwt!);
         }
         await applyRemoteBundle(data);
+        await fetchNotifications();
       } else {
         remoteUser = {
           'email': userCred.user?.email ?? '',
-          'display_name': userCred.user?.displayName ?? '',
+          'display_name': userCred.user?.displayName ?? 'Driver',
           'photo_url': userCred.user?.photoURL ?? '',
           'plan': 'free',
-          'status': 'active',
         };
+        final prefs = await SharedPreferences.getInstance();
         await prefs.setString('remote_user_json', jsonEncode(remoteUser));
       }
 
       onStateChanged?.call();
-      return {'ok': true, 'idToken': idToken, 'user': remoteUser};
+      return {'ok': true, 'user': remoteUser, 'token': backendJwt};
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
@@ -271,8 +399,8 @@ class RidovexaCloudService {
 
   Future<void> signOut() async {
     try {
+      await GoogleSignIn().signOut();
       if (firebaseReady) {
-        await GoogleSignIn().signOut();
         await FirebaseAuth.instance.signOut();
       }
     } catch (_) {}
@@ -282,12 +410,14 @@ class RidovexaCloudService {
     await prefs.setBool('remote_subscription_blocked', false);
     backendJwt = null;
     remoteUser = null;
-    accessStatus = null;
+    accessInfo = null;
     onStateChanged?.call();
   }
 
-  Future<void> _pushFcmTokenToServer() async {
-    if (backendUrl.isEmpty || backendJwt == null || (fcmToken ?? '').isEmpty) return;
+  Future<void> _uploadFcmToken() async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty || (fcmToken ?? '').isEmpty) {
+      return;
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await http
@@ -305,34 +435,34 @@ class RidovexaCloudService {
               'selectedApps': prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
             }),
           )
-          .timeout(const Duration(seconds: 7));
+          .timeout(const Duration(seconds: 6));
     } catch (_) {}
   }
 
   Future<void> syncStatsToBackend() async {
-    if (backendUrl.isEmpty || backendJwt == null) return;
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
       final totalAccepted = int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
       final rawLogs = prefs.getString('activity_logs') ?? '[]';
-      final logs = List<String>.from(jsonDecode(rawLogs));
-      final orderEvents = logs.where((l) => l.contains('ACCEPTED')).take(15).map((l) {
-        final lower = l.toLowerCase();
-        final plat = ['porter', 'rapido', 'ola', 'uber'].firstWhere(
-          (k) => lower.contains(k),
-          orElse: () => 'unknown',
-        );
-        final fareMatch = RegExp(r'₹(\d+(?:\.\d+)?)').firstMatch(l);
-        final pickMatch = RegExp(r'Pick:\s*(\d+(?:\.\d+)?)km', caseSensitive: false).firstMatch(l);
-        return {
+      final List<dynamic> decoded = jsonDecode(rawLogs);
+      final orderEvents = <Map<String, dynamic>>[];
+
+      for (final item in decoded.take(15)) {
+        final txt = item.toString();
+        final lower = txt.toLowerCase();
+        String plat = 'unknown';
+        if (lower.contains('porter')) plat = 'porter';
+        if (lower.contains('rapido')) plat = 'rapido';
+        if (lower.contains('ola')) plat = 'ola';
+        if (lower.contains('uber')) plat = 'uber';
+        orderEvents.add({
           'platform': plat,
-          'action': 'ACCEPTED',
-          'fare': fareMatch != null ? double.tryParse(fareMatch.group(1)!) : null,
-          'pickupKm': pickMatch != null ? double.tryParse(pickMatch.group(1)!) : null,
-          'logText': l,
-        };
-      }).toList();
+          'action': lower.contains('skip') ? 'SKIPPED' : 'ACCEPTED',
+          'logText': txt,
+        });
+      }
 
       final resp = await http
           .post(
@@ -350,298 +480,49 @@ class RidovexaCloudService {
               'orderEvents': orderEvents,
             }),
           )
-          .timeout(const Duration(seconds: 8));
-      if (resp.statusCode == 200) {
+          .timeout(const Duration(seconds: 7));
+
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         await applyRemoteBundle(data);
+        lastSyncAt = DateTime.now();
+        onStateChanged?.call();
       }
     } catch (_) {}
   }
-}
 
-class RidovexaWebShellScreen extends StatefulWidget {
-  final String webUrl;
-  final VoidCallback onFallbackToNative;
-
-  const RidovexaWebShellScreen({
-    super.key,
-    required this.webUrl,
-    required this.onFallbackToNative,
-  });
-
-  @override
-  State<RidovexaWebShellScreen> createState() => _RidovexaWebShellScreenState();
-}
-
-class _RidovexaWebShellScreenState extends State<RidovexaWebShellScreen> with WidgetsBindingObserver {
-  static const _channel = MethodChannel('com.autoaccept.ride_auto_accept/accessibility');
-  late final WebViewController _controller;
-  double _progress = 0.0;
-  bool _hasLoadError = false;
-  Timer? _syncTimer;
-
-  static const _defaultPkgs = {
-    'porter': 'com.theporter.android.driverapp',
-    'rapido': 'com.rapido.rider',
-    'ola': 'com.olacabs.oladriver',
-    'uber': 'com.ubercab.driver',
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFF6F5F0))
-      ..addJavaScriptChannel(
-        'RidovexaBridge',
-        onMessageReceived: (JavaScriptMessage msg) {
-          _handleJsMessage(msg.message);
-        },
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onProgress: (p) {
-            if (mounted) setState(() => _progress = p / 100.0);
-          },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _progress = 1.0);
-            _pushSnapshotToWeb();
-          },
-          onWebResourceError: (err) {
-            if ((err.isForMainFrame ?? true) && mounted) {
-              setState(() => _hasLoadError = true);
-              widget.onFallbackToNative();
-            }
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(widget.webUrl));
-
-    _syncTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      _pushSnapshotToWeb();
+  Future<String> downloadAndInstallApk(void Function(int progress) onProgress) async {
+    final url = apkDownloadUrl;
+    if (url.isEmpty) {
+      return 'error:Update APK URL is not configured yet.';
+    }
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int
+            ? call.arguments as int
+            : int.tryParse('${call.arguments}') ?? -1;
+        onProgress(pct);
+      }
+      return null;
     });
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _syncTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _pushSnapshotToWeb();
-      RidovexaCloudService.instance.refreshBootstrap();
-    }
-  }
-
-  Future<Map<String, dynamic>> _buildDeviceSnapshot() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-
-    bool acc = false;
-    bool bat = true;
-    Map<String, bool> installed = {};
-
     try {
-      acc = await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
-      bat = await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ?? true;
-      final pkgs = <String, String>{};
-      for (final entry in _defaultPkgs.entries) {
-        pkgs[entry.key] = prefs.getString('${entry.key}_pkg') ?? entry.value;
-      }
-      final res = await _channel.invokeMapMethod<String, bool>('getInstalledApps', {'packages': pkgs});
-      if (res != null) installed = res;
-    } catch (_) {}
-
-    List<String> logs = [];
-    try {
-      logs = List<String>.from(jsonDecode(prefs.getString('activity_logs') ?? '[]'));
-    } catch (_) {}
-
-    final platforms = <String, dynamic>{};
-    for (final key in _defaultPkgs.keys) {
-      final subCount = int.tryParse(prefs.getString('${key}_sub_count') ?? '2') ?? 2;
-      final subs = List<bool>.generate(subCount, (i) => prefs.getBool('${key}_sub_$i') ?? true);
-      platforms[key] = {
-        'enabled': prefs.getBool('${key}_enabled') ?? false,
-        'minFareEnabled': prefs.getBool('${key}_min_fare_enabled') ?? true,
-        'minFare': prefs.getString('${key}_min_fare') ?? '50',
-        'pickupEnabled': prefs.getBool('${key}_pickup_enabled') ?? false,
-        'maxPickupKm': double.tryParse(prefs.getString('${key}_max_pickup') ?? '3.0') ?? 3.0,
-        'dropRangeEnabled': prefs.getBool('${key}_drop_range_enabled') ?? false,
-        'maxDropKm': double.tryParse(prefs.getString('${key}_max_drop') ?? '15.0') ?? 15.0,
-        'dropLocEnabled': prefs.getBool('${key}_drop_loc_enabled') ?? false,
-        'dropLocations': prefs.getString('${key}_drop_locations') ?? '',
-        'subs': subs,
-      };
-    }
-
-    return {
-      'accessibilityEnabled': acc,
-      'batteryIgnored': bat,
-      'totalAccepted': int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0,
-      'logs': logs,
-      'installedApps': installed,
-      'lang': prefs.getString('selected_lang') ?? 'en',
-      'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
-      'selectedApps': (prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber')
-          .split(',')
-          .where((e) => e.trim().isNotEmpty)
-          .toList(),
-      'appVersionCode': RidovexaCloudService.instance.appVersionCode,
-      'fcmToken': RidovexaCloudService.instance.fcmToken ?? '',
-      'platforms': platforms,
-    };
-  }
-
-  Future<void> _pushSnapshotToWeb() async {
-    if (_hasLoadError) return;
-    try {
-      final snap = await _buildDeviceSnapshot();
-      await _controller.runJavaScript('window.__ridovexaNativeState && window.__ridovexaNativeState(${jsonEncode(snap)});');
-    } catch (_) {}
-  }
-
-  Future<void> _replyToJs(String reqId, dynamic data) async {
-    if (reqId.isEmpty) return;
-    try {
-      await _controller.runJavaScript(
-        'window.__ridovexaNativeCallback && window.__ridovexaNativeCallback(${jsonEncode(reqId)}, ${jsonEncode(data)});',
+      final res = await _channel.invokeMethod<String>(
+        'downloadAndInstallApk',
+        {'url': url},
       );
-    } catch (_) {}
-  }
-
-  Future<void> _handleJsMessage(String raw) async {
-    String reqId = '';
-    try {
-      final msg = Map<String, dynamic>.from(jsonDecode(raw));
-      reqId = (msg['reqId'] ?? '').toString();
-      final action = (msg['action'] ?? '').toString();
-      final payload = msg['payload'] is Map ? Map<String, dynamic>.from(msg['payload']) : <String, dynamic>{};
-      final prefs = await SharedPreferences.getInstance();
-
-      switch (action) {
-        case 'getDeviceState':
-          await _replyToJs(reqId, await _buildDeviceSnapshot());
-          return;
-        case 'savePlatform':
-          final key = (payload['keyName'] ?? '').toString();
-          final cfg = payload['config'] is Map ? Map<String, dynamic>.from(payload['config']) : <String, dynamic>{};
-          if (key.isNotEmpty) {
-            await prefs.setBool('${key}_enabled', cfg['enabled'] == true);
-            await prefs.setBool('${key}_min_fare_enabled', cfg['minFareEnabled'] != false);
-            await prefs.setString('${key}_min_fare', (cfg['minFare'] ?? '50').toString());
-            await prefs.setBool('${key}_pickup_enabled', cfg['pickupEnabled'] == true);
-            await prefs.setString('${key}_max_pickup', (cfg['maxPickupKm'] ?? '3.0').toString());
-            await prefs.setBool('${key}_drop_range_enabled', cfg['dropRangeEnabled'] == true);
-            await prefs.setString('${key}_max_drop', (cfg['maxDropKm'] ?? '15.0').toString());
-            await prefs.setBool('${key}_drop_loc_enabled', cfg['dropLocEnabled'] == true);
-            await prefs.setString('${key}_drop_locations', (cfg['dropLocations'] ?? '').toString());
-            if (cfg['subs'] is List) {
-              final subs = List<dynamic>.from(cfg['subs']);
-              await prefs.setString('${key}_sub_count', subs.length.toString());
-              for (int i = 0; i < subs.length; i++) {
-                await prefs.setBool('${key}_sub_$i', subs[i] == true);
-              }
-            }
-          }
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'saveSetup':
-          final apps = payload['selectedApps'] is List
-              ? List<String>.from(payload['selectedApps'].map((e) => e.toString()))
-              : ['porter', 'rapido', 'ola', 'uber'];
-          await prefs.setBool('onboarding_done', true);
-          await prefs.setString('selected_apps', apps.join(','));
-          await prefs.setString('selected_vehicle', (payload['vehicleId'] ?? '2w').toString());
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'setLanguage':
-          await prefs.setString('selected_lang', (payload['lang'] ?? 'en').toString());
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'clearLogs':
-          await prefs.setString('activity_logs', '[]');
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'resetOrderCount':
-          await prefs.setString('total_accepted', '0');
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'openAccessibilitySettings':
-          await _channel.invokeMethod('openAccessibilitySettings');
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'requestIgnoreBatteryOptimization':
-          await _channel.invokeMethod('requestIgnoreBatteryOptimization');
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'playStartupSound':
-          await _channel.invokeMethod('playStartupSound');
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'launchApp':
-          final key = (payload['keyName'] ?? '').toString();
-          final pkg = (payload['packageName'] ?? _defaultPkgs[key] ?? '').toString();
-          final launched = await _channel.invokeMethod<bool>('launchApp', {'packageName': pkg}) ?? false;
-          await _replyToJs(reqId, {'launched': launched});
-          return;
-        case 'openPlayStore':
-          final pkg = (payload['packageName'] ?? '').toString();
-          await _channel.invokeMethod('openPlayStore', {'packageName': pkg});
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'openExternalUrl':
-          final url = (payload['url'] ?? '').toString();
-          await _channel.invokeMethod('openExternalUrl', {'url': url});
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'applyRemoteBundle':
-          await RidovexaCloudService.instance.applyRemoteBundle(payload);
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        case 'signInWithGoogle':
-          final res = await RidovexaCloudService.instance.signInWithGoogle();
-          await _replyToJs(reqId, res);
-          return;
-        case 'signOut':
-          await RidovexaCloudService.instance.signOut();
-          await _replyToJs(reqId, {'ok': true});
-          return;
-        default:
-          await _replyToJs(reqId, {'ok': false, 'error': 'Unknown action'});
-      }
+      return res ?? 'error:Unknown installer response';
+    } on PlatformException catch (e) {
+      return 'error:${e.message ?? e.code}';
     } catch (e) {
-      await _replyToJs(reqId, {'ok': false, 'error': e.toString()});
+      return 'error:$e';
+    } finally {
+      _channel.setMethodCallHandler(null);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF6F5F0),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (_progress > 0 && _progress < 1.0)
-              LinearProgressIndicator(
-                value: _progress,
-                minHeight: 2.5,
-                color: const Color(0xFFF47B1E),
-                backgroundColor: const Color(0xFFE2DFD7),
-              ),
-            Expanded(
-              child: WebViewWidget(controller: _controller),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> openExternalUrl(String url) async {
+    try {
+      await _channel.invokeMethod('openExternalUrl', {'url': url});
+    } catch (_) {}
   }
 }

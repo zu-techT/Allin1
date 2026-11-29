@@ -46,6 +46,7 @@ jobs:
           cp custom_files/android/strings.xml android/app/src/main/res/values/strings.xml
           mkdir -p android/app/src/main/res/xml
           cp custom_files/android/accessibility_service_config.xml android/app/src/main/res/xml/accessibility_service_config.xml
+          cp custom_files/android/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           mkdir -p android/app/src/main/kotlin/com/autoaccept/ride_auto_accept
           cp custom_files/android/MainActivity.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/MainActivity.kt
           cp custom_files/android/OrderAccessibilityService.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/OrderAccessibilityService.kt

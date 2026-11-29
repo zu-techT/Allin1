@@ -992,7 +992,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 420),
-        pageBuilder: (_, __, ___) => const RidovexaRootShell(),
+        pageBuilder: (_, __, ___) => const MainShellScreen(),
         transitionsBuilder: (_, anim, __, child) {
           return FadeTransition(opacity: anim, child: child);
         },
@@ -1936,59 +1936,8 @@ class PlatformConfig {
   }) : packageName = packageName ?? defaultPkg;
 }
 
-class RidovexaRootShell extends StatefulWidget {
-  const RidovexaRootShell({super.key});
-
-  @override
-  State<RidovexaRootShell> createState() => _RidovexaRootShellState();
-}
-
-class _RidovexaRootShellState extends State<RidovexaRootShell> {
-  bool _forceNativeFallback = false;
-
-  @override
-  void initState() {
-    super.initState();
-    RidovexaCloudService.instance.onStateChanged = () {
-      if (mounted) setState(() {});
-    };
-    RidovexaCloudService.instance.onForegroundPush = (title, body) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFF0F233C),
-            behavior: SnackBarBehavior.floating,
-            content: Text('$title: $body'),
-          ),
-        );
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cloud = RidovexaCloudService.instance;
-    if (cloud.hasLiveWebApp && !_forceNativeFallback) {
-      return RidovexaWebShellScreen(
-        webUrl: cloud.liveWebAppUrl,
-        onFallbackToNative: () {
-          if (mounted) setState(() => _forceNativeFallback = true);
-        },
-      );
-    }
-    return MainShellScreen(
-      onSwitchToLiveWeb: () {
-        if (mounted) setState(() => _forceNativeFallback = false);
-      },
-    );
-  }
-}
-
 class MainShellScreen extends StatefulWidget {
-  final VoidCallback? onSwitchToLiveWeb;
-
-  const MainShellScreen({super.key, this.onSwitchToLiveWeb});
+  const MainShellScreen({super.key});
 
   @override
   State<MainShellScreen> createState() => _MainShellScreenState();
@@ -2052,7 +2001,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   late List<PlatformConfig> _allPlatforms;
   final Map<String, TextEditingController> _fareControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
-  late final TextEditingController _serverUrlController;
+  bool _updateDialogShown = false;
+  bool _updateDialogOpen = false;
 
   List<PlatformConfig> get _visiblePlatforms {
     final filtered = _allPlatforms.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
@@ -2102,12 +2052,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       ),
     ];
 
-    _serverUrlController = TextEditingController(text: RidovexaCloudService.instance.backendUrl);
-
     for (final p in _allPlatforms) {
       _fareControllers[p.keyName] = TextEditingController(text: p.minFare);
       _locControllers[p.keyName] = TextEditingController(text: p.dropLocations);
     }
+
+    RidovexaCloudService.instance.onStateChanged = () {
+      if (!mounted) return;
+      setState(() {});
+      _maybeShowUpdateDialog();
+    };
+    RidovexaCloudService.instance.onForegroundPush = (title, body) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: navyDark,
+            behavior: SnackBarBehavior.floating,
+            content: Text('$title${body.isNotEmpty ? ': $body' : ''}'),
+          ),
+        );
+    };
 
     _initializeApp();
     _checkSystemPermissions();
@@ -2118,14 +2084,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       if (_pollTick % 10 == 0) {
         RidovexaCloudService.instance.syncStatsToBackend();
       }
+      if (_pollTick % 30 == 0) {
+        RidovexaCloudService.instance.refreshBootstrap();
+      }
     });
   }
 
   @override
   void dispose() {
+    RidovexaCloudService.instance.onStateChanged = null;
+    RidovexaCloudService.instance.onForegroundPush = null;
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
-    _serverUrlController.dispose();
     for (final c in _fareControllers.values) {
       c.dispose();
     }
@@ -2141,6 +2111,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _checkSystemPermissions();
       _refreshLiveStats();
       _refreshInstalledApps();
+      RidovexaCloudService.instance.refreshBootstrap();
     }
   }
 
@@ -2153,7 +2124,225 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _showOnboardingSetupPopup(isFirstTime: true);
       });
+    } else if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeShowUpdateDialog();
+      });
     }
+  }
+
+  Future<void> _maybeShowUpdateDialog({bool manual = false}) async {
+    if (!mounted || _updateDialogOpen) return;
+    final cloud = RidovexaCloudService.instance;
+    if (cloud.isMaintenanceMode || cloud.isUserBlocked) return;
+    if (!cloud.hasUpdateAvailable) {
+      if (manual && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: greenActive,
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'RIDOVEXA v${cloud.appVersionName} is already up to date.',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          );
+      }
+      return;
+    }
+
+    if (!manual && _updateDialogShown && !cloud.isForceUpdate) return;
+    _updateDialogShown = true;
+    _updateDialogOpen = true;
+
+    bool isDownloading = false;
+    int progress = 0;
+    String? errorMsg;
+    bool needsPermission = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !cloud.isForceUpdate,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final note = cloud.announcement?['body']?.toString().trim() ?? '';
+            return PopScope(
+              canPop: !cloud.isForceUpdate && !isDownloading,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                backgroundColor: Colors.white,
+                titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+                contentPadding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+                actionsPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                title: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF3E0),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.system_update_rounded, color: orangeAccent, size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            cloud.isForceUpdate ? 'Required App Update' : 'New Update Available',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: navyDark,
+                            ),
+                          ),
+                          Text(
+                            'v${cloud.appVersionName}  →  v${cloud.latestVersionName}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: orangeAccent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      note.isNotEmpty
+                          ? note
+                          : 'A newer version of RIDOVEXA is ready. Download and install it directly inside the app.',
+                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151), height: 1.4),
+                    ),
+                    if (isDownloading) ...[
+                      const SizedBox(height: 14),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: progress >= 0 ? (progress / 100.0).clamp(0.0, 1.0).toDouble() : null,
+                          minHeight: 8,
+                          backgroundColor: const Color(0xFFE5E7EB),
+                          valueColor: const AlwaysStoppedAnimation<Color>(orangeAccent),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        progress >= 0
+                            ? 'Downloading update... $progress%'
+                            : 'Downloading update package...',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: navyDark,
+                        ),
+                      ),
+                    ],
+                    if (needsPermission) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF3E0),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          'Please enable "Allow from this source" in Android Settings, then tap Install Now again.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFE65100),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (errorMsg != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorMsg!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFC62828),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                actions: [
+                  if (!cloud.isForceUpdate && !isDownloading)
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogCtx).pop(),
+                      child: const Text(
+                        'Later',
+                        style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
+                      ),
+                    ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orangeAccent,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ),
+                    onPressed: isDownloading
+                        ? null
+                        : () async {
+                            setDialogState(() {
+                              isDownloading = true;
+                              progress = 0;
+                              errorMsg = null;
+                              needsPermission = false;
+                            });
+                            final res = await cloud.downloadAndInstallApk((pct) {
+                              if (dialogCtx.mounted) {
+                                setDialogState(() => progress = pct);
+                              }
+                            });
+                            if (!dialogCtx.mounted) return;
+                            if (res == 'started') {
+                              setDialogState(() => isDownloading = false);
+                              if (!cloud.isForceUpdate) {
+                                Navigator.of(dialogCtx).pop();
+                              }
+                            } else if (res == 'needs_permission') {
+                              setDialogState(() {
+                                isDownloading = false;
+                                needsPermission = true;
+                              });
+                            } else {
+                              setDialogState(() {
+                                isDownloading = false;
+                                errorMsg = res.replaceFirst('error:', '');
+                              });
+                            }
+                          },
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: Text(
+                      isDownloading
+                          ? 'Downloading...'
+                          : (needsPermission ? 'Retry Install' : 'Update & Install'),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    _updateDialogOpen = false;
   }
 
   Future<void> _refreshInstalledApps() async {
@@ -3074,8 +3263,324 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
+  Widget _buildCloudLockScreen({
+    required IconData icon,
+    required Color accentColor,
+    required String title,
+    required String message,
+    required List<Widget> actions,
+  }) {
+    return Scaffold(
+      backgroundColor: bgCream,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFE7E5DF)),
+                boxShadow: [
+                  BoxShadow(
+                    color: navyDark.withOpacity(0.08),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const _RidovexaLogoBadge(size: 72),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: accentColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, color: accentColor, size: 17),
+                        const SizedBox(width: 6),
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: accentColor,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      color: navyDark,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: actions,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatAlertTime(dynamic raw) {
+    final parsed = DateTime.tryParse((raw ?? '').toString())?.toLocal();
+    if (parsed == null) return '';
+    final diff = DateTime.now().difference(parsed);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${parsed.day}/${parsed.month}';
+  }
+
+  void _showNotificationsSheet() {
+    final cloud = RidovexaCloudService.instance;
+    cloud.fetchNotifications();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final items = cloud.notifications;
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+              ),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                MediaQuery.of(ctx).padding.bottom + 14,
+              ),
+              decoration: const BoxDecoration(
+                color: bgCream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD1D5DB),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: navyDark,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.notifications_active_rounded,
+                          color: orangeAccent,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Cloud Alerts & Updates',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: navyDark,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Refresh alerts',
+                        onPressed: () async {
+                          await cloud.fetchNotifications();
+                          if (ctx.mounted) setSheetState(() {});
+                        },
+                        icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.of(sheetCtx).pop();
+                          if (mounted) setState(() => _bottomNavIdx = 2);
+                        },
+                        icon: const Icon(Icons.receipt_long_rounded, size: 16, color: orangeAccent),
+                        label: const Text(
+                          'Logs',
+                          style: TextStyle(color: navyDark, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: items.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(Icons.notifications_none_rounded, size: 42, color: Color(0xFF9CA3AF)),
+                                SizedBox(height: 8),
+                                Text(
+                                  'No alerts or broadcasts yet',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: navyDark,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Admin notices and version alerts will appear here automatically.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (_, idx) {
+                              final n = items[idx];
+                              final timeLabel = _formatAlertTime(n['created_at']);
+                              return Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFFE7E5DF)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            (n['title'] ?? 'RIDOVEXA Alert').toString(),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13.5,
+                                              color: navyDark,
+                                            ),
+                                          ),
+                                        ),
+                                        if (timeLabel.isNotEmpty)
+                                          Text(
+                                            timeLabel,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF6B7280),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    if ((n['body'] ?? '').toString().trim().isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        n['body'].toString(),
+                                        style: const TextStyle(
+                                          fontSize: 12.2,
+                                          color: Color(0xFF374151),
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cloud = RidovexaCloudService.instance;
+    if (cloud.isMaintenanceMode) {
+      return _buildCloudLockScreen(
+        icon: Icons.engineering_rounded,
+        accentColor: orangeAccent,
+        title: 'Scheduled Maintenance',
+        message: cloud.maintenanceMessage,
+        actions: [
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: navyDark,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () => cloud.refreshBootstrap(),
+            icon: const Icon(Icons.refresh_rounded, color: orangeAccent, size: 18),
+            label: const Text('Retry Connection', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      );
+    }
+
+    if (cloud.isUserBlocked) {
+      return _buildCloudLockScreen(
+        icon: Icons.block_rounded,
+        accentColor: const Color(0xFFC62828),
+        title: 'Account Suspended',
+        message: cloud.blockedReason,
+        actions: [
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: navyDark,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () => cloud.refreshBootstrap(),
+            icon: const Icon(Icons.refresh_rounded, color: orangeAccent, size: 18),
+            label: const Text('Refresh Status', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+          OutlinedButton(
+            onPressed: () => cloud.signOut(),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      );
+    }
+
     return Scaffold(
       backgroundColor: bgCream,
       body: SafeArea(
@@ -3105,6 +3610,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final selectedNames = _visiblePlatforms
         .map((e) => AppLang.platformName(_lang, e.keyName))
         .join(' • ');
+    final cloud = RidovexaCloudService.instance;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
@@ -3159,8 +3665,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           const SizedBox(width: 5),
           _HeaderIconButton(
             icon: Icons.notifications_rounded,
-            showBadgeDot: true,
-            onTap: () => setState(() => _bottomNavIdx = 2),
+            showBadgeDot: cloud.notifications.isNotEmpty || _logs.isNotEmpty,
+            onTap: _showNotificationsSheet,
           ),
         ],
       ),
@@ -3171,6 +3677,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final visible = _visiblePlatforms;
     final safeIdx = _selectedPlatformIdx.clamp(0, visible.length - 1);
     final activePlatform = visible[safeIdx];
+    final cloud = RidovexaCloudService.instance;
+    final announcement = cloud.announcement;
 
     return ListView(
       physics: const ClampingScrollPhysics(),
@@ -3179,6 +3687,93 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         _LiveAutomationHeroBanner(vehicleInfo: _currentVehicleInfo, lang: _lang),
         const SizedBox(height: 8),
         _buildAccessibilityNavyCard(),
+        if (cloud.hasUpdateAvailable) ...[
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () => _maybeShowUpdateDialog(manual: true),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3E0),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: orangeAccent.withOpacity(0.55)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.system_update_rounded, color: orangeAccent, size: 20),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      'RIDOVEXA v${cloud.latestVersionName} update is ready — Tap to install in app',
+                      style: const TextStyle(
+                        fontSize: 11.8,
+                        fontWeight: FontWeight.w800,
+                        color: navyDark,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: orangeAccent),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (announcement != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: announcement['type'] == 'warning'
+                  ? const Color(0xFFFFF8E1)
+                  : const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: announcement['type'] == 'warning'
+                    ? const Color(0xFFF59E0B).withOpacity(0.45)
+                    : const Color(0xFF93C5FD),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  announcement['type'] == 'warning'
+                      ? Icons.campaign_rounded
+                      : Icons.info_rounded,
+                  color: announcement['type'] == 'warning'
+                      ? const Color(0xFFD97706)
+                      : navyDark,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        announcement['title'].toString(),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: navyDark,
+                        ),
+                      ),
+                      if ((announcement['body'] ?? '').toString().isNotEmpty)
+                        Text(
+                          announcement['body'].toString(),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF374151),
+                            height: 1.3,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         _buildQuickLaunchAppsCard(),
         const SizedBox(height: 8),
@@ -3773,6 +4368,25 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ],
                   ),
+                ),
+              ),
+
+            if (!RidovexaCloudService.instance.isPlatformGloballyEnabled(p.keyName))
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                color: const Color(0xFFFFEBEE),
+                child: Row(
+                  children: [
+                    const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFC62828), size: 17),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$localizedPlat auto-accept is temporarily paused by RIDOVEXA admin.',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC62828)),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -4760,6 +5374,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Widget _buildCloudAccountCard() {
     final cloud = RidovexaCloudService.instance;
     final user = cloud.remoteUser;
+    final plan = (user?['plan'] ?? 'free').toString().toUpperCase();
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -4771,16 +5386,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.cloud_done_rounded, color: orangeAccent, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Google Account & Live Web Sync',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: navyDark,
+              const Icon(Icons.cloud_done_rounded, color: orangeAccent, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Account & App Updates',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: navyDark,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: cloud.lastBootstrapOk
+                      ? const Color(0xFFE8F5E9)
+                      : const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'v${cloud.appVersionName} • ${cloud.lastBootstrapOk ? 'Live' : 'Local'}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: cloud.lastBootstrapOk ? greenActive : const Color(0xFF6B7280),
+                  ),
                 ),
               ),
             ],
@@ -4803,7 +5437,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
               ),
               subtitle: Text(
-                '${user['email'] ?? ''} • Plan: ${(user['plan'] ?? 'free').toString().toUpperCase()}',
+                '${user['email'] ?? ''} • Plan: $plan',
                 style: const TextStyle(fontSize: 11),
               ),
               trailing: TextButton(
@@ -4846,43 +5480,87 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ),
               ),
             ),
+          if (cloud.isSubscriptionLocked) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3E0),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                'Daily free quota reached or subscription needed. Contact RIDOVEXA admin to upgrade your plan.',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFE65100),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
-          TextField(
-            controller: _serverUrlController,
-            keyboardType: TextInputType.url,
-            style: const TextStyle(fontSize: 12.5, color: navyDark),
-            decoration: InputDecoration(
-              labelText: 'Railway Live Web Server URL',
-              hintText: 'https://your-app.up.railway.app',
-              filled: true,
-              fillColor: bgCream,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: navyDark,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: navyDark,
+                    side: const BorderSide(color: Color(0xFFD1D5DB)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onPressed: () async {
+                    final ok = await cloud.refreshBootstrap();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          backgroundColor: ok ? greenActive : navyDark,
+                          behavior: SnackBarBehavior.floating,
+                          content: Text(
+                            ok
+                                ? 'Cloud rules synced with RIDOVEXA server'
+                                : 'Using local settings (server unreachable)',
+                          ),
+                        ),
+                      );
+                  },
+                  icon: const Icon(Icons.sync_rounded, color: navyDark, size: 17),
+                  label: const Text(
+                    'Sync Cloud',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  ),
+                ),
               ),
-              onPressed: () async {
-                await cloud.setBackendUrl(_serverUrlController.text);
-                if (!mounted) return;
-                if (cloud.hasLiveWebApp) {
-                  widget.onSwitchToLiveWeb?.call();
-                } else {
-                  setState(() {});
-                }
-              },
-              icon: const Icon(Icons.sync_rounded, color: orangeAccent, size: 18),
-              label: Text(
-                cloud.hasLiveWebApp ? 'Connect & Open Live Web App' : 'Save Server URL',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: cloud.hasUpdateAvailable ? orangeAccent : navyDark,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onPressed: () async {
+                    await cloud.refreshBootstrap();
+                    if (mounted) {
+                      _maybeShowUpdateDialog(manual: true);
+                    }
+                  },
+                  icon: Icon(
+                    Icons.system_update_rounded,
+                    color: cloud.hasUpdateAvailable ? Colors.white : orangeAccent,
+                    size: 17,
+                  ),
+                  label: Text(
+                    cloud.hasUpdateAvailable ? 'Update Now' : 'Check Update',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
