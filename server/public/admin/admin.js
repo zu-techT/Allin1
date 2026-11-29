@@ -28,10 +28,12 @@
       .replace(/"/g, '&quot;');
   }
 
+  const API_BASE = location.hostname === 'admin.zutech.online' ? 'https://zutech.online' : '';
+
   async function api(path, opts = {}) {
     const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
-    const res = await fetch(path, { ...opts, headers });
+    const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && path !== '/api/admin/login') {
       logout();
