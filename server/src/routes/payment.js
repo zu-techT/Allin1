@@ -96,10 +96,10 @@ function extractPaymentLinks(data) {
       gpay: (rawIntent.gpay_link || '').toString().trim(),
     };
     upiIntent =
+      upiLinks.bhim ||
       upiLinks.gpay ||
       upiLinks.phonepe ||
       upiLinks.paytm ||
-      upiLinks.bhim ||
       (rawIntent.upi_intent || '').toString().trim();
   }
   return { paymentUrl, upiIntent, upiLinks };
