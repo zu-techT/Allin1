@@ -28,7 +28,7 @@
       .replace(/"/g, '&quot;');
   }
 
-  const API_BASE = location.hostname === 'admin.zutech.online' ? 'https://zutech.online' : '';
+  const API_BASE = location.hostname === 'admin.zutech.online' ? 'https://allin1-production-66cf2f2e.up.railway.app' : '';
 
   async function api(path, opts = {}) {
     const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
