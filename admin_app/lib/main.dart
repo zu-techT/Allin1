@@ -385,6 +385,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   List<Map<String, dynamic>> _plans = [];
   Map<String, dynamic> _planCounts = {};
   bool _ekqrConfigured = false;
+  bool _eaglePayConfigured = false;
+  String _activeGateway = 'eaglepay';
   List<Map<String, dynamic>> _payments = [];
   Map<String, dynamic> _paymentStats = {};
 
@@ -452,6 +454,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
             ? Map<String, dynamic>.from(results[6]['subscriberCounts'])
             : <String, dynamic>{};
         _ekqrConfigured = results[6]['ekqrConfigured'] == true;
+        _eaglePayConfigured = results[6]['eaglePayConfigured'] == true;
+        _activeGateway = (results[6]['activeGateway'] ?? _config['payment_gateway'] ?? 'eaglepay').toString();
         _payments = _toMapList(results[7]['payments']);
         _paymentStats = results[7]['stats'] is Map
             ? Map<String, dynamic>.from(results[7]['stats'])
@@ -553,6 +557,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                     _statusDotPill('DB', dbOk),
                     const SizedBox(width: 5),
                     _statusDotPill('FCM', fbOk),
+                    const SizedBox(width: 5),
+                    _statusDotPill('Eagle', _eaglePayConfigured),
                     const SizedBox(width: 5),
                     _statusDotPill('EkQR', _ekqrConfigured),
                   ],
@@ -1011,18 +1017,20 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
         children: [
           _whiteCard(
-            title: 'Paywall & Free Quota Gate',
+            title: 'Active Gateway & Paywall Gate',
             icon: Icons.lock_open_rounded,
             child: _PlanGateEditor(
+              initialGateway: _activeGateway,
               initialRequireSub: reqSub,
               initialFreeLimit: freeLimit,
-              onSave: (nextReq, nextLimit) async {
+              onSave: (nextGw, nextReq, nextLimit) async {
                 try {
                   await AdminApi.instance.updateConfig({
+                    'payment_gateway': nextGw,
                     'require_subscription': nextReq,
                     'free_daily_limit': nextLimit,
                   });
-                  _toast('Subscription gate updated live!');
+                  _toast('Gateway (${nextGw.toUpperCase()}) & gate updated live!');
                   await _loadAll(silent: true);
                 } catch (e) {
                   _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -2053,11 +2061,13 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
 // ── Sub-Editors ──────────────────────────────────────────────────────────────
 
 class _PlanGateEditor extends StatefulWidget {
+  final String initialGateway;
   final bool initialRequireSub;
   final String initialFreeLimit;
-  final Future<void> Function(bool reqSub, int freeLimit) onSave;
+  final Future<void> Function(String gateway, bool reqSub, int freeLimit) onSave;
 
   const _PlanGateEditor({
+    required this.initialGateway,
     required this.initialRequireSub,
     required this.initialFreeLimit,
     required this.onSave,
@@ -2068,6 +2078,7 @@ class _PlanGateEditor extends StatefulWidget {
 }
 
 class _PlanGateEditorState extends State<_PlanGateEditor> {
+  late String _gateway;
   late bool _reqSub;
   late TextEditingController _limitCtrl;
   bool _saving = false;
@@ -2075,6 +2086,7 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
   @override
   void initState() {
     super.initState();
+    _gateway = widget.initialGateway == 'ekqr' ? 'ekqr' : 'eaglepay';
     _reqSub = widget.initialRequireSub;
     _limitCtrl = TextEditingController(text: widget.initialFreeLimit);
   }
@@ -2082,6 +2094,9 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
   @override
   void didUpdateWidget(covariant _PlanGateEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialGateway != widget.initialGateway) {
+      _gateway = widget.initialGateway == 'ekqr' ? 'ekqr' : 'eaglepay';
+    }
     if (oldWidget.initialRequireSub != widget.initialRequireSub) {
       _reqSub = widget.initialRequireSub;
     }
@@ -2101,6 +2116,19 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        DropdownButtonFormField<String>(
+          value: _gateway,
+          decoration: const InputDecoration(
+            labelText: 'Active Payment Gateway (Shown in User App)',
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'eaglepay', child: Text('🦅 Eagle Pay (Brand: RIDOVEXA)')),
+            DropdownMenuItem(value: 'ekqr', child: Text('⚡ EkQR UPI (Direct Paytm QR)')),
+          ],
+          onChanged: (v) => setState(() => _gateway = v ?? 'eaglepay'),
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Require Subscription Plan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
@@ -2124,10 +2152,10 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
               ? null
               : () async {
                   setState(() => _saving = true);
-                  await widget.onSave(_reqSub, int.tryParse(_limitCtrl.text.trim()) ?? 0);
+                  await widget.onSave(_gateway, _reqSub, int.tryParse(_limitCtrl.text.trim()) ?? 0);
                   if (mounted) setState(() => _saving = false);
                 },
-          child: Text(_saving ? 'Saving...' : 'Save Gate Settings Live', style: const TextStyle(fontWeight: FontWeight.w800)),
+          child: Text(_saving ? 'Saving...' : 'Save Gateway & Gate Live', style: const TextStyle(fontWeight: FontWeight.w800)),
         ),
       ],
     );

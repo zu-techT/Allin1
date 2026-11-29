@@ -46,6 +46,12 @@ module.exports = {
   firebasePrivateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
   firebaseWebConfig: parseFirebaseWebConfig(),
   ekqrApiKey: (process.env.EKQR_API_KEY || '').trim(),
+  eaglePayBaseUrl: (process.env.EAGLEPAY_BASE_URL || 'https://xgxbscfgfhtiizzxipog.supabase.co/functions/v1')
+    .trim()
+    .replace(/\/+$/, ''),
+  eaglePayMchId: (process.env.EAGLEPAY_MCH_ID || '').trim(),
+  eaglePayMchKey: (process.env.EAGLEPAY_MCH_KEY || '').trim(),
+  eaglePayMchSecret: (process.env.EAGLEPAY_MCH_SECRET || '').trim(),
   publicBaseUrl: (
     process.env.PUBLIC_BASE_URL ||
     process.env.RAILWAY_STATIC_URL ||

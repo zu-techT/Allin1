@@ -121,6 +121,8 @@
       state.plans = pln.plans || [];
       state.planSubscriberCounts = pln.subscriberCounts || {};
       state.ekqrConfigured = Boolean(pln.ekqrConfigured);
+      state.eaglePayConfigured = Boolean(pln.eaglePayConfigured);
+      state.activeGateway = pln.activeGateway || state.config?.payment_gateway || 'eaglepay';
 
       const dbPill = document.getElementById('pill-db');
       dbPill.textContent = ov.dbReady ? 'DB: PostgreSQL OK' : 'DB: Not Configured';
@@ -525,7 +527,9 @@
       const c = state.config || {};
       const counts = state.planSubscriberCounts || {};
       const activeCount = state.plans.filter(p => p.is_active).length;
-      const webhookUrl = `${API_BASE || window.location.origin}/api/payment/callback`;
+      const activeGw = c.payment_gateway || state.activeGateway || 'eaglepay';
+      const ekqrWebhookUrl = `${API_BASE || window.location.origin}/api/payment/callback`;
+      const epWebhookUrl = `${API_BASE || window.location.origin}/api/payment/eaglepay/callback`;
 
       body.innerHTML = `
         <div class="grid-4">
@@ -534,16 +538,18 @@
             <div class="kpi-val" style="color:var(--orange);">${activeCount} / ${state.plans.length}</div>
           </div>
           <div class="card">
-            <div class="kpi-lbl">VIP Drivers</div>
-            <div class="kpi-val" style="color:#86efac;">${counts.vip || 0}</div>
+            <div class="kpi-lbl">VIP / Trial Drivers</div>
+            <div class="kpi-val" style="color:#86efac;">${counts.vip || 0} / ${counts.trial || 0}</div>
           </div>
           <div class="card">
-            <div class="kpi-lbl">Trial Drivers</div>
-            <div class="kpi-val" style="color:#fcd34d;">${counts.trial || 0}</div>
+            <div class="kpi-lbl">Eagle Pay Gateway</div>
+            <div class="kpi-val" style="font-size:17px;color:${state.eaglePayConfigured ? '#86efac' : '#fca5a5'};">
+              ${state.eaglePayConfigured ? 'Connected ✓' : 'Key Missing'}
+            </div>
           </div>
           <div class="card">
             <div class="kpi-lbl">EkQR UPI Gateway</div>
-            <div class="kpi-val" style="font-size:18px;color:${state.ekqrConfigured ? '#86efac' : '#fca5a5'};">
+            <div class="kpi-val" style="font-size:17px;color:${state.ekqrConfigured ? '#86efac' : '#fca5a5'};">
               ${state.ekqrConfigured ? 'Connected ✓' : 'Key Missing'}
             </div>
           </div>
@@ -551,25 +557,32 @@
 
         <div class="grid-2" style="margin-bottom:16px;">
           <form id="plan-gate-form" class="card">
-            <h3 style="margin-top:0;">Subscription Paywall & Quota Gate</h3>
+            <h3 style="margin-top:0;">Active Gateway & Paywall Gate</h3>
+            <label class="field-lbl">Active Payment Gateway (Used by User App)</label>
+            <select id="pm-gateway">
+              <option value="eaglepay" ${activeGw === 'eaglepay' ? 'selected' : ''}>🦅 Eagle Pay (Brand: RIDOVEXA)</option>
+              <option value="ekqr" ${activeGw === 'ekqr' ? 'selected' : ''}>⚡ EkQR UPI (Direct Paytm QR)</option>
+            </select>
             <div class="toggle-row">
               <span>Require Subscription Plan (Paywall ON/OFF)</span>
               <input type="checkbox" id="pm-req-sub" ${c.require_subscription ? 'checked' : ''} />
             </div>
             <label class="field-lbl">Free Daily Auto-Accept Quota (0 = block free users completely)</label>
             <input type="number" id="pm-free-limit" min="0" value="${c.free_daily_limit ?? 50}" />
-            <button type="submit" class="btn btn-orange" style="margin-top:14px;width:100%;">💾 Save Gate Settings Live</button>
+            <button type="submit" class="btn btn-orange" style="margin-top:14px;width:100%;">💾 Save Gateway & Gate Live</button>
           </form>
 
           <div class="card">
-            <h3 style="margin-top:0;">EkQR Webhook & Quick Actions</h3>
+            <h3 style="margin-top:0;">Gateway Webhooks & Quick Actions</h3>
+            <label class="field-lbl">Eagle Pay Webhook URL (auto-sent in payin)</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="text" value="${esc(epWebhookUrl)}" readonly />
+              <button type="button" class="btn btn-dark btn-sm" id="btn-copy-ep-webhook" style="white-space:nowrap;">📋 Copy</button>
+            </div>
             <label class="field-lbl">EkQR Webhook URL (paste into portal.ekqr.in)</label>
             <div style="display:flex;gap:8px;align-items:center;">
-              <input type="text" id="pm-webhook-url" value="${esc(webhookUrl)}" readonly />
+              <input type="text" id="pm-webhook-url" value="${esc(ekqrWebhookUrl)}" readonly />
               <button type="button" class="btn btn-dark btn-sm" id="btn-copy-webhook" style="white-space:nowrap;">📋 Copy</button>
-            </div>
-            <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5;">
-              Payments auto-activate user plans immediately on EkQR confirmation and sync live to the Android app.
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
               <button type="button" class="btn btn-orange btn-sm" id="btn-new-plan">➕ Create New Plan</button>
@@ -627,14 +640,16 @@
       document.getElementById('plan-gate-form').onsubmit = async (e) => {
         e.preventDefault();
         try {
+          const gw = document.getElementById('pm-gateway').value;
           await api('/api/admin/config', {
             method: 'PUT',
             body: JSON.stringify({
+              payment_gateway: gw,
               require_subscription: document.getElementById('pm-req-sub').checked,
               free_daily_limit: Number(document.getElementById('pm-free-limit').value || 0),
             }),
           });
-          showToast('Subscription gate settings updated live!');
+          showToast(`Active Gateway: ${gw.toUpperCase()} & gate settings saved!`);
           loadAll();
         } catch (err) {
           showToast(err.message);
@@ -642,8 +657,13 @@
       };
 
       document.getElementById('btn-copy-webhook')?.addEventListener('click', () => {
-        navigator.clipboard?.writeText(webhookUrl);
-        showToast('Webhook URL copied!');
+        navigator.clipboard?.writeText(ekqrWebhookUrl);
+        showToast('EkQR Webhook URL copied!');
+      });
+
+      document.getElementById('btn-copy-ep-webhook')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(epWebhookUrl);
+        showToast('Eagle Pay Webhook URL copied!');
       });
 
       document.getElementById('btn-new-plan')?.addEventListener('click', () => openPlanModal(null));

@@ -11,14 +11,14 @@ const router = express.Router();
 
 const EKQR_BASE = 'https://api.ekqr.in/api';
 
-function ekqrPost(endpointPath, body) {
+function httpJsonPost(fullUrl, body, label = 'Gateway') {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
-    const url = new URL(EKQR_BASE + endpointPath);
+    const url = new URL(fullUrl);
     const req = https.request(
       {
         hostname: url.hostname,
-        path: url.pathname,
+        path: url.pathname + url.search,
         method: 'POST',
         timeout: 15000,
         headers: {
@@ -37,19 +37,40 @@ function ekqrPost(endpointPath, body) {
           } catch (_) {
             resolve({
               status: false,
-              msg: `EkQR invalid response (${res.statusCode}): ${raw.slice(0, 180)}`,
+              success: false,
+              msg: `${label} invalid response (${res.statusCode}): ${raw.slice(0, 180)}`,
             });
           }
         });
       }
     );
     req.on('timeout', () => {
-      req.destroy(new Error('EkQR request timed out'));
+      req.destroy(new Error(`${label} request timed out`));
     });
     req.on('error', reject);
     req.write(payload);
     req.end();
   });
+}
+
+function ekqrPost(endpointPath, body) {
+  return httpJsonPost(EKQR_BASE + endpointPath, body, 'EkQR');
+}
+
+function eaglePaySign(params, keyOrSecret) {
+  const items = Object.entries(params)
+    .filter(([k, v]) => k !== 'sign' && v !== null && v !== undefined && String(v) !== '')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const raw = items.map(([k, v]) => `${k}=${v}`).join('&') + `&key=${keyOrSecret}`;
+  return crypto.createHash('md5').update(raw).digest('hex').toUpperCase();
+}
+
+function eaglePayPost(endpoint, body) {
+  return httpJsonPost(`${config.eaglePayBaseUrl}/${endpoint}`, body, 'EaglePay');
+}
+
+function isEaglePayConfigured() {
+  return Boolean(config.eaglePayMchId && config.eaglePayMchKey);
 }
 
 function formatEkqrDate(dateInput) {
@@ -267,15 +288,94 @@ async function verifyPaymentWithEkqr(payment) {
   return { checked: true, ekqrRes, payment, user: null };
 }
 
+async function verifyPaymentWithEaglePay(payment) {
+  if (!payment || !isEaglePayConfigured()) {
+    return { checked: false, payment, user: null };
+  }
+  const reqBody = {
+    mchId: config.eaglePayMchId,
+    mchOrderNo: payment.client_txn_id,
+  };
+  reqBody.sign = eaglePaySign(reqBody, config.eaglePayMchKey);
+
+  const epRes = await eaglePayPost('check-order-status', reqBody);
+  if (!epRes || epRes.success !== true) {
+    return { checked: true, epRes, payment, user: null };
+  }
+
+  const ourStatus = String(epRes.our_status || '').trim().toLowerCase();
+  const gwData = epRes.gateway_response?.data || {};
+  const payStatus = String(gwData.payStatus ?? '').trim();
+  const gwOrderNo = String(gwData.orderNo || epRes.order_no || '').trim();
+  const gwMchOrderId = String(gwData.mchOrderId || payment.gateway_order_id || '').trim();
+  const paidAmount = epRes.amount != null ? Number(epRes.amount) : (gwData.amount != null ? Number(gwData.amount) : null);
+
+  const isSuccess =
+    ourStatus === 'success' ||
+    ourStatus === 'completed' ||
+    ourStatus === 'paid' ||
+    payStatus === '1' ||
+    payStatus === '2';
+
+  if (isSuccess) {
+    const fulfilled = await fulfillSuccessfulPayment(payment.client_txn_id, {
+      ekqrTxnId: gwOrderNo,
+      gatewayOrderId: gwMchOrderId,
+      paidAmount,
+      note: 'Verified via Eagle Pay',
+    });
+    return {
+      checked: true,
+      epRes,
+      payment: fulfilled?.payment || payment,
+      user: fulfilled?.user || null,
+      activated: Boolean(fulfilled && !fulfilled.amountMismatch),
+    };
+  }
+
+  if (['failed', 'failure', 'cancelled', 'expired'].includes(ourStatus) && payment.status === 'pending') {
+    const upd = await db.query(
+      `UPDATE payments
+       SET status = 'failed',
+           ekqr_txn_id = COALESCE(NULLIF($2, ''), ekqr_txn_id),
+           gateway_order_id = COALESCE(NULLIF($3, ''), gateway_order_id),
+           note = COALESCE(NULLIF($4, ''), note),
+           updated_at = NOW()
+       WHERE id = $1 AND status = 'pending'
+       RETURNING *`,
+      [payment.id, gwOrderNo, gwMchOrderId, `Eagle Pay status: ${ourStatus}`]
+    );
+    return { checked: true, epRes, payment: upd.rows[0] || payment, user: null };
+  }
+
+  return { checked: true, epRes, payment, user: null };
+}
+
+async function verifyPaymentWithGateway(payment) {
+  if (!payment) return { checked: false, payment: null, user: null };
+  if (payment.gateway === 'eaglepay') {
+    return verifyPaymentWithEaglePay(payment);
+  }
+  return verifyPaymentWithEkqr(payment);
+}
+
 // ── Public & Driver Endpoints ─────────────────────────────────────────────────
 
-// GET /api/payment/plans — active plans for Flutter app
+// GET /api/payment/plans — active plans + active gateway for Flutter app
 router.get('/plans', async (_req, res) => {
   try {
-    const rows = await db.getSubscriptionPlans();
+    const [rows, remoteConfig] = await Promise.all([
+      db.getSubscriptionPlans(),
+      db.getRemoteConfig(),
+    ]);
+    const activeGateway = ['ekqr', 'eaglepay'].includes(remoteConfig.payment_gateway)
+      ? remoteConfig.payment_gateway
+      : 'eaglepay';
     res.json({
       ok: true,
+      activeGateway,
       ekqrConfigured: Boolean(config.ekqrApiKey),
+      eaglePayConfigured: isEaglePayConfigured(),
       plans: rows.map(serializePlan),
     });
   } catch (err) {
@@ -283,13 +383,25 @@ router.get('/plans', async (_req, res) => {
   }
 });
 
-// POST /api/payment/create — signed-in driver creates an EkQR UPI order
+// POST /api/payment/create — signed-in driver creates an order on active gateway (Eagle Pay or EkQR)
 router.post('/create', requireDriverAuth, async (req, res) => {
   try {
     if (!db.isDbReady()) {
       return res.status(503).json({ error: 'DB_NOT_READY', message: 'Database not ready.' });
     }
-    if (!config.ekqrApiKey) {
+
+    const remoteConfig = await db.getRemoteConfig();
+    const activeGateway = ['ekqr', 'eaglepay'].includes(remoteConfig.payment_gateway)
+      ? remoteConfig.payment_gateway
+      : 'eaglepay';
+
+    if (activeGateway === 'eaglepay' && !isEaglePayConfigured()) {
+      return res.status(503).json({
+        error: 'PAYMENT_NOT_CONFIGURED',
+        message: 'Eagle Pay gateway credentials are not configured on the server yet.',
+      });
+    }
+    if (activeGateway === 'ekqr' && !config.ekqrApiKey) {
       return res.status(503).json({
         error: 'PAYMENT_NOT_CONFIGURED',
         message: 'EkQR payment gateway key is not configured on the server yet.',
@@ -323,17 +435,17 @@ router.post('/create', requireDriverAuth, async (req, res) => {
     const customerEmail = String(driver.email || 'driver@ridovexa.com').trim();
     const customerMobile = sanitizeMobile(body.customerMobile || body.mobile);
     const clientTxnId = genTxnId(driver.id);
-    const redirectUrl = `${config.publicBaseUrl}/api/payment/return`;
     const amountStr = formatAmount(amountNum);
 
     const insertRes = await db.query(
       `INSERT INTO payments (
-        user_id, client_txn_id, amount, plan, plan_code, plan_days,
+        user_id, gateway, client_txn_id, amount, plan, plan_code, plan_days,
         status, customer_name, customer_email, customer_mobile, note
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11)
       RETURNING *`,
       [
         driver.id,
+        activeGateway,
         clientTxnId,
         amountNum,
         planRow.grant_plan || 'vip',
@@ -342,10 +454,54 @@ router.post('/create', requireDriverAuth, async (req, res) => {
         customerName,
         customerEmail,
         customerMobile,
-        `Checkout initiated for ${planRow.name}`,
+        `${activeGateway.toUpperCase()} checkout initiated for ${planRow.name}`,
       ]
     );
 
+    if (activeGateway === 'eaglepay') {
+      const epPayload = {
+        mchId: config.eaglePayMchId,
+        mchOrderNo: clientTxnId,
+        amount: amountStr,
+        notifyUrl: `${config.publicBaseUrl}/api/payment/eaglepay/callback`,
+      };
+      epPayload.sign = eaglePaySign(epPayload, config.eaglePayMchKey);
+
+      const epRes = await eaglePayPost('payin', epPayload);
+      if (!epRes || epRes.success !== true || !epRes.data) {
+        const errMsg = epRes?.message || epRes?.msg || 'Eagle Pay declined order creation.';
+        await db.query(
+          `UPDATE payments SET status = 'failed', note = $2, updated_at = NOW() WHERE id = $1`,
+          [insertRes.rows[0].id, String(errMsg).slice(0, 250)]
+        );
+        return res.status(502).json({ error: 'EAGLEPAY_ERROR', message: errMsg });
+      }
+
+      const paymentUrl = String(epRes.data.payment_url || epRes.data.pay_url || '').trim();
+      const gatewayOrderId = String(epRes.data.order_no || '').trim();
+
+      await db.query(
+        `UPDATE payments
+         SET payment_url = $2, gateway_order_id = $3, updated_at = NOW()
+         WHERE id = $1`,
+        [insertRes.rows[0].id, paymentUrl, gatewayOrderId]
+      );
+
+      return res.json({
+        ok: true,
+        gateway: 'eaglepay',
+        client_txn_id: clientTxnId,
+        gateway_order_id: gatewayOrderId,
+        payment_url: paymentUrl,
+        upi_intent: '',
+        upi_links: {},
+        amount: amountStr,
+        plan: serializePlan(planRow),
+      });
+    }
+
+    // EkQR flow
+    const redirectUrl = `${config.publicBaseUrl}/api/payment/return`;
     const ekqrRes = await ekqrPost('/create_order', {
       key: config.ekqrApiKey,
       client_txn_id: clientTxnId,
@@ -363,10 +519,7 @@ router.post('/create', requireDriverAuth, async (req, res) => {
         `UPDATE payments SET status = 'failed', note = $2, updated_at = NOW() WHERE id = $1`,
         [insertRes.rows[0].id, String(errMsg).slice(0, 250)]
       );
-      return res.status(502).json({
-        error: 'EKQR_ERROR',
-        message: errMsg,
-      });
+      return res.status(502).json({ error: 'EKQR_ERROR', message: errMsg });
     }
 
     const { paymentUrl, upiIntent, upiLinks } = extractPaymentLinks(ekqrRes.data);
@@ -381,6 +534,7 @@ router.post('/create', requireDriverAuth, async (req, res) => {
 
     return res.json({
       ok: true,
+      gateway: 'ekqr',
       client_txn_id: clientTxnId,
       gateway_order_id: gatewayOrderId,
       payment_url: paymentUrl,
@@ -394,7 +548,7 @@ router.post('/create', requireDriverAuth, async (req, res) => {
   }
 });
 
-// GET /api/payment/status/:txnId — driver checks status (actively verifies pending txn with EkQR)
+// GET /api/payment/status/:txnId — driver checks status (actively verifies pending txn with active gateway)
 router.get('/status/:txnId', requireDriverAuth, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
@@ -407,8 +561,8 @@ router.get('/status/:txnId', requireDriverAuth, async (req, res) => {
     if (!payment) return res.status(404).json({ error: 'NOT_FOUND', message: 'Order not found.' });
 
     let user = req.driver;
-    if (payment.status === 'pending' && config.ekqrApiKey) {
-      const checked = await verifyPaymentWithEkqr(payment);
+    if (payment.status === 'pending') {
+      const checked = await verifyPaymentWithGateway(payment);
       payment = checked.payment || payment;
       if (checked.user) user = checked.user;
     } else if (payment.status === 'success') {
@@ -493,6 +647,48 @@ router.post('/callback', async (req, res) => {
   } catch (err) {
     console.error('[PAYMENT] Callback error:', err.message);
     return res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/payment/eaglepay/callback — Eagle Pay Webhook
+router.post('/eaglepay/callback', async (req, res) => {
+  try {
+    const raw = req.body || {};
+    const payload = raw.data && typeof raw.data === 'object' ? raw.data : raw;
+    const mchOrderNo = String(
+      payload.mchOrderNo || payload.merchant_order_no || payload.order_no || raw.mchOrderNo || ''
+    ).trim();
+
+    if (!mchOrderNo) {
+      return res.status(400).json({ code: 400, success: false, message: 'mchOrderNo missing' });
+    }
+
+    const payRes = await db.query(
+      `SELECT * FROM payments WHERE client_txn_id = $1 OR gateway_order_id = $1 LIMIT 1`,
+      [mchOrderNo]
+    );
+    const payment = payRes.rows[0];
+    if (!payment) {
+      return res.status(404).json({ code: 404, success: false, message: 'Order not found' });
+    }
+
+    if (isEaglePayConfigured()) {
+      await verifyPaymentWithEaglePay(payment);
+    } else {
+      const st = String(payload.status || payload.our_status || '').trim().toLowerCase();
+      if (st === 'success' || st === 'completed' || st === 'paid') {
+        await fulfillSuccessfulPayment(payment.client_txn_id, {
+          ekqrTxnId: payload.orderNo || payload.order_no || '',
+          paidAmount: payload.amount,
+          note: 'Eagle Pay webhook success',
+        });
+      }
+    }
+
+    return res.json({ code: 200, success: true, message: 'success' });
+  } catch (err) {
+    console.error('[EAGLEPAY] Callback error:', err.message);
+    return res.status(500).json({ code: 500, success: false, message: err.message });
   }
 });
 
@@ -614,7 +810,7 @@ router.get('/admin/payments', requireAdminAuth, async (req, res) => {
   }
 });
 
-// POST /api/payment/admin/payments/:id/verify — manually re-check pending payment with EkQR
+// POST /api/payment/admin/payments/:id/verify — manually re-check pending payment with its gateway
 router.post('/admin/payments/:id/verify', requireAdminAuth, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
@@ -625,12 +821,13 @@ router.post('/admin/payments/:id/verify', requireAdminAuth, async (req, res) => 
     const payment = payRes.rows[0];
     if (!payment) return res.status(404).json({ error: 'PAYMENT_NOT_FOUND' });
 
-    if (!config.ekqrApiKey) {
-      return res.status(503).json({ error: 'EKQR_NOT_CONFIGURED', message: 'EKQR_API_KEY not configured.' });
-    }
-
-    const result = await verifyPaymentWithEkqr(payment);
-    res.json({ ok: true, payment: result.payment, user: result.user, ekqr: result.ekqrRes });
+    const result = await verifyPaymentWithGateway(payment);
+    res.json({
+      ok: true,
+      payment: result.payment,
+      user: result.user,
+      gatewayResponse: result.epRes || result.ekqrRes || null,
+    });
   } catch (err) {
     res.status(500).json({ error: 'VERIFY_FAILED', message: err.message });
   }
@@ -774,14 +971,20 @@ router.get('/admin/plans', requireAdminAuth, async (_req, res) => {
         subscriberCounts[r.plan] = r.count;
       }
     }
+    const activeGateway = ['ekqr', 'eaglepay'].includes(remoteConfig.payment_gateway)
+      ? remoteConfig.payment_gateway
+      : 'eaglepay';
     res.json({
       ok: true,
+      activeGateway,
       ekqrConfigured: Boolean(config.ekqrApiKey),
+      eaglePayConfigured: isEaglePayConfigured(),
       plans: plans.map(serializePlan),
       subscriberCounts,
       subscriptionGate: {
         require_subscription: Boolean(remoteConfig.require_subscription),
         free_daily_limit: Number(remoteConfig.free_daily_limit || 0),
+        payment_gateway: activeGateway,
       },
     });
   } catch (err) {

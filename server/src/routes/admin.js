@@ -255,6 +255,7 @@ router.put('/config', async (req, res) => {
         announcement_type = COALESCE($12, announcement_type),
         require_subscription = COALESCE($13, require_subscription),
         free_daily_limit = COALESCE($14, free_daily_limit),
+        payment_gateway = COALESCE($15, payment_gateway),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -273,6 +274,9 @@ router.put('/config', async (req, res) => {
         ['info', 'warning', 'promo'].includes(body.announcement_type) ? body.announcement_type : null,
         typeof body.require_subscription === 'boolean' ? body.require_subscription : null,
         body.free_daily_limit != null ? Math.max(0, Number(body.free_daily_limit)) : null,
+        ['ekqr', 'eaglepay'].includes(String(body.payment_gateway || '').toLowerCase())
+          ? String(body.payment_gateway).toLowerCase()
+          : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });

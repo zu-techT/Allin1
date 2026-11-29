@@ -19,6 +19,7 @@ const DEFAULT_REMOTE_CONFIG = {
   announcement_type: 'info',
   require_subscription: false,
   free_daily_limit: 50,
+  payment_gateway: 'eaglepay',
   updated_at: new Date().toISOString(),
 };
 
@@ -254,11 +255,14 @@ async function initDb() {
       CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
       CREATE INDEX IF NOT EXISTS idx_payments_created ON payments(created_at DESC);
 
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway VARCHAR(30) NOT NULL DEFAULT 'ekqr';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_code VARCHAR(40) DEFAULT '';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_url TEXT DEFAULT '';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS upi_intent TEXT DEFAULT '';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_order_id TEXT DEFAULT '';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS note TEXT DEFAULT '';
+
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS payment_gateway TEXT NOT NULL DEFAULT 'eaglepay';
 
       CREATE TABLE IF NOT EXISTS subscription_plans (
         id SERIAL PRIMARY KEY,
