@@ -36,6 +36,10 @@ jobs:
       - name: Inject custom Dart, Kotlin, Assets, and Launcher Icons
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cp custom_files/pubspec.yaml pubspec.yaml
           cp -r custom_files/lib/* lib/
@@ -88,6 +92,40 @@ jobs:
             echo "google-services.json not found yet -> building APK without Google Services Gradle plugin"
           fi
 
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -f android/app/build.gradle.kts ]; then
+            echo "Configuring persistent Android release signing..."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            printf '%s\n' \
+              "storePassword=$ANDROID_STORE_PASSWORD" \
+              "keyPassword=$ANDROID_KEY_PASSWORD" \
+              "keyAlias=$ANDROID_KEY_ALIAS" \
+              "storeFile=upload-keystore.jks" > android/key.properties
+            python3 - << 'PYEOF'
+          import re
+          p = "android/app/build.gradle.kts"
+          txt = open(p).read()
+          if 'create("release")' not in txt:
+              signing_block = (
+                  '    signingConfigs {\n'
+                  '        create("release") {\n'
+                  '            val props = java.util.Properties()\n'
+                  '            val propsFile = rootProject.file("key.properties")\n'
+                  '            if (propsFile.exists()) {\n'
+                  '                propsFile.inputStream().use { props.load(it) }\n'
+                  '            }\n'
+                  '            keyAlias = props.getProperty("keyAlias")\n'
+                  '            keyPassword = props.getProperty("keyPassword")\n'
+                  '            storeFile = props.getProperty("storeFile")?.let { file(it) }\n'
+                  '            storePassword = props.getProperty("storePassword")\n'
+                  '        }\n'
+                  '    }\n\n'
+              )
+              txt = re.sub(r'^([ \t]*)buildTypes\s*\{', signing_block + r'\1buildTypes {', txt, count=1, flags=re.MULTILINE)
+          txt = txt.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+          open(p, "w").write(txt)
+          PYEOF
+          fi
+
           if ! python3 -c "import PIL" 2>/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq python3-pil
@@ -109,7 +147,9 @@ jobs:
       - name: Build Release APK
         env:
           RIDOVEXA_SERVER_URL: ${{ vars.RIDOVEXA_SERVER_URL }}
-        run: flutter build apk --release --dart-define=RIDOVEXA_SERVER_URL="${RIDOVEXA_SERVER_URL}"
+        run: |
+          flutter build apk --release --dart-define=RIDOVEXA_SERVER_URL="${RIDOVEXA_SERVER_URL}"
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA1:|SHA256:" || true
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
