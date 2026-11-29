@@ -48,13 +48,23 @@
     document.getElementById('login-view').classList.remove('hidden');
   }
 
+  const togglePwBtn = document.getElementById('toggle-pw-vis');
+  if (togglePwBtn) {
+    togglePwBtn.onclick = () => {
+      const inp = document.getElementById('login-password');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      togglePwBtn.textContent = show ? '🙈' : '👁';
+    };
+  }
+
   document.getElementById('admin-login-form').onsubmit = async (e) => {
     e.preventDefault();
     const errEl = document.getElementById('login-error');
     errEl.textContent = '';
     try {
       const email = document.getElementById('login-email').value.trim();
-      const password = document.getElementById('login-password').value;
+      const password = document.getElementById('login-password').value.trim();
       const data = await api('/api/admin/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),

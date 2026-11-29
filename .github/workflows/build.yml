@@ -3,6 +3,10 @@ name: Build RIDOVEXA APK
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - 'server/**'
+      - 'SETUP_GUIDE.md'
+      - 'README.md'
   workflow_dispatch:
 
 jobs:
