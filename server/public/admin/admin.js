@@ -389,13 +389,28 @@
       };
     } else if (state.section === 'rules') {
       titleEl.textContent = 'Dynamic Driver App Rules (Remote Sync)';
-      body.innerHTML = `<div class="grid-2">
+      body.innerHTML = `
+      <div class="card" style="margin-bottom:16px;">
+        <h3 style="margin-top:0;">👁 Show / Hide Platforms in User App</h3>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Toggle any app OFF to completely hide it from the RIDOVEXA User App (Direct Open, Tabs & Setup).</div>
+        <div class="grid-4">
+          ${state.rules
+            .map(
+              (r) => `<label class="toggle-row" style="margin-top:0;cursor:pointer;">
+                <span style="font-weight:800;">${esc(r.display_name)}</span>
+                <input type="checkbox" data-quick-vis="${esc(r.key_name)}" ${r.globally_enabled ? 'checked' : ''} />
+              </label>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="grid-2">
         ${state.rules
           .map(
             (r) => `<form class="card" data-rule-form="${esc(r.key_name)}">
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <h3 style="margin:0;">${esc(r.display_name)}</h3>
-                <label style="font-size:12px;font-weight:700;"><input type="checkbox" name="globally_enabled" ${r.globally_enabled ? 'checked' : ''} /> Globally Active</label>
+                <label style="font-size:12px;font-weight:700;"><input type="checkbox" name="globally_enabled" ${r.globally_enabled ? 'checked' : ''} /> Show in App</label>
               </div>
               <label class="field-lbl">Default Package</label>
               <input type="text" name="default_package" value="${esc(r.default_package)}" />
@@ -416,6 +431,18 @@
           )
           .join('')}
       </div>`;
+
+      document.querySelectorAll('[data-quick-vis]').forEach((cb) => {
+        cb.onchange = async () => {
+          const key = cb.dataset.quickVis;
+          await api(`/api/admin/rules/${key}`, {
+            method: 'PUT',
+            body: JSON.stringify({ globally_enabled: cb.checked }),
+          });
+          showToast(`${key.toUpperCase()} is now ${cb.checked ? 'VISIBLE' : 'HIDDEN'} in User App!`);
+          loadAll();
+        };
+      });
 
       document.querySelectorAll('[data-rule-form]').forEach((f) => {
         f.onsubmit = async (e) => {

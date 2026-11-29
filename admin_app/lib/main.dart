@@ -1389,20 +1389,58 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   Widget _buildRulesView() {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
-      children: _rules.map((r) {
-        return _RuleCardEditor(
-          rule: r,
-          onSave: (key, payload) async {
-            try {
-              await AdminApi.instance.updateRule(key, payload);
-              _toast('${key.toUpperCase()} cloud rule updated!');
-              await _loadAll(silent: true);
-            } catch (e) {
-              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
-            }
-          },
-        );
-      }).toList(),
+      children: [
+        _whiteCard(
+          title: 'Show / Hide Apps in User App',
+          icon: Icons.visibility_rounded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Turn OFF any platform to hide it from Home, Quick Launch, and Setup in the User App.',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+              ),
+              const SizedBox(height: 6),
+              ..._rules.map((r) {
+                final key = (r['key_name'] ?? '').toString();
+                final name = (r['display_name'] ?? key).toString();
+                final enabled = r['globally_enabled'] != false;
+                return SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                  subtitle: Text(enabled ? 'Visible in User App' : 'Hidden from User App', style: TextStyle(fontSize: 11, color: enabled ? greenActive : Colors.red)),
+                  value: enabled,
+                  onChanged: (v) async {
+                    try {
+                      await AdminApi.instance.updateRule(key, {'globally_enabled': v});
+                      _toast('${name} is now ${v ? "VISIBLE" : "HIDDEN"} in User App');
+                      await _loadAll(silent: true);
+                    } catch (e) {
+                      _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                    }
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        ..._rules.map((r) {
+          return _RuleCardEditor(
+            rule: r,
+            onSave: (key, payload) async {
+              try {
+                await AdminApi.instance.updateRule(key, payload);
+                _toast('${key.toUpperCase()} cloud rule updated!');
+                await _loadAll(silent: true);
+              } catch (e) {
+                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+              }
+            },
+          );
+        }),
+      ],
     );
   }
 

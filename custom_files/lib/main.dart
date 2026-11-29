@@ -2004,9 +2004,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   bool _updateDialogShown = false;
   bool _updateDialogOpen = false;
 
+  List<PlatformConfig> get _globallyEnabledPlatforms {
+    final cloud = RidovexaCloudService.instance;
+    final enabled = _allPlatforms
+        .where((p) => cloud.isPlatformGloballyEnabled(p.keyName))
+        .toList();
+    return enabled.isEmpty ? _allPlatforms : enabled;
+  }
+
   List<PlatformConfig> get _visiblePlatforms {
-    final filtered = _allPlatforms.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
-    return filtered.isEmpty ? _allPlatforms : filtered;
+    final base = _globallyEnabledPlatforms;
+    final filtered = base.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
+    return filtered.isEmpty ? base : filtered;
   }
 
   VehicleCategoryInfo get _currentVehicleInfo {
@@ -2952,7 +2961,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ),
                     const SizedBox(height: 7),
-                    ..._allPlatforms.map((p) {
+                    ..._globallyEnabledPlatforms.map((p) {
                       final isChecked = tempApps.contains(p.keyName);
                       return GestureDetector(
                         onTap: () {
@@ -3971,57 +3980,62 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            children: List.generate(_allPlatforms.length, (idx) {
-              final p = _allPlatforms[idx];
-              final installed = _installedApps[p.keyName] ?? false;
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: idx < _allPlatforms.length - 1 ? 6 : 0),
-                  child: GestureDetector(
-                    onTap: () => _launchDriverApp(p),
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: bgCream,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: installed ? greenActive.withOpacity(0.45) : const Color(0xFFE2DFD7),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _buildPlatformGlyph(p, isSelected: false, size: 13.5),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                AppLang.platformName(_lang, p.keyName),
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: navyDark,
-                                ),
-                              ),
+          Builder(
+            builder: (context) {
+              final quickApps = _globallyEnabledPlatforms;
+              return Row(
+                children: List.generate(quickApps.length, (idx) {
+                  final p = quickApps[idx];
+                  final installed = _installedApps[p.keyName] ?? false;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: idx < quickApps.length - 1 ? 6 : 0),
+                      child: GestureDetector(
+                        onTap: () => _launchDriverApp(p),
+                        child: Container(
+                          height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: bgCream,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: installed ? greenActive.withOpacity(0.45) : const Color(0xFFE2DFD7),
                             ),
                           ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            Icons.open_in_new_rounded,
-                            size: 10.5,
-                            color: installed ? greenActive : orangeAccent,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _buildPlatformGlyph(p, isSelected: false, size: 13.5),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    AppLang.platformName(_lang, p.keyName),
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: navyDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.open_in_new_rounded,
+                                size: 10.5,
+                                color: installed ? greenActive : orangeAccent,
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                }),
               );
-            }),
+            },
           ),
         ],
       ),
@@ -5351,7 +5365,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ],
               ),
               const SizedBox(height: 10),
-              ..._allPlatforms.map((p) {
+              ..._globallyEnabledPlatforms.map((p) {
                 final installed = _installedApps[p.keyName] ?? false;
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
