@@ -10,6 +10,7 @@ import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,7 +34,12 @@ class OrderAccessibilityService : AccessibilityService() {
         if (pkg == packageName) return
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("flutter.remote_maintenance_mode", false)) return
+        if (prefs.getBoolean("flutter.remote_subscription_blocked", false)) return
+
         val appKey = resolveEnabledAppKey(pkg, prefs) ?: return
+        val remoteRule = getRemoteRuleFor(prefs, appKey)
+        if (remoteRule != null && !remoteRule.optBoolean("globally_enabled", true)) return
 
         val allNodes = mutableListOf<NodeItem>()
         try {
@@ -57,11 +63,12 @@ class OrderAccessibilityService : AccessibilityService() {
         allNodes.sortBy { it.bounds.top }
 
         // 1. Detect Accept Button or Slider
-        val acceptNode = findAcceptNode(allNodes, appKey) ?: return
+        val acceptNode = findAcceptNode(allNodes, appKey, remoteRule) ?: return
 
-        // Cooldown check (2.5 sec)
+        // Cooldown check (remote configurable, default 2.5 sec)
+        val cooldownMs = (remoteRule?.optLong("cooldown_ms", 2500L) ?: 2500L).coerceAtLeast(800L)
         val now = System.currentTimeMillis()
-        if (now - lastActionTimestamp < 2500L) return
+        if (now - lastActionTimestamp < cooldownMs) return
 
         // 2. Parse Screen Text, Fare, Distances
         val combinedText = allNodes.joinToString(" | ") { it.text }
@@ -139,7 +146,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 }
 
                 lastActionTimestamp = now
-                executeAccept(appKey, acceptNode)
+                executeAccept(appKey, acceptNode, remoteRule)
                 incrementAcceptedCount(prefs)
                 val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
                 val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
@@ -162,7 +169,7 @@ class OrderAccessibilityService : AccessibilityService() {
 
         // All checks passed -> Accept Order!
         lastActionTimestamp = now
-        executeAccept(appKey, acceptNode)
+        executeAccept(appKey, acceptNode, remoteRule)
         incrementAcceptedCount(prefs)
         val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
         val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
@@ -249,6 +256,17 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun getRemoteRuleFor(prefs: SharedPreferences, appKey: String): JSONObject? {
+        val raw = prefs.getString("flutter.remote_rules_json", "") ?: ""
+        if (raw.isBlank()) return null
+        return try {
+            val root = JSONObject(raw)
+            root.optJSONObject(appKey)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun resolveEnabledAppKey(pkg: String, prefs: SharedPreferences): String? {
         val selectedAppsRaw = prefs.getString("flutter.selected_apps", "porter,rapido,ola,uber") ?: "porter,rapido,ola,uber"
         val selectedApps = selectedAppsRaw.split(",").map { it.trim().lowercase(Locale.getDefault()) }.toSet()
@@ -264,6 +282,20 @@ class OrderAccessibilityService : AccessibilityService() {
             if (!selectedApps.contains(key)) continue
             val isEnabled = prefs.getBoolean("flutter.${key}_enabled", false)
             if (!isEnabled) continue
+
+            val rule = getRemoteRuleFor(prefs, key)
+            if (rule != null && !rule.optBoolean("globally_enabled", true)) continue
+
+            val remoteDefPkg = rule?.optString("default_package", "")?.trim().orEmpty()
+            if (remoteDefPkg.isNotEmpty() && pkg.equals(remoteDefPkg, ignoreCase = true)) return key
+
+            val altArr = rule?.optJSONArray("alt_packages")
+            if (altArr != null) {
+                for (i in 0 until altArr.length()) {
+                    val altPkg = altArr.optString(i, "").trim()
+                    if (altPkg.isNotEmpty() && pkg.equals(altPkg, ignoreCase = true)) return key
+                }
+            }
 
             if (pkg.equals(configuredPkg.trim(), ignoreCase = true)) return key
             if (key == "porter" && pkg.contains("porter", ignoreCase = true)) return key
@@ -297,8 +329,8 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findAcceptNode(nodes: List<NodeItem>, appKey: String): NodeItem? {
-        val acceptKeywords = listOf(
+    private fun findAcceptNode(nodes: List<NodeItem>, appKey: String, remoteRule: JSONObject?): NodeItem? {
+        val acceptKeywords = mutableListOf(
             "slide to accept",
             "swipe to accept",
             "accept order",
@@ -308,11 +340,28 @@ class OrderAccessibilityService : AccessibilityService() {
             "accept booking",
             "accept"
         )
+        val rejectKeywords = mutableListOf("accepted", "auto accept")
+
+        val remoteAccept = remoteRule?.optJSONArray("accept_keywords")
+        if (remoteAccept != null && remoteAccept.length() > 0) {
+            acceptKeywords.clear()
+            for (i in 0 until remoteAccept.length()) {
+                val kw = remoteAccept.optString(i, "").trim().lowercase(Locale.getDefault())
+                if (kw.isNotEmpty()) acceptKeywords.add(kw)
+            }
+        }
+        val remoteReject = remoteRule?.optJSONArray("reject_keywords")
+        if (remoteReject != null && remoteReject.length() > 0) {
+            rejectKeywords.clear()
+            for (i in 0 until remoteReject.length()) {
+                val kw = remoteReject.optString(i, "").trim().lowercase(Locale.getDefault())
+                if (kw.isNotEmpty()) rejectKeywords.add(kw)
+            }
+        }
 
         val candidates = nodes.filter { item ->
             val lower = item.text.lowercase(Locale.getDefault())
-            !lower.contains("accepted") &&
-            !lower.contains("auto accept") &&
+            rejectKeywords.none { r -> lower.contains(r) } &&
             acceptKeywords.any { kw -> lower == kw || lower.startsWith(kw) || lower.contains("to accept") }
         }
 
@@ -355,8 +404,10 @@ class OrderAccessibilityService : AccessibilityService() {
         return results
     }
 
-    private fun executeAccept(appKey: String, acceptNode: NodeItem) {
-        if (appKey == "porter") {
+    private fun executeAccept(appKey: String, acceptNode: NodeItem, remoteRule: JSONObject?) {
+        val mode = remoteRule?.optString("accept_mode", "")?.lowercase(Locale.getDefault()).orEmpty()
+        val useSwipe = if (mode == "swipe" || mode == "tap") mode == "swipe" else appKey == "porter"
+        if (useSwipe) {
             performSwipeGesture(acceptNode.bounds)
         } else {
             performTapAction(acceptNode)

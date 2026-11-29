@@ -1,0 +1,24 @@
+{
+  "name": "ridovexa-server",
+  "version": "1.0.0",
+  "description": "RIDOVEXA Backend API, PostgreSQL Store, Firebase Auth/FCM, Live Web App, and Admin Panel",
+  "main": "src/index.js",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js src/config.js src/db.js src/firebase.js src/middleware/auth.js src/routes/public.js src/routes/admin.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1"
+  }
+}

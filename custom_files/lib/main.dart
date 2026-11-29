@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'cloud_bridge.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -976,13 +977,22 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
       await _channel.invokeMethod('playStartupSound');
     } catch (_) {}
 
-    await _masterController.forward();
+    await Future.wait([
+      () async {
+        try {
+          await _masterController.forward();
+        } catch (_) {}
+      }(),
+      RidovexaCloudService.instance
+          .initialize()
+          .timeout(const Duration(seconds: 3), onTimeout: () {}),
+    ]);
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 420),
-        pageBuilder: (_, __, ___) => const MainShellScreen(),
+        pageBuilder: (_, __, ___) => const RidovexaRootShell(),
         transitionsBuilder: (_, anim, __, child) {
           return FadeTransition(opacity: anim, child: child);
         },
@@ -1926,8 +1936,59 @@ class PlatformConfig {
   }) : packageName = packageName ?? defaultPkg;
 }
 
+class RidovexaRootShell extends StatefulWidget {
+  const RidovexaRootShell({super.key});
+
+  @override
+  State<RidovexaRootShell> createState() => _RidovexaRootShellState();
+}
+
+class _RidovexaRootShellState extends State<RidovexaRootShell> {
+  bool _forceNativeFallback = false;
+
+  @override
+  void initState() {
+    super.initState();
+    RidovexaCloudService.instance.onStateChanged = () {
+      if (mounted) setState(() {});
+    };
+    RidovexaCloudService.instance.onForegroundPush = (title, body) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF0F233C),
+            behavior: SnackBarBehavior.floating,
+            content: Text('$title: $body'),
+          ),
+        );
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cloud = RidovexaCloudService.instance;
+    if (cloud.hasLiveWebApp && !_forceNativeFallback) {
+      return RidovexaWebShellScreen(
+        webUrl: cloud.liveWebAppUrl,
+        onFallbackToNative: () {
+          if (mounted) setState(() => _forceNativeFallback = true);
+        },
+      );
+    }
+    return MainShellScreen(
+      onSwitchToLiveWeb: () {
+        if (mounted) setState(() => _forceNativeFallback = false);
+      },
+    );
+  }
+}
+
 class MainShellScreen extends StatefulWidget {
-  const MainShellScreen({super.key});
+  final VoidCallback? onSwitchToLiveWeb;
+
+  const MainShellScreen({super.key, this.onSwitchToLiveWeb});
 
   @override
   State<MainShellScreen> createState() => _MainShellScreenState();
@@ -1986,10 +2047,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Set<String> _selectedAppKeys = {'porter', 'rapido', 'ola', 'uber'};
   String _selectedVehicleId = '2w';
   Map<String, bool> _installedApps = {};
+  int _pollTick = 0;
 
   late List<PlatformConfig> _allPlatforms;
   final Map<String, TextEditingController> _fareControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
+  late final TextEditingController _serverUrlController;
 
   List<PlatformConfig> get _visiblePlatforms {
     final filtered = _allPlatforms.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
@@ -2039,6 +2102,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       ),
     ];
 
+    _serverUrlController = TextEditingController(text: RidovexaCloudService.instance.backendUrl);
+
     for (final p in _allPlatforms) {
       _fareControllers[p.keyName] = TextEditingController(text: p.minFare);
       _locControllers[p.keyName] = TextEditingController(text: p.dropLocations);
@@ -2049,6 +2114,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _refreshLiveStats();
       _checkSystemPermissions();
+      _pollTick++;
+      if (_pollTick % 10 == 0) {
+        RidovexaCloudService.instance.syncStatsToBackend();
+      }
     });
   }
 
@@ -2056,6 +2125,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
+    _serverUrlController.dispose();
     for (final c in _fareControllers.values) {
       c.dispose();
     }
@@ -4383,6 +4453,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ),
         const SizedBox(height: 12),
 
+        // 0.5 Google Account & Live Cloud Sync Card
+        _buildCloudAccountCard(),
+        const SizedBox(height: 12),
+
         // 1. Multi-Language Card inside Profile/Settings
         Container(
           padding: const EdgeInsets.all(14),
@@ -4680,6 +4754,138 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCloudAccountCard() {
+    final cloud = RidovexaCloudService.instance;
+    final user = cloud.remoteUser;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.cloud_done_rounded, color: orangeAccent, size: 20),
+              SizedBox(width: 8),
+              Text(
+                'Google Account & Live Web Sync',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: navyDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (user != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: CircleAvatar(
+                backgroundColor: const Color(0xFFE3F0FF),
+                backgroundImage: (user['photo_url'] ?? '').toString().isNotEmpty
+                    ? NetworkImage(user['photo_url'].toString())
+                    : null,
+                child: (user['photo_url'] ?? '').toString().isEmpty
+                    ? const Icon(Icons.person_rounded, color: navyDark)
+                    : null,
+              ),
+              title: Text(
+                (user['display_name'] ?? 'Driver').toString(),
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+              ),
+              subtitle: Text(
+                '${user['email'] ?? ''} • Plan: ${(user['plan'] ?? 'free').toString().toUpperCase()}',
+                style: const TextStyle(fontSize: 11),
+              ),
+              trailing: TextButton(
+                onPressed: () async {
+                  await cloud.signOut();
+                  if (mounted) setState(() {});
+                },
+                child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: navyDark,
+                  side: const BorderSide(color: Color(0xFFD1D5DB)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                ),
+                onPressed: () async {
+                  final res = await cloud.signInWithGoogle();
+                  if (mounted) {
+                    setState(() {});
+                    if (res['ok'] != true) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          backgroundColor: navyDark,
+                          behavior: SnackBarBehavior.floating,
+                          content: Text((res['error'] ?? 'Google login failed').toString()),
+                        ),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.login_rounded, color: orangeAccent, size: 20),
+                label: const Text(
+                  'Sign in with Google',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _serverUrlController,
+            keyboardType: TextInputType.url,
+            style: const TextStyle(fontSize: 12.5, color: navyDark),
+            decoration: InputDecoration(
+              labelText: 'Railway Live Web Server URL',
+              hintText: 'https://your-app.up.railway.app',
+              filled: true,
+              fillColor: bgCream,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: navyDark,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () async {
+                await cloud.setBackendUrl(_serverUrlController.text);
+                if (!mounted) return;
+                if (cloud.hasLiveWebApp) {
+                  widget.onSwitchToLiveWeb?.call();
+                } else {
+                  setState(() {});
+                }
+              },
+              icon: const Icon(Icons.sync_rounded, color: orangeAccent, size: 18),
+              label: Text(
+                cloud.hasLiveWebApp ? 'Connect & Open Live Web App' : 'Save Server URL',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

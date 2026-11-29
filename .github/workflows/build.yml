@@ -30,9 +30,11 @@ jobs:
           flutter create --org com.autoaccept --project-name ride_auto_accept --platforms=android .
 
       - name: Inject custom Dart, Kotlin, Assets, and Launcher Icons
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           cp custom_files/pubspec.yaml pubspec.yaml
-          cp custom_files/lib/main.dart lib/main.dart
+          cp -r custom_files/lib/* lib/
           mkdir -p assets
           cp -r custom_files/assets/* assets/
           cp custom_files/android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
@@ -43,6 +45,43 @@ jobs:
           mkdir -p android/app/src/main/kotlin/com/autoaccept/ride_auto_accept
           cp custom_files/android/MainActivity.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/MainActivity.kt
           cp custom_files/android/OrderAccessibilityService.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/OrderAccessibilityService.kt
+
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          elif [ -f custom_files/android/google-services.json ]; then
+            cp custom_files/android/google-services.json android/app/google-services.json
+          fi
+
+          if [ -f android/app/google-services.json ]; then
+            echo "google-services.json detected -> enabling Google Services Gradle plugin"
+            python3 - << 'PYEOF'
+          import os
+          for path, needle, add_line in [
+              (
+                  "android/settings.gradle.kts",
+                  'id("com.android.application")',
+                  '    id("com.google.gms.google-services") version "4.4.2" apply false',
+              ),
+              (
+                  "android/app/build.gradle.kts",
+                  'id("com.android.application")',
+                  '    id("com.google.gms.google-services")',
+              ),
+          ]:
+              if os.path.exists(path):
+                  txt = open(path).read()
+                  if "com.google.gms.google-services" not in txt and needle in txt:
+                      lines = txt.splitlines()
+                      out = []
+                      for l in lines:
+                          out.append(l)
+                          if needle in l:
+                              out.append(add_line)
+                      open(path, "w").write("\n".join(out) + "\n")
+          PYEOF
+          else
+            echo "google-services.json not found yet -> building APK without Google Services Gradle plugin"
+          fi
 
           if ! python3 -c "import PIL" 2>/dev/null; then
             sudo apt-get update -qq
@@ -63,7 +102,9 @@ jobs:
         run: flutter pub get
 
       - name: Build Release APK
-        run: flutter build apk --release
+        env:
+          RIDOVEXA_SERVER_URL: ${{ vars.RIDOVEXA_SERVER_URL }}
+        run: flutter build apk --release --dart-define=RIDOVEXA_SERVER_URL="${RIDOVEXA_SERVER_URL}"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

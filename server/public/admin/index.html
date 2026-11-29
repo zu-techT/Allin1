@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RIDOVEXA • Admin Control Center</title>
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <div id="login-view" class="login-wrap">
+    <div class="login-card">
+      <div class="brand-row">
+        <div class="logo-circle"><img src="/assets/ridovexa_logo.jpg" alt="RIDOVEXA" /></div>
+        <div>
+          <div class="wordmark">RIDOVE<span class="x">X</span>A</div>
+          <div style="font-size:12px;color:var(--muted);">Admin Control Center</div>
+        </div>
+      </div>
+      <form id="admin-login-form">
+        <label class="field-lbl">Admin Email</label>
+        <input type="email" id="login-email" value="admin@ridovexa.com" required />
+        <label class="field-lbl">Password</label>
+        <input type="password" id="login-password" placeholder="Enter admin password" required />
+        <button class="btn btn-orange" type="submit" style="width:100%;margin-top:16px;">Sign In to Admin Panel</button>
+      </form>
+      <div id="login-error" style="color:#fca5a5;font-size:12px;margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div id="dashboard-view" class="layout hidden">
+    <aside class="sidebar">
+      <div class="brand-row" style="padding:4px 6px 10px;">
+        <div class="logo-circle" style="width:40px;height:40px;"><img src="/assets/ridovexa_logo.jpg" alt="RIDOVEXA" /></div>
+        <div>
+          <div class="wordmark" style="font-size:17px;">RIDOVE<span class="x">X</span>A</div>
+          <div style="font-size:10.5px;color:var(--muted);">Live Ops Admin</div>
+        </div>
+      </div>
+      <button class="nav-btn active" data-section="overview">📊 Overview</button>
+      <button class="nav-btn" data-section="users">👥 Drivers & Plans</button>
+      <button class="nav-btn" data-section="config">🚀 Live App & OTA</button>
+      <button class="nav-btn" data-section="rules">⚙️ App Rules</button>
+      <button class="nav-btn" data-section="push">🔔 Push Alerts</button>
+      <button class="nav-btn" data-section="orders">📋 Order Feed</button>
+      <div style="flex:1;"></div>
+      <button class="nav-btn" id="btn-logout" style="color:#fca5a5;">🚪 Logout</button>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <h2 id="section-title" style="margin:0;">Dashboard Overview</h2>
+          <div style="font-size:12px;color:var(--muted);">Real-time control for RIDOVEXA Web App & Android APK</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span id="pill-db" class="pill warn">DB: Checking...</span>
+          <span id="pill-fb" class="pill warn">FCM: Checking...</span>
+          <button class="btn btn-dark btn-sm" id="btn-refresh">↻ Refresh</button>
+        </div>
+      </div>
+      <div id="section-body"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -1,15 +1,22 @@
 package com.autoaccept.ride_auto_accept
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -25,6 +32,42 @@ import kotlin.math.tanh
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.autoaccept.ride_auto_accept/accessibility"
     private var mediaPlayer: MediaPlayer? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        createNotificationChannel()
+        requestNotificationPermissionIfNeeded()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "ridovexa_alerts",
+                "RIDOVEXA Push Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Live announcements, order alerts, and update notices from RIDOVEXA"
+            }
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    1001
+                )
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -68,8 +111,37 @@ class MainActivity : FlutterActivity() {
                     val pkg = call.argument<String>("packageName")?.trim().orEmpty()
                     result.success(openPlayStoreFor(pkg))
                 }
+                "openExternalUrl" -> {
+                    val url = call.argument<String>("url")?.trim().orEmpty()
+                    result.success(openUrl(url))
+                }
+                "getAppVersionCode" -> {
+                    result.success(getCurrentVersionCode())
+                }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun getCurrentVersionCode(): Long {
+        return try {
+            val pInfo = packageManager.getPackageInfo(packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pInfo.longVersionCode else pInfo.versionCode.toLong()
+        } catch (_: Exception) {
+            1L
+        }
+    }
+
+    private fun openUrl(url: String): Boolean {
+        if (url.isEmpty()) return false
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

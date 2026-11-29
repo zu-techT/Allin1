@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RIDOVEXA • Automatic Accept</title>
+  <link rel="stylesheet" href="/app/styles.css" />
+</head>
+<body>
+  <div id="overlay-screen" class="overlay-screen hidden">
+    <div class="overlay-card" id="overlay-card-content"></div>
+  </div>
+
+  <div class="app-shell">
+    <header class="top-header">
+      <button class="icon-btn" id="btn-quick-menu" title="Quick Control">☰</button>
+      <div class="logo-badge" id="btn-logo-sound">
+        <img src="/assets/ridovexa_logo.jpg" alt="RIDOVEXA" />
+      </div>
+      <div class="brand-meta">
+        <div class="wordmark">RIDOVE<span class="x">X</span>A</div>
+        <div class="brand-sub" id="header-sub">Porter • Rapido • Ola • Uber</div>
+      </div>
+      <button class="lang-btn" id="btn-lang-picker"><span class="ic">文A</span> <span id="lang-badge">EN</span></button>
+      <button class="icon-btn" id="btn-setup" title="Setup">⚙</button>
+      <button class="icon-btn" id="btn-notifications" title="Notifications">
+        🔔<span class="badge-dot hidden" id="notif-dot"></span>
+      </button>
+    </header>
+
+    <main class="content" id="main-content"></main>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="home"><span>🏠</span><span id="nav-home-label">Home</span></button>
+    <button class="nav-item" data-tab="orders"><span>📋</span><span id="nav-orders-label">Orders</span></button>
+    <button class="fab-bolt" id="btn-fab-bolt">⚡</button>
+    <button class="nav-item" data-tab="logs"><span>📊</span><span id="nav-logs-label">Logs</span></button>
+    <button class="nav-item" data-tab="profile"><span>👤</span><span id="nav-profile-label">Profile</span></button>
+  </nav>
+
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+
+  <script src="/app/app.js"></script>
+</body>
+</html>

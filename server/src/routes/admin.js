@@ -1,0 +1,442 @@
+'use strict';
+
+const express = require('express');
+const config = require('../config');
+const db = require('../db');
+const firebase = require('../firebase');
+const {
+  signSessionToken,
+  safeEqual,
+  requireAdminAuth,
+} = require('../middleware/auth');
+
+const router = express.Router();
+
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password, firebaseIdToken } = req.body || {};
+
+    if (firebaseIdToken) {
+      if (!firebase.isFirebaseReady()) {
+        return res.status(503).json({ error: 'FIREBASE_NOT_READY', message: 'Firebase Admin not configured.' });
+      }
+      const fbUser = await firebase.verifyIdToken(firebaseIdToken);
+      const fbEmail = (fbUser.email || '').toLowerCase();
+      if (!fbEmail || !config.adminEmails.includes(fbEmail)) {
+        return res.status(403).json({ error: 'NOT_ADMIN', message: 'This Google account is not an admin.' });
+      }
+      const token = signSessionToken({ email: fbEmail, uid: fbUser.uid, role: 'admin' }, '7d');
+      return res.json({ token, admin: { email: fbEmail, name: fbUser.name || 'Admin' } });
+    }
+
+    const inputEmail = String(email || '').trim().toLowerCase();
+    const expectedEmail = config.adminEmail.toLowerCase();
+    const inputPass = String(password || '');
+
+    if (!safeEqual(inputEmail, expectedEmail) || !safeEqual(inputPass, config.adminPassword)) {
+      return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Invalid admin email or password.' });
+    }
+
+    const token = signSessionToken({ email: expectedEmail, role: 'admin' }, '7d');
+    return res.json({ token, admin: { email: expectedEmail, name: 'RIDOVEXA Admin' } });
+  } catch (err) {
+    return res.status(401).json({ error: 'LOGIN_FAILED', message: err.message });
+  }
+});
+
+router.use(requireAdminAuth);
+
+router.get('/overview', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) {
+      return res.json({
+        dbReady: false,
+        firebaseReady: firebase.isFirebaseReady(),
+        stats: {
+          totalUsers: 0,
+          active24h: 0,
+          blockedUsers: 0,
+          fcmReadyUsers: 0,
+          totalAccepted: 0,
+          ordersToday: 0,
+        },
+        platformBreakdown: [],
+        planBreakdown: [],
+        recentOrders: [],
+      });
+    }
+
+    const [
+      userCounts,
+      orderCounts,
+      platformBreakdown,
+      planBreakdown,
+      recentOrders,
+    ] = await Promise.all([
+      db.query(`
+        SELECT
+          COUNT(*)::int AS total_users,
+          COUNT(*) FILTER (WHERE last_active_at >= NOW() - INTERVAL '24 hours')::int AS active_24h,
+          COUNT(*) FILTER (WHERE status = 'blocked')::int AS blocked_users,
+          COUNT(*) FILTER (WHERE fcm_token <> '')::int AS fcm_ready_users,
+          COALESCE(SUM(total_accepted), 0)::int AS sum_user_accepted
+        FROM users
+      `),
+      db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE action = 'ACCEPTED')::int AS total_events_accepted,
+          COUNT(*) FILTER (WHERE action = 'ACCEPTED' AND created_at >= CURRENT_DATE)::int AS orders_today
+        FROM order_events
+      `),
+      db.query(`
+        SELECT platform, COUNT(*)::int AS count
+        FROM order_events
+        WHERE action = 'ACCEPTED'
+        GROUP BY platform
+        ORDER BY count DESC
+      `),
+      db.query(`
+        SELECT plan, COUNT(*)::int AS count
+        FROM users
+        GROUP BY plan
+        ORDER BY count DESC
+      `),
+      db.query(`
+        SELECT oe.*, u.display_name, u.email
+        FROM order_events oe
+        LEFT JOIN users u ON u.id = oe.user_id
+        ORDER BY oe.created_at DESC
+        LIMIT 15
+      `),
+    ]);
+
+    const uc = userCounts.rows[0] || {};
+    const oc = orderCounts.rows[0] || {};
+
+    res.json({
+      dbReady: true,
+      firebaseReady: firebase.isFirebaseReady(),
+      stats: {
+        totalUsers: uc.total_users || 0,
+        active24h: uc.active_24h || 0,
+        blockedUsers: uc.blocked_users || 0,
+        fcmReadyUsers: uc.fcm_ready_users || 0,
+        totalAccepted: Math.max(uc.sum_user_accepted || 0, oc.total_events_accepted || 0),
+        ordersToday: oc.orders_today || 0,
+      },
+      platformBreakdown: platformBreakdown.rows,
+      planBreakdown: planBreakdown.rows,
+      recentOrders: recentOrders.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'OVERVIEW_FAILED', message: err.message });
+  }
+});
+
+router.get('/users', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ users: [] });
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const status = String(req.query.status || '').trim();
+    const plan = String(req.query.plan || '').trim();
+
+    const conditions = [];
+    const params = [];
+
+    if (q) {
+      params.push(`%${q}%`);
+      conditions.push(`(LOWER(email) LIKE $${params.length} OR LOWER(display_name) LIKE $${params.length})`);
+    }
+    if (status && ['active', 'blocked'].includes(status)) {
+      params.push(status);
+      conditions.push(`status = $${params.length}`);
+    }
+    if (plan && ['free', 'trial', 'vip'].includes(plan)) {
+      params.push(plan);
+      conditions.push(`plan = $${params.length}`);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const result = await db.query(
+      `SELECT id, firebase_uid, email, display_name, photo_url, role, status, plan,
+              plan_expires_at, vehicle_id, selected_apps, lang,
+              (fcm_token <> '') AS has_fcm, app_version, total_accepted, last_active_at, created_at
+       FROM users ${where}
+       ORDER BY last_active_at DESC
+       LIMIT 200`,
+      params
+    );
+    res.json({ users: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'USERS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.patch('/users/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'INVALID_ID' });
+    }
+
+    const { status, plan, planExpiresDays, resetAccepted } = req.body || {};
+    const updates = [];
+    const params = [];
+
+    if (status && ['active', 'blocked'].includes(status)) {
+      params.push(status);
+      updates.push(`status = $${params.length}`);
+    }
+    if (plan && ['free', 'trial', 'vip'].includes(plan)) {
+      params.push(plan);
+      updates.push(`plan = $${params.length}`);
+      if (plan === 'free') {
+        updates.push(`plan_expires_at = NULL`);
+      } else if (planExpiresDays !== undefined) {
+        const days = Number(planExpiresDays);
+        if (Number.isFinite(days) && days > 0) {
+          params.push(days);
+          updates.push(`plan_expires_at = NOW() + ($${params.length}::int * INTERVAL '1 day')`);
+        } else {
+          updates.push(`plan_expires_at = NULL`);
+        }
+      }
+    }
+    if (resetAccepted === true) {
+      updates.push(`total_accepted = 0`);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'NO_VALID_FIELDS' });
+    }
+
+    params.push(userId);
+    const result = await db.query(
+      `UPDATE users SET ${updates.join(', ')} WHERE id = $${params.length} RETURNING *`,
+      params
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'USER_NOT_FOUND' });
+    }
+    res.json({ ok: true, user: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'USER_UPDATE_FAILED', message: err.message });
+  }
+});
+
+router.get('/config', async (_req, res) => {
+  try {
+    const remoteConfig = await db.getRemoteConfig();
+    res.json({ remoteConfig });
+  } catch (err) {
+    res.status(500).json({ error: 'CONFIG_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.put('/config', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const body = req.body || {};
+
+    const result = await db.query(
+      `UPDATE remote_config SET
+        maintenance_mode = COALESCE($1, maintenance_mode),
+        maintenance_message = COALESCE($2, maintenance_message),
+        min_app_version_code = COALESCE($3, min_app_version_code),
+        latest_app_version_code = COALESCE($4, latest_app_version_code),
+        latest_app_version_name = COALESCE($5, latest_app_version_name),
+        force_update = COALESCE($6, force_update),
+        apk_download_url = COALESCE($7, apk_download_url),
+        live_web_url = COALESCE($8, live_web_url),
+        announcement_enabled = COALESCE($9, announcement_enabled),
+        announcement_title = COALESCE($10, announcement_title),
+        announcement_body = COALESCE($11, announcement_body),
+        announcement_type = COALESCE($12, announcement_type),
+        require_subscription = COALESCE($13, require_subscription),
+        free_daily_limit = COALESCE($14, free_daily_limit),
+        updated_at = NOW()
+       WHERE id = 1
+       RETURNING *`,
+      [
+        typeof body.maintenance_mode === 'boolean' ? body.maintenance_mode : null,
+        body.maintenance_message !== undefined ? String(body.maintenance_message) : null,
+        body.min_app_version_code != null ? Math.max(1, Number(body.min_app_version_code)) : null,
+        body.latest_app_version_code != null ? Math.max(1, Number(body.latest_app_version_code)) : null,
+        body.latest_app_version_name !== undefined ? String(body.latest_app_version_name) : null,
+        typeof body.force_update === 'boolean' ? body.force_update : null,
+        body.apk_download_url !== undefined ? String(body.apk_download_url).trim() : null,
+        body.live_web_url !== undefined ? String(body.live_web_url).trim() : null,
+        typeof body.announcement_enabled === 'boolean' ? body.announcement_enabled : null,
+        body.announcement_title !== undefined ? String(body.announcement_title) : null,
+        body.announcement_body !== undefined ? String(body.announcement_body) : null,
+        ['info', 'warning', 'promo'].includes(body.announcement_type) ? body.announcement_type : null,
+        typeof body.require_subscription === 'boolean' ? body.require_subscription : null,
+        body.free_daily_limit != null ? Math.max(0, Number(body.free_daily_limit)) : null,
+      ]
+    );
+    res.json({ ok: true, remoteConfig: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'CONFIG_UPDATE_FAILED', message: err.message });
+  }
+});
+
+router.get('/rules', async (_req, res) => {
+  try {
+    const platformRules = await db.getPlatformRules();
+    res.json({ platformRules });
+  } catch (err) {
+    res.status(500).json({ error: 'RULES_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.put('/rules/:key', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const key = String(req.params.key || '').toLowerCase();
+    if (!['porter', 'rapido', 'ola', 'uber'].includes(key)) {
+      return res.status(400).json({ error: 'INVALID_PLATFORM_KEY' });
+    }
+
+    const body = req.body || {};
+    const toList = (val) => {
+      if (Array.isArray(val)) return val.map((x) => String(x).trim()).filter(Boolean);
+      if (typeof val === 'string') return val.split(',').map((x) => x.trim()).filter(Boolean);
+      return null;
+    };
+
+    const altPkgs = toList(body.alt_packages);
+    const acceptKws = toList(body.accept_keywords);
+    const rejectKws = toList(body.reject_keywords);
+
+    const result = await db.query(
+      `UPDATE platform_rules SET
+        display_name = COALESCE($1, display_name),
+        default_package = COALESCE($2, default_package),
+        alt_packages = COALESCE($3::jsonb, alt_packages),
+        accept_keywords = COALESCE($4::jsonb, accept_keywords),
+        reject_keywords = COALESCE($5::jsonb, reject_keywords),
+        accept_mode = COALESCE($6, accept_mode),
+        globally_enabled = COALESCE($7, globally_enabled),
+        cooldown_ms = COALESCE($8, cooldown_ms),
+        updated_at = NOW()
+       WHERE key_name = $9
+       RETURNING *`,
+      [
+        body.display_name ? String(body.display_name).trim() : null,
+        body.default_package ? String(body.default_package).trim() : null,
+        altPkgs ? JSON.stringify(altPkgs) : null,
+        acceptKws ? JSON.stringify(acceptKws) : null,
+        rejectKws ? JSON.stringify(rejectKws) : null,
+        ['swipe', 'tap'].includes(body.accept_mode) ? body.accept_mode : null,
+        typeof body.globally_enabled === 'boolean' ? body.globally_enabled : null,
+        body.cooldown_ms != null ? Math.max(800, Number(body.cooldown_ms)) : null,
+        key,
+      ]
+    );
+    res.json({ ok: true, rule: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'RULE_UPDATE_FAILED', message: err.message });
+  }
+});
+
+router.get('/orders', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ orders: [] });
+    const limit = Math.min(200, Math.max(10, Number(req.query.limit || 80)));
+    const result = await db.query(
+      `SELECT oe.*, u.display_name, u.email
+       FROM order_events oe
+       LEFT JOIN users u ON u.id = oe.user_id
+       ORDER BY oe.created_at DESC
+       LIMIT $1`,
+      [limit]
+    );
+    res.json({ orders: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'ORDERS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.get('/notifications', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ notifications: [] });
+    const result = await db.query(
+      `SELECT * FROM push_notifications ORDER BY created_at DESC LIMIT 50`
+    );
+    res.json({ notifications: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'NOTIF_HISTORY_FAILED', message: err.message });
+  }
+});
+
+router.post('/notifications/send', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const { title, body, targetType = 'all', targetValue = '' } = req.body || {};
+
+    if (!title || !body) {
+      return res.status(400).json({ error: 'MISSING_FIELDS', message: 'Title and body are required.' });
+    }
+    if (!['all', 'plan', 'user'].includes(targetType)) {
+      return res.status(400).json({ error: 'INVALID_TARGET' });
+    }
+
+    let tokenQuery = `SELECT id, fcm_token FROM users WHERE fcm_token <> '' AND status = 'active'`;
+    const params = [];
+
+    if (targetType === 'plan') {
+      params.push(String(targetValue || 'free'));
+      tokenQuery += ` AND plan = $1`;
+    } else if (targetType === 'user') {
+      params.push(Number(targetValue || 0));
+      tokenQuery += ` AND id = $1`;
+    }
+
+    const tokenRes = await db.query(tokenQuery, params);
+    const tokens = tokenRes.rows.map((r) => r.fcm_token);
+
+    let pushResult = { ok: false, sentCount: 0, failedCount: 0, error: 'No devices with FCM token' };
+    if (tokens.length > 0) {
+      pushResult = await firebase.sendPush({
+        tokens,
+        title: String(title).trim(),
+        body: String(body).trim(),
+        data: { type: 'admin_broadcast', targetType, targetValue: String(targetValue || '') },
+      });
+
+      if (Array.isArray(pushResult.invalidTokens) && pushResult.invalidTokens.length > 0) {
+        await db.query(
+          `UPDATE users SET fcm_token = '' WHERE fcm_token = ANY($1::text[])`,
+          [pushResult.invalidTokens]
+        );
+      }
+    }
+
+    const saved = await db.query(
+      `INSERT INTO push_notifications (title, body, target_type, target_value, sent_count, failed_count, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [
+        String(title).trim(),
+        String(body).trim(),
+        targetType,
+        String(targetValue || ''),
+        pushResult.sentCount || 0,
+        pushResult.failedCount || 0,
+        req.admin?.email || 'admin',
+      ]
+    );
+
+    res.json({
+      ok: true,
+      notification: saved.rows[0],
+      targetedDevices: tokens.length,
+      pushResult,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'PUSH_SEND_FAILED', message: err.message });
+  }
+});
+
+module.exports = router;

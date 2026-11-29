@@ -1,0 +1,283 @@
+'use strict';
+
+const { Pool } = require('pg');
+const config = require('./config');
+
+const DEFAULT_REMOTE_CONFIG = {
+  id: 1,
+  maintenance_mode: false,
+  maintenance_message: 'RIDOVEXA is currently undergoing scheduled maintenance. Please check back shortly.',
+  min_app_version_code: 1,
+  latest_app_version_code: 1,
+  latest_app_version_name: '1.0.0',
+  force_update: false,
+  apk_download_url: '',
+  live_web_url: '',
+  announcement_enabled: false,
+  announcement_title: 'Welcome to RIDOVEXA Live',
+  announcement_body: 'Automatic Accept is synced live with cloud rules & instant alerts.',
+  announcement_type: 'info',
+  require_subscription: false,
+  free_daily_limit: 50,
+  updated_at: new Date().toISOString(),
+};
+
+const DEFAULT_PLATFORM_RULES = [
+  {
+    key_name: 'porter',
+    display_name: 'Porter',
+    default_package: 'com.theporter.android.driverapp',
+    alt_packages: ['com.theporter.android.driverapp'],
+    accept_keywords: ['slide to accept', 'swipe to accept', 'accept order', 'accept booking', 'accept'],
+    reject_keywords: ['accepted', 'auto accept'],
+    accept_mode: 'swipe',
+    globally_enabled: true,
+    cooldown_ms: 2500,
+  },
+  {
+    key_name: 'rapido',
+    display_name: 'Rapido',
+    default_package: 'com.rapido.rider',
+    alt_packages: ['com.rapido.rider'],
+    accept_keywords: ['accept ride', 'accept order', 'accept delivery', 'accept', 'slide to accept'],
+    reject_keywords: ['accepted', 'auto accept'],
+    accept_mode: 'tap',
+    globally_enabled: true,
+    cooldown_ms: 2500,
+  },
+  {
+    key_name: 'ola',
+    display_name: 'Ola',
+    default_package: 'com.olacabs.oladriver',
+    alt_packages: ['com.olacabs.oladriver'],
+    accept_keywords: ['accept ride', 'accept trip', 'accept booking', 'accept'],
+    reject_keywords: ['accepted', 'auto accept'],
+    accept_mode: 'tap',
+    globally_enabled: true,
+    cooldown_ms: 2500,
+  },
+  {
+    key_name: 'uber',
+    display_name: 'Uber',
+    default_package: 'com.ubercab.driver',
+    alt_packages: ['com.ubercab.driver'],
+    accept_keywords: ['accept trip', 'accept delivery', 'accept', 'tap to accept'],
+    reject_keywords: ['accepted', 'auto accept'],
+    accept_mode: 'tap',
+    globally_enabled: true,
+    cooldown_ms: 2500,
+  },
+];
+
+let pool = null;
+let dbReady = false;
+let dbError = null;
+
+function createPool() {
+  if (!config.databaseUrl) {
+    dbError = 'DATABASE_URL not configured';
+    return null;
+  }
+  const isLocal =
+    config.databaseUrl.includes('localhost') ||
+    config.databaseUrl.includes('127.0.0.1');
+
+  return new Pool({
+    connectionString: config.databaseUrl,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    max: 15,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 8000,
+  });
+}
+
+async function initDb() {
+  pool = createPool();
+  if (!pool) {
+    console.warn('[DB] Running in memory-fallback mode (DATABASE_URL missing).');
+    return false;
+  }
+
+  try {
+    await pool.query('SELECT 1');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        firebase_uid TEXT UNIQUE NOT NULL,
+        email TEXT NOT NULL,
+        display_name TEXT DEFAULT '',
+        photo_url TEXT DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'driver',
+        status TEXT NOT NULL DEFAULT 'active',
+        plan TEXT NOT NULL DEFAULT 'free',
+        plan_expires_at TIMESTAMPTZ NULL,
+        vehicle_id TEXT NOT NULL DEFAULT '2w',
+        selected_apps TEXT NOT NULL DEFAULT 'porter,rapido,ola,uber',
+        lang TEXT NOT NULL DEFAULT 'en',
+        fcm_token TEXT DEFAULT '',
+        app_version TEXT DEFAULT '1.0.0',
+        total_accepted INTEGER NOT NULL DEFAULT 0,
+        last_active_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS remote_config (
+        id INTEGER PRIMARY KEY,
+        maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+        maintenance_message TEXT NOT NULL DEFAULT '',
+        min_app_version_code INTEGER NOT NULL DEFAULT 1,
+        latest_app_version_code INTEGER NOT NULL DEFAULT 1,
+        latest_app_version_name TEXT NOT NULL DEFAULT '1.0.0',
+        force_update BOOLEAN NOT NULL DEFAULT FALSE,
+        apk_download_url TEXT NOT NULL DEFAULT '',
+        live_web_url TEXT NOT NULL DEFAULT '',
+        announcement_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        announcement_title TEXT NOT NULL DEFAULT '',
+        announcement_body TEXT NOT NULL DEFAULT '',
+        announcement_type TEXT NOT NULL DEFAULT 'info',
+        require_subscription BOOLEAN NOT NULL DEFAULT FALSE,
+        free_daily_limit INTEGER NOT NULL DEFAULT 50,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS platform_rules (
+        key_name TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        default_package TEXT NOT NULL,
+        alt_packages JSONB NOT NULL DEFAULT '[]'::jsonb,
+        accept_keywords JSONB NOT NULL DEFAULT '[]'::jsonb,
+        reject_keywords JSONB NOT NULL DEFAULT '[]'::jsonb,
+        accept_mode TEXT NOT NULL DEFAULT 'tap',
+        globally_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        cooldown_ms INTEGER NOT NULL DEFAULT 2500,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS order_events (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        platform TEXT NOT NULL,
+        action TEXT NOT NULL DEFAULT 'ACCEPTED',
+        fare NUMERIC(10, 2) NULL,
+        pickup_km NUMERIC(6, 2) NULL,
+        drop_km NUMERIC(6, 2) NULL,
+        sub_type TEXT DEFAULT '',
+        log_text TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS push_notifications (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        target_type TEXT NOT NULL DEFAULT 'all',
+        target_value TEXT DEFAULT '',
+        sent_count INTEGER NOT NULL DEFAULT 0,
+        failed_count INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT DEFAULT 'admin',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+      CREATE INDEX IF NOT EXISTS idx_users_last_active ON users(last_active_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_order_events_created ON order_events(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_order_events_user_log ON order_events(user_id, log_text);
+    `);
+
+    await pool.query(
+      `INSERT INTO remote_config (
+        id, maintenance_mode, maintenance_message, min_app_version_code,
+        latest_app_version_code, latest_app_version_name, force_update,
+        apk_download_url, live_web_url, announcement_enabled,
+        announcement_title, announcement_body, announcement_type,
+        require_subscription, free_daily_limit
+      ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      ON CONFLICT (id) DO NOTHING`,
+      [
+        DEFAULT_REMOTE_CONFIG.maintenance_mode,
+        DEFAULT_REMOTE_CONFIG.maintenance_message,
+        DEFAULT_REMOTE_CONFIG.min_app_version_code,
+        DEFAULT_REMOTE_CONFIG.latest_app_version_code,
+        DEFAULT_REMOTE_CONFIG.latest_app_version_name,
+        DEFAULT_REMOTE_CONFIG.force_update,
+        DEFAULT_REMOTE_CONFIG.apk_download_url,
+        DEFAULT_REMOTE_CONFIG.live_web_url,
+        DEFAULT_REMOTE_CONFIG.announcement_enabled,
+        DEFAULT_REMOTE_CONFIG.announcement_title,
+        DEFAULT_REMOTE_CONFIG.announcement_body,
+        DEFAULT_REMOTE_CONFIG.announcement_type,
+        DEFAULT_REMOTE_CONFIG.require_subscription,
+        DEFAULT_REMOTE_CONFIG.free_daily_limit,
+      ]
+    );
+
+    for (const rule of DEFAULT_PLATFORM_RULES) {
+      await pool.query(
+        `INSERT INTO platform_rules (
+          key_name, display_name, default_package, alt_packages,
+          accept_keywords, reject_keywords, accept_mode, globally_enabled, cooldown_ms
+        ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8, $9)
+        ON CONFLICT (key_name) DO NOTHING`,
+        [
+          rule.key_name,
+          rule.display_name,
+          rule.default_package,
+          JSON.stringify(rule.alt_packages),
+          JSON.stringify(rule.accept_keywords),
+          JSON.stringify(rule.reject_keywords),
+          rule.accept_mode,
+          rule.globally_enabled,
+          rule.cooldown_ms,
+        ]
+      );
+    }
+
+    dbReady = true;
+    dbError = null;
+    console.log('[DB] PostgreSQL connected & schema ready.');
+    return true;
+  } catch (err) {
+    dbReady = false;
+    dbError = err.message;
+    console.error('[DB] Initialization error:', err.message);
+    return false;
+  }
+}
+
+async function query(text, params = []) {
+  if (!pool || !dbReady) {
+    throw new Error(dbError || 'Database not connected');
+  }
+  return pool.query(text, params);
+}
+
+async function getRemoteConfig() {
+  if (!dbReady) return { ...DEFAULT_REMOTE_CONFIG };
+  const res = await query('SELECT * FROM remote_config WHERE id = 1');
+  return res.rows[0] || { ...DEFAULT_REMOTE_CONFIG };
+}
+
+async function getPlatformRules() {
+  if (!dbReady) return DEFAULT_PLATFORM_RULES.map((r) => ({ ...r }));
+  const res = await query(
+    `SELECT * FROM platform_rules
+     ORDER BY CASE key_name
+       WHEN 'porter' THEN 1
+       WHEN 'rapido' THEN 2
+       WHEN 'ola' THEN 3
+       WHEN 'uber' THEN 4
+       ELSE 5 END`
+  );
+  return res.rows;
+}
+
+module.exports = {
+  initDb,
+  query,
+  isDbReady: () => dbReady,
+  getDbError: () => dbError,
+  getRemoteConfig,
+  getPlatformRules,
+  DEFAULT_REMOTE_CONFIG,
+  DEFAULT_PLATFORM_RULES,
+};
