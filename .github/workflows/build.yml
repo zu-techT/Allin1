@@ -1,4 +1,4 @@
-name: Build Auto Order Accept APK
+name: Build RIDOVEXA APK
 
 on:
   push:
@@ -29,10 +29,12 @@ jobs:
         run: |
           flutter create --org com.autoaccept --project-name ride_auto_accept --platforms=android .
 
-      - name: Inject custom Dart, Kotlin, and Manifest files
+      - name: Inject custom Dart, Kotlin, Assets, and Launcher Icons
         run: |
           cp custom_files/pubspec.yaml pubspec.yaml
           cp custom_files/lib/main.dart lib/main.dart
+          mkdir -p assets
+          cp -r custom_files/assets/* assets/
           cp custom_files/android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/values
           cp custom_files/android/strings.xml android/app/src/main/res/values/strings.xml
@@ -41,6 +43,12 @@ jobs:
           mkdir -p android/app/src/main/kotlin/com/autoaccept/ride_auto_accept
           cp custom_files/android/MainActivity.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/MainActivity.kt
           cp custom_files/android/OrderAccessibilityService.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/OrderAccessibilityService.kt
+
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq python3-pil
+          fi
+          python3 custom_files/scripts/generate_icons.py
 
           if [ -f android/app/build.gradle.kts ]; then
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
@@ -60,5 +68,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AutoOrderAccept-APK
+          name: RIDOVEXA-APK
           path: build/app/outputs/flutter-apk/app-release.apk

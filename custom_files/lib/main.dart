@@ -22,7 +22,7 @@ class AutoOrderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Auto Order Accept',
+      title: 'RIDOVEXA',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -62,14 +62,14 @@ class AppLang {
 
   static const Map<String, Map<String, String>> _strings = {
     'en': {
-      'app_title': 'Auto Order Accept',
-      'smart_dispatch': 'SMART DISPATCH AUTOMATION',
+      'app_title': 'RIDOVEXA',
+      'smart_dispatch': 'AUTOMATIC ACCEPT • SMART DISPATCH',
       'getting_ready': 'Getting Everything Ready...',
       'step_init': 'Initialize',
       'step_check': 'Check Services',
       'step_prepare': 'Prepare',
-      'smart_order': 'Smart Order ',
-      'automation': 'Automation',
+      'smart_order': 'RIDOVEXA ',
+      'automation': 'Auto Accept',
       'banner_scan': 'Auto Scan & Accept Orders',
       'banner_bg': 'Runs in Background (24×7)',
       'acc_service': 'Accessibility Service',
@@ -122,14 +122,14 @@ class AppLang {
       'choose_lang_sub': 'Entire app will switch to your selected language',
     },
     'hi': {
-      'app_title': 'ऑटो ऑर्डर एक्सेप्ट',
-      'smart_dispatch': 'स्मार्ट डिस्पैच ऑटोमेशन',
+      'app_title': 'RIDOVEXA',
+      'smart_dispatch': 'ऑटोमैटिक एक्सेप्ट • स्मार्ट डिस्पैच',
       'getting_ready': 'सब कुछ तैयार हो रहा है...',
       'step_init': 'शुरू करें',
       'step_check': 'सर्विस जांच',
       'step_prepare': 'तैयार',
-      'smart_order': 'स्मार्ट ऑर्डर ',
-      'automation': 'ऑटोमेशन',
+      'smart_order': 'RIDOVEXA ',
+      'automation': 'ऑटो एक्सेप्ट',
       'banner_scan': 'ऑटो स्कैन और ऑर्डर एक्सेप्ट',
       'banner_bg': 'बैकग्राउंड में चलता है (24×7)',
       'acc_service': 'एक्सेसिबिलिटी सर्विस',
@@ -182,14 +182,14 @@ class AppLang {
       'choose_lang_sub': 'पूरा एप्लीकेशन आपकी चुनी हुई भाषा में बदल जाएगा',
     },
     'kn': {
-      'app_title': 'ಆಟೋ ಆರ್ಡರ್ ಅಕ್ಸೆಪ್ಟ್',
-      'smart_dispatch': 'ಸ್ಮಾರ್ಟ್ ಡಿಸ್ಪ್ಯಾಚ್ ಆಟೋಮೇಷನ್',
+      'app_title': 'RIDOVEXA',
+      'smart_dispatch': 'ಆಟೋಮ್ಯಾಟಿಕ್ ಅಕ್ಸೆಪ್ಟ್ • ಸ್ಮಾರ್ಟ್ ಡಿಸ್ಪ್ಯಾಚ್',
       'getting_ready': 'ಎಲ್ಲವನ್ನೂ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ...',
       'step_init': 'ಪ್ರಾರಂಭಿಸಿ',
       'step_check': 'ಸೇವೆ ಪರಿಶೀಲನೆ',
       'step_prepare': 'ಸಿದ್ಧ',
-      'smart_order': 'ಸ್ಮಾರ್ಟ್ ಆರ್ಡರ್ ',
-      'automation': 'ಆಟೋಮೇಷನ್',
+      'smart_order': 'RIDOVEXA ',
+      'automation': 'ಆಟೋ ಅಕ್ಸೆಪ್ಟ್',
       'banner_scan': 'ಆಟೋ ಸ್ಕ್ಯಾನ್ ಮತ್ತು ಆರ್ಡರ್ ಸ್ವೀಕಾರ',
       'banner_bg': 'ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ (24×7)',
       'acc_service': 'ಆಕ್ಸೆಸಿಬಿಲಿಟಿ ಸೇವೆ',
@@ -242,14 +242,14 @@ class AppLang {
       'choose_lang_sub': 'ಸಂಪೂರ್ಣ ಆ್ಯಪ್ ನಿಮ್ಮ ಆಯ್ಕೆಯ ಭಾಷೆಗೆ ಬದಲಾಗುತ್ತದೆ',
     },
     'te': {
-      'app_title': 'ఆటో ఆర్డర్ యాక్సెప్ట్',
-      'smart_dispatch': 'స్మార్ట్ డిస్పాచ్ ఆటోమేషన్',
+      'app_title': 'RIDOVEXA',
+      'smart_dispatch': 'ఆటోమేటిక్ యాక్సెప్ట్ • స్మార్ట్ డిస్పాచ్',
       'getting_ready': 'అన్నీ సిద్ధం అవుతున్నాయి...',
       'step_init': 'ప్రారంభించు',
       'step_check': 'సేవల తనిఖీ',
       'step_prepare': 'సిద్ధం',
-      'smart_order': 'స్మార్ట్ ఆర్డర్ ',
-      'automation': 'ఆటోమేషన్',
+      'smart_order': 'RIDOVEXA ',
+      'automation': 'ఆటో యాక్సెప్ట్',
       'banner_scan': 'ఆటో స్కాన్ & ఆర్డర్ అంగీకారం',
       'banner_bg': 'బ్యాక్‌గ్రౌండ్‌లో నడుస్తుంది (24×7)',
       'acc_service': 'యాక్సెసిబిలిటీ సేవ',
@@ -1013,19 +1013,29 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
             child: SafeArea(
               child: Column(
                 children: [
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Transform.translate(
                     offset: Offset(
-                      (1.0 - _logoSlideIn.value) * -90.0,
-                      math.sin(_loopController.value * math.pi * 2) * 1.5,
+                      (1.0 - _logoSlideIn.value) * -65.0,
+                      math.sin(_loopController.value * math.pi * 2) * 2.0,
                     ),
                     child: Transform.scale(
                       scale: 0.72 + 0.28 * _logoSlideIn.value,
                       child: SizedBox(
-                        width: 175,
-                        height: 112,
-                        child: CustomPaint(
-                          painter: _TopScooterEmblemPainter(glowPulse: _loopController.value),
+                        width: 124,
+                        height: 118,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            CustomPaint(
+                              size: const Size(122, 118),
+                              painter: _RidovexaAuraPainter(progress: _loopController.value),
+                            ),
+                            _RidovexaLogoBadge(
+                              size: 104,
+                              glowPulse: _loopController.value,
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1035,32 +1045,13 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                     opacity: _titleFade.value,
                     child: Column(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: RichText(
-                              text: TextSpan(
-                                style: const TextStyle(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w900,
-                                  fontStyle: FontStyle.italic,
-                                  letterSpacing: -0.5,
-                                ),
-                                children: [
-                                  TextSpan(
-                                    text: _lang == 'en'
-                                        ? 'Auto Order '
-                                        : '${AppLang.tr(_lang, 'app_title')} ',
-                                    style: const TextStyle(color: navyDark),
-                                  ),
-                                  if (_lang == 'en')
-                                    const TextSpan(
-                                      text: 'Accept',
-                                      style: TextStyle(color: orangeAccent),
-                                    ),
-                                ],
-                              ),
+                            child: _RidovexaWordmark(
+                              fontSize: 30,
+                              letterSpacing: 1.2,
                             ),
                           ),
                         ),
@@ -1069,9 +1060,9 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                           AppLang.tr(_lang, 'smart_dispatch'),
                           style: const TextStyle(
                             color: navyDark,
-                            fontSize: 11.5,
+                            fontSize: 11.2,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 1.8,
+                            letterSpacing: 1.4,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -1456,101 +1447,123 @@ class _SplashCornerWavesPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _TopScooterEmblemPainter extends CustomPainter {
+class _RidovexaLogoBadge extends StatelessWidget {
+  final double size;
   final double glowPulse;
 
-  _TopScooterEmblemPainter({required this.glowPulse});
+  const _RidovexaLogoBadge({
+    required this.size,
+    this.glowPulse = 0.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pulse = 0.5 + 0.5 * math.sin(glowPulse * math.pi * 2);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFF0F233C),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF47B1E).withOpacity(0.16 + 0.16 * pulse),
+            blurRadius: size * (0.14 + 0.08 * pulse),
+            spreadRadius: size * 0.015,
+          ),
+          BoxShadow(
+            color: const Color(0xFF0F233C).withOpacity(0.18),
+            blurRadius: size * 0.12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: Transform.scale(
+          scale: 1.03,
+          child: Image.asset(
+            'assets/ridovexa_logo.jpg',
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RidovexaWordmark extends StatelessWidget {
+  final double fontSize;
+  final double letterSpacing;
+  final bool onDark;
+
+  const _RidovexaWordmark({
+    required this.fontSize,
+    this.letterSpacing = 0.8,
+    this.onDark = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = onDark ? Colors.white : const Color(0xFF0F233C);
+    const orangeAccent = Color(0xFFF47B1E);
+
+    return RichText(
+      text: TextSpan(
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          fontStyle: FontStyle.italic,
+          letterSpacing: letterSpacing,
+        ),
+        children: [
+          TextSpan(text: 'RIDOVE', style: TextStyle(color: baseColor)),
+          const TextSpan(text: 'X', style: TextStyle(color: orangeAccent)),
+          TextSpan(text: 'A', style: TextStyle(color: baseColor)),
+        ],
+      ),
+    );
+  }
+}
+
+class _RidovexaAuraPainter extends CustomPainter {
+  final double progress;
+
+  _RidovexaAuraPainter({required this.progress});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    const navy = Color(0xFF0F233C);
-    const orange = Color(0xFFF47B1E);
-    const gold = Color(0xFFFFB300);
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 2.0;
+    final startAngle = progress * math.pi * 2;
 
-    final swooshPath = Path()
-      ..moveTo(cx - 52, 66)
-      ..quadraticBezierTo(cx - 72, 92, cx - 28, 98)
-      ..quadraticBezierTo(cx + 35, 102, cx + 66, 62)
-      ..quadraticBezierTo(cx + 76, 44, cx + 56, 26)
-      ..quadraticBezierTo(cx + 66, 46, cx + 48, 66)
-      ..quadraticBezierTo(cx + 16, 88, cx - 28, 86)
-      ..quadraticBezierTo(cx - 54, 83, cx - 52, 66)
-      ..close();
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final arcPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..shader = const SweepGradient(
+        colors: [
+          Color(0x00F47B1E),
+          Color(0xFFF47B1E),
+          Color(0xFFFFB300),
+          Color(0xFF0F233C),
+          Color(0x00F47B1E),
+        ],
+        stops: [0.0, 0.25, 0.5, 0.78, 1.0],
+      ).createShader(rect);
 
-    canvas.drawPath(
-      swooshPath,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.bottomLeft,
-          end: Alignment.topRight,
-          colors: [navy, navy, orange, gold],
-          stops: [0.0, 0.42, 0.72, 1.0],
-        ).createShader(Rect.fromLTWH(cx - 75, 20, 155, 85)),
-    );
-
-    canvas.drawCircle(Offset(cx - 24, 72), 12, Paint()..color = navy);
-    canvas.drawCircle(Offset(cx - 24, 72), 6.5, Paint()..color = Colors.white);
-    canvas.drawCircle(Offset(cx - 24, 72), 3.2, Paint()..color = navy);
-
-    canvas.drawCircle(Offset(cx + 28, 72), 12, Paint()..color = navy);
-    canvas.drawCircle(Offset(cx + 28, 72), 6.5, Paint()..color = Colors.white);
-    canvas.drawCircle(Offset(cx + 28, 72), 3.2, Paint()..color = navy);
-
-    final scooterBody = Path()
-      ..moveTo(cx - 34, 66)
-      ..quadraticBezierTo(cx - 32, 52, cx - 16, 52)
-      ..lineTo(cx + 6, 56)
-      ..lineTo(cx + 12, 34)
-      ..lineTo(cx + 22, 34)
-      ..lineTo(cx + 32, 62)
-      ..lineTo(cx + 14, 72)
-      ..lineTo(cx - 34, 72)
-      ..close();
-    canvas.drawPath(scooterBody, Paint()..color = navy);
-
-    final riderBody = Path()
-      ..moveTo(cx - 12, 26)
-      ..quadraticBezierTo(cx + 4, 24, cx + 6, 48)
-      ..lineTo(cx + 14, 62)
-      ..lineTo(cx + 4, 64)
-      ..lineTo(cx - 8, 50)
-      ..close();
-    canvas.drawPath(riderBody, Paint()..color = const Color(0xFF1A3558));
-
-    canvas.drawLine(
-      Offset(cx - 2, 32),
-      Offset(cx + 16, 36),
-      Paint()
-        ..color = navy
-        ..strokeWidth = 6.5
-        ..strokeCap = StrokeCap.round,
-    );
-
-    canvas.drawCircle(Offset(cx - 2, 17), 8, Paint()..color = const Color(0xFFF3C6A5));
-    final helmet = Path()
-      ..addArc(Rect.fromCircle(center: Offset(cx - 3, 16), radius: 9.2), math.pi * 0.85, math.pi * 1.25);
-    canvas.drawPath(helmet, Paint()..color = orange);
-
-    final boxRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(cx - 38, 26, 26, 25),
-      const Radius.circular(4),
-    );
-    canvas.drawRRect(boxRect, Paint()..color = gold);
-
-    final bolt = Path()
-      ..moveTo(cx - 23, 30)
-      ..lineTo(cx - 29, 39)
-      ..lineTo(cx - 24, 39)
-      ..lineTo(cx - 27, 47)
-      ..lineTo(cx - 19, 37)
-      ..lineTo(cx - 24, 37)
-      ..close();
-    canvas.drawPath(bolt, Paint()..color = navy);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(startAngle);
+    canvas.translate(-center.dx, -center.dy);
+    canvas.drawArc(rect, 0, math.pi * 1.45, false, arcPaint);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _TopScooterEmblemPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _RidovexaAuraPainter oldDelegate) => true;
 }
 
 class _CenterRiderPhoneScenePainter extends CustomPainter {
@@ -2605,15 +2618,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: navyDark,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(Icons.tune_rounded, color: orangeAccent, size: 22),
-                        ),
+                        const _RidovexaLogoBadge(size: 42),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -2971,34 +2976,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           const SizedBox(width: 7),
           GestureDetector(
             onTap: () => _channel.invokeMethod('playStartupSound'),
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: navyDark,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                _currentVehicleInfo.icon,
-                color: const Color(0xFFFFC107),
-                size: 20,
-              ),
-            ),
+            child: const _RidovexaLogoBadge(size: 40),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  AppLang.tr(_lang, 'app_title'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    color: navyDark,
-                    letterSpacing: -0.3,
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _RidovexaWordmark(
+                    fontSize: 17.5,
+                    letterSpacing: 0.6,
                   ),
                 ),
                 Text(
@@ -4153,6 +4143,54 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        // 0. RIDOVEXA Brand Card
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: navyDark,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: orangeAccent.withOpacity(0.55), width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: navyDark.withOpacity(0.14),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              const _RidovexaLogoBadge(size: 54),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _RidovexaWordmark(
+                      fontSize: 20,
+                      letterSpacing: 1.0,
+                      onDark: true,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      AppLang.tr(_lang, 'smart_dispatch'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // 1. Multi-Language Card inside Profile/Settings
         Container(
           padding: const EdgeInsets.all(14),
