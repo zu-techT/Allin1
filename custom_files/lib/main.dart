@@ -16,26 +16,873 @@ void main() {
   runApp(const AutoOrderApp());
 }
 
-class AutoOrderApp extends StatelessWidget {
-  const AutoOrderApp({super.key});
+class AppLang {
+  static const List> supportedLanguages = [
+    {'code': 'en', 'native': 'English', 'english': 'English', 'badge': 'EN'},
+    {'code': 'hi', 'native': 'हिंदी', 'english': 'Hindi', 'badge': 'हिं'},
+    {'code': 'kn', 'native': 'ಕನ್ನಡ', 'english': 'Kannada', 'badge': 'ಕ'},
+    {'code': 'te', 'native': 'తెలుగు', 'english': 'Telugu', 'badge': 'తె'},
+  ];
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Auto Order Accept',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF6F5F0),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF162B49),
-          primary: const Color(0xFF162B49),
-          secondary: const Color(0xFFF47B1E),
-          surface: Colors.white,
-        ),
-      ),
-      home: const SplashIntroScreen(),
-    );
+  static String badgeFor(String lang) {
+    switch (lang) {
+      case 'hi':
+        return 'हिं';
+      case 'kn':
+        return 'ಕ';
+      case 'te':
+        return 'తె';
+      default:
+        return 'EN';
+    }
+  }
+
+  static const Map<String, Map<String, String>> _strings = {
+    'en': {
+      'app_title': 'Auto Order Accept',
+      'smart_dispatch': 'SMART DISPATCH AUTOMATION',
+      'getting_ready': 'Getting Everything Ready...',
+      'step_init': 'Initialize',
+      'step_check': 'Check Services',
+      'step_prepare': 'Prepare',
+      'smart_order': 'Smart Order ',
+      'automation': 'Automation',
+      'banner_scan': 'Auto Scan & Accept Orders',
+      'banner_bg': 'Runs in Background (24×7)',
+      'acc_service': 'Accessibility Service',
+      'acc_active_sub': 'Background auto scanning active',
+      'acc_inactive_sub': 'Tap here to turn ON service',
+      'active_badge': 'ACTIVE',
+      'enable_badge': 'ENABLE',
+      'today_orders': 'Today\nOrders',
+      'min_fare': 'Min Fare',
+      'pickup_range': 'Pickup\nRange',
+      'drop_range': 'Drop\nRange',
+      'km': 'km',
+      'swipe_mode': 'Swipe Accept Mode',
+      'tap_mode': 'Tap Accept Mode',
+      'min_fare_title': 'Minimum Fare Filter (₹)',
+      'min_fare_auto_off': 'Auto-OFF because Drop Location is ON',
+      'drop_loc_title': 'Drop Location Area Filter',
+      'drop_loc_sub': 'Minimum Fare turns OFF automatically when ON',
+      'drop_loc_hint': 'Enter area (e.g. Hoodi, Whitefield)',
+      'nav_home': 'Home',
+      'nav_orders': 'Orders',
+      'nav_logs': 'Logs',
+      'nav_profile': 'Profile',
+      'setup_title': 'Select Your Setup',
+      'setup_sub': 'Tick apps and choose your vehicle type',
+      'setup_step1': '1. Which Apps do you want to run? (Multi-Tick)',
+      'setup_step2': '2. Select Your Vehicle Type',
+      'setup_save': 'Save & Open Dashboard',
+      'change_btn': 'Change',
+      'reset_btn': 'Reset',
+      'clear_btn': 'Clear',
+      'open_btn': 'Open',
+      'allow_btn': 'Allow',
+      'total_accepted': 'Total Auto-Accepted Orders',
+      'orders_unit': 'Orders',
+      'no_orders': 'No orders have been auto-accepted yet',
+      'live_logs_title': 'Live Scanner Activity Logs',
+      'no_logs': 'No activity logs yet.\nTurn ON Accessibility service and open driver app.',
+      'profile_setup_title': 'Selected Apps & Vehicle Profile',
+      'profile_lang_title': 'App Language (4 Languages)',
+      'profile_perm_title': 'Service & Background Permissions',
+      'perm_acc_title': 'Accessibility Permission',
+      'perm_acc_on': 'Active & Running',
+      'perm_acc_off': 'Tap to Enable',
+      'perm_bat_title': '24×7 Background Battery',
+      'perm_bat_on': 'Unrestricted Allowed',
+      'perm_bat_off': 'Allow background run',
+      'profile_pkg_title': 'Target Driver App Package Names',
+      'choose_lang_title': 'Choose App Language',
+      'choose_lang_sub': 'Entire app will switch to your selected language',
+    },
+    'hi': {
+      'app_title': 'ऑटो ऑर्डर एक्सेप्ट',
+      'smart_dispatch': 'स्मार्ट डिस्पैच ऑटोमेशन',
+      'getting_ready': 'सब कुछ तैयार हो रहा है...',
+      'step_init': 'शुरू करें',
+      'step_check': 'सर्विस जांच',
+      'step_prepare': 'तैयार',
+      'smart_order': 'स्मार्ट ऑर्डर ',
+      'automation': 'ऑटोमेशन',
+      'banner_scan': 'ऑटो स्कैन और ऑर्डर एक्सेप्ट',
+      'banner_bg': 'बैकग्राउंड में चलता है (24×7)',
+      'acc_service': 'एक्सेसिबिलिटी सर्विस',
+      'acc_active_sub': 'बैकग्राउंड ऑटो स्कैनिंग चालू है',
+      'acc_inactive_sub': 'सर्विस चालू करने के लिए यहाँ टैप करें',
+      'active_badge': 'चालू है',
+      'enable_badge': 'चालू करें',
+      'today_orders': 'आज के\nऑर्डर',
+      'min_fare': 'न्यूनतम किराया',
+      'pickup_range': 'पिकअप\nदूरी',
+      'drop_range': 'ड्रॉप\nदूरी',
+      'km': 'किमी',
+      'swipe_mode': 'स्वाइप एक्सेप्ट मोड',
+      'tap_mode': 'टैप एक्सेप्ट मोड',
+      'min_fare_title': 'न्यूनतम किराया फ़िल्टर (₹)',
+      'min_fare_auto_off': 'ड्रॉप लोकेशन चालू होने से यह ऑटो-बंद है',
+      'drop_loc_title': 'ड्रॉप लोकेशन क्षेत्र फ़िल्टर',
+      'drop_loc_sub': 'चालू करते ही न्यूनतम किराया अपने आप बंद हो जाएगा',
+      'drop_loc_hint': 'क्षेत्र का नाम लिखें (जैसे: हुडी, व्हाइटफील्ड)',
+      'nav_home': 'होम',
+      'nav_orders': 'ऑर्डर',
+      'nav_logs': 'लॉग्स',
+      'nav_profile': 'प्रोफ़ाइल',
+      'setup_title': 'अपना सेटअप चुनें',
+      'setup_sub': 'ऐप्स टिक करें और अपना वाहन चुनें',
+      'setup_step1': '1. कौन से ऐप्स चलाने हैं? (मल्टी-टिक)',
+      'setup_step2': '2. अपना वाहन प्रकार चुनें',
+      'setup_save': 'सेव करें और डैशबोर्ड खोलें',
+      'change_btn': 'बदलें',
+      'reset_btn': 'रीसेट',
+      'clear_btn': 'साफ़ करें',
+      'open_btn': 'खोलें',
+      'allow_btn': 'अनुमति दें',
+      'total_accepted': 'कुल ऑटो-एक्सेप्ट किए गए ऑर्डर',
+      'orders_unit': 'ऑर्डर',
+      'no_orders': 'अभी तक कोई ऑर्डर एक्सेप्ट नहीं हुआ है',
+      'live_logs_title': 'लाइव स्कैनर एक्टिविटी लॉग्स',
+      'no_logs': 'कोई एक्टिविटी लॉग नहीं है।\nएक्सेसिबिलिटी सर्विस चालू करके ड्राइवर ऐप खोलें।',
+      'profile_setup_title': 'चयनित ऐप्स और वाहन प्रोफ़ाइल',
+      'profile_lang_title': 'ऐप की भाषा (4 भाषाएं)',
+      'profile_perm_title': 'सर्विस और बैकग्राउंड अनुमतियाँ',
+      'perm_acc_title': 'एक्सेसिबिलिटी अनुमति',
+      'perm_acc_on': 'चालू और सक्रिय है',
+      'perm_acc_off': 'चालू करने के लिए टैप करें',
+      'perm_bat_title': '24×7 बैकग्राउंड बैटरी',
+      'perm_bat_on': 'बिना रुकावट अनुमति प्राप्त',
+      'perm_bat_off': 'बैकग्राउंड में चलने की अनुमति दें',
+      'profile_pkg_title': 'ड्राइवर ऐप पैकेज नाम',
+      'choose_lang_title': 'ऐप की भाषा चुनें',
+      'choose_lang_sub': 'पूरा एप्लीकेशन आपकी चुनी हुई भाषा में बदल जाएगा',
+    },
+    'kn': {
+      'app_title': 'ಆಟೋ ಆರ್ಡರ್ ಅಕ್ಸೆಪ್ಟ್',
+      'smart_dispatch': 'ಸ್ಮಾರ್ಟ್ ಡಿಸ್ಪ್ಯಾಚ್ ಆಟೋಮೇಷನ್',
+      'getting_ready': 'ಎಲ್ಲವನ್ನೂ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ...',
+      'step_init': 'ಪ್ರಾರಂಭಿಸಿ',
+      'step_check': 'ಸೇವೆ ಪರಿಶೀಲನೆ',
+      'step_prepare': 'ಸಿದ್ಧ',
+      'smart_order': 'ಸ್ಮಾರ್ಟ್ ಆರ್ಡರ್ ',
+      'automation': 'ಆಟೋಮೇಷನ್',
+      'banner_scan': 'ಆಟೋ ಸ್ಕ್ಯಾನ್ ಮತ್ತು ಆರ್ಡರ್ ಸ್ವೀಕಾರ',
+      'banner_bg': 'ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ (24×7)',
+      'acc_service': 'ಆಕ್ಸೆಸಿಬಿಲಿಟಿ ಸೇವೆ',
+      'acc_active_sub': 'ಹಿನ್ನೆಲೆ ಆಟೋ ಸ್ಕ್ಯಾನಿಂಗ್ ಸಕ್ರಿಯವಾಗಿದೆ',
+      'acc_inactive_sub': 'ಸೇವೆಯನ್ನು ಆನ್ ಮಾಡಲು ಇಲ್ಲಿ ಟ್ಯಾಪ್ ಮಾಡಿ',
+      'active_badge': 'ಸಕ್ರಿಯ',
+      'enable_badge': 'ಆನ್ ಮಾಡಿ',
+      'today_orders': 'ಇಂದಿನ\nಆರ್ಡರ್',
+      'min_fare': 'ಕನಿಷ್ಠ ದರ',
+      'pickup_range': 'ಪಿಕಪ್\nದೂರ',
+      'drop_range': 'ಡ್ರಾಪ್\nದೂರ',
+      'km': 'ಕಿ.ಮೀ',
+      'swipe_mode': 'ಸ್ವೈಪ್ ಅಕ್ಸೆಪ್ಟ್ ಮೋಡ್',
+      'tap_mode': 'ಟ್ಯಾಪ್ ಅಕ್ಸೆಪ್ಟ್ ಮೋಡ್',
+      'min_fare_title': 'ಕನಿಷ್ಠ ದರ ಫಿಲ್ಟರ್ (₹)',
+      'min_fare_auto_off': 'ಡ್ರಾಪ್ ಸ್ಥಳ ಆನ್ ಆಗಿರುವುದರಿಂದ ಸ್ವಯಂ-ಆಫ್ ಆಗಿದೆ',
+      'drop_loc_title': 'ಡ್ರಾಪ್ ಸ್ಥಳ ಪ್ರದೇಶ ಫಿಲ್ಟರ್',
+      'drop_loc_sub': 'ಆನ್ ಮಾಡಿದ ತಕ್ಷಣ ಕನಿಷ್ಠ ದರ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಆಫ್ ಆಗುತ್ತದೆ',
+      'drop_loc_hint': 'ಪ್ರದೇಶವನ್ನು ನಮೂದಿಸಿ (ಉದಾ: ಹೂಡಿ, ವೈಟ್‌ಫೀಲ್ಡ್)',
+      'nav_home': 'ಮುಖಪುಟ',
+      'nav_orders': 'ಆರ್ಡರ್‌ಗಳು',
+      'nav_logs': 'ಲಾಗ್‌ಗಳು',
+      'nav_profile': 'ಪ್ರೊಫೈಲ್',
+      'setup_title': 'ನಿಮ್ಮ ಸೆಟಪ್ ಆಯ್ಕೆಮಾಡಿ',
+      'setup_sub': 'ಆ್ಯಪ್‌ಗಳನ್ನು ಟಿಕ್ ಮಾಡಿ ಮತ್ತು ವಾಹನವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+      'setup_step1': '1. ಯಾವ ಆ್ಯಪ್‌ಗಳನ್ನು ನಡೆಸಬೇಕು? (ಮಲ್ಟಿ-ಟಿಕ್)',
+      'setup_step2': '2. ನಿಮ್ಮ ವಾಹನದ ಪ್ರಕಾರವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+      'setup_save': 'ಉಳಿಸಿ ಮತ್ತು ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ತೆರೆಯಿರಿ',
+      'change_btn': 'ಬದಲಾಯಿಸಿ',
+      'reset_btn': 'ಮರುಹೊಂದಿಸಿ',
+      'clear_btn': 'ಅಳಿಸಿ',
+      'open_btn': 'ತೆರೆಯಿರಿ',
+      'allow_btn': 'ಅನುಮತಿಸಿ',
+      'total_accepted': 'ಒಟ್ಟು ಸ್ವಯಂ-ಸ್ವೀಕರಿಸಿದ ಆರ್ಡರ್‌ಗಳು',
+      'orders_unit': 'ಆರ್ಡರ್‌ಗಳು',
+      'no_orders': 'ಇದುವರೆಗೆ ಯಾವುದೇ ಆರ್ಡರ್ ಸ್ವೀಕರಿಸಲಾಗಿಲ್ಲ',
+      'live_logs_title': 'ಲೈವ್ ಸ್ಕ್ಯಾನರ್ ಚಟುವಟಿಕೆ ಲಾಗ್‌ಗಳು',
+      'no_logs': 'ಯಾವುದೇ ಚಟುವಟಿಕೆ ಲಾಗ್ ಇಲ್ಲ.\nಆಕ್ಸೆಸಿಬಿಲಿಟಿ ಸೇವೆಯನ್ನು ಆನ್ ಮಾಡಿ ಡ್ರೈವರ್ ಆ್ಯಪ್ ತೆರೆಯಿರಿ.',
+      'profile_setup_title': 'ಆಯ್ಕೆಮಾಡಿದ ಆ್ಯಪ್‌ಗಳು ಮತ್ತು ವಾಹನ ಪ್ರೊಫೈಲ್',
+      'profile_lang_title': 'ಆ್ಯಪ್ ಭಾಷೆ (4 ಭಾಷೆಗಳು)',
+      'profile_perm_title': 'ಸೇವೆ ಮತ್ತು ಹಿನ್ನೆಲೆ ಅನುಮತಿಗಳು',
+      'perm_acc_title': 'ಆಕ್ಸೆಸಿಬಿಲಿಟಿ ಅನುಮತಿ',
+      'perm_acc_on': 'ಸಕ್ರಿಯವಾಗಿದೆ ಮತ್ತು ನಡೆಯುತ್ತಿದೆ',
+      'perm_acc_off': 'ಸಕ್ರಿಯಗೊಳಿಸಲು ಟ್ಯಾಪ್ ಮಾಡಿ',
+      'perm_bat_title': '24×7 ಹಿನ್ನೆಲೆ ಬ್ಯಾಟರಿ',
+      'perm_bat_on': 'ನಿರ್ಬಂಧವಿಲ್ಲದೆ ಅನುಮತಿಸಲಾಗಿದೆ',
+      'perm_bat_off': 'ಹಿನ್ನೆಲೆಯಲ್ಲಿ ನಡೆಯಲು ಅನುಮತಿಸಿ',
+      'profile_pkg_title': 'ಡ್ರೈವರ್ ಆ್ಯಪ್ ಪ್ಯಾಕೇಜ್ ಹೆಸರುಗಳು',
+      'choose_lang_title': 'ಆ್ಯಪ್ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+      'choose_lang_sub': 'ಸಂಪೂರ್ಣ ಆ್ಯಪ್ ನಿಮ್ಮ ಆಯ್ಕೆಯ ಭಾಷೆಗೆ ಬದಲಾಗುತ್ತದೆ',
+    },
+    'te': {
+      'app_title': 'ఆటో ఆర్డర్ యాక్సెప్ట్',
+      'smart_dispatch': 'స్మార్ట్ డిస్పాచ్ ఆటోమేషన్',
+      'getting_ready': 'అన్నీ సిద్ధం అవుతున్నాయి...',
+      'step_init': 'ప్రారంభించు',
+      'step_check': 'సేవల తనిఖీ',
+      'step_prepare': 'సిద్ధం',
+      'smart_order': 'స్మార్ట్ ఆర్డర్ ',
+      'automation': 'ఆటోమేషన్',
+      'banner_scan': 'ఆటో స్కాన్ & ఆర్డర్ అంగీకారం',
+      'banner_bg': 'బ్యాక్‌గ్రౌండ్‌లో నడుస్తుంది (24×7)',
+      'acc_service': 'యాక్సెసిబిలిటీ సేవ',
+      'acc_active_sub': 'బ్యాక్‌గ్రౌండ్ ఆటో స్కానింగ్ యాక్టివ్‌గా ఉంది',
+      'acc_inactive_sub': 'సేవను ఆన్ చేయడానికి ఇక్కడ నొక్కండి',
+      'active_badge': 'యాక్టివ్',
+      'enable_badge': 'ఆన్ చేయండి',
+      'today_orders': 'నేటి\nఆర్డర్లు',
+      'min_fare': 'కనీస ధర',
+      'pickup_range': 'పికప్\nదూరం',
+      'drop_range': 'డ్రాప్\nదూరం',
+      'km': 'కి.మీ',
+      'swipe_mode': 'స్వైప్ యాక్సెప్ట్ మోడ్',
+      'tap_mode': 'ట్యాప్ యాక్సెప్ట్ మోడ్',
+      'min_fare_title': 'కనీస ఛార్జీ ఫిల్టర్ (₹)',
+      'min_fare_auto_off': 'డ్రాప్ లొకేషన్ ఆన్‌లో ఉన్నందున ఆటో-ఆఫ్ అయింది',
+      'drop_loc_title': 'డ్రాప్ లొకేషన్ ఏరియా ఫిల్టర్',
+      'drop_loc_sub': 'ఆన్ చేసిన వెంటనే కనీస ఛార్జీ ఆటోమేటిక్‌గా ఆఫ్ అవుతుంది',
+      'drop_loc_hint': 'ప్రాంతాన్ని నమోదు చేయండి (ఉదా: హూడి, వైట్‌ఫీల్డ్)',
+      'nav_home': 'హోమ్',
+      'nav_orders': 'ఆర్డర్లు',
+      'nav_logs': 'లాగ్స్',
+      'nav_profile': 'ప్రొఫైల్',
+      'setup_title': 'మీ సెటప్ ఎంచుకోండి',
+      'setup_sub': 'యాప్‌లను టిక్ చేసి మీ వాహనాన్ని ఎంచుకోండి',
+      'setup_step1': '1. ఏ యాప్‌లను నడపాలి? (మల్టీ-టిక్)',
+      'setup_step2': '2. మీ వాహన రకాన్ని ఎంచుకోండి',
+      'setup_save': 'సేవ్ చేసి డ్యాష్‌బోర్డ్ తెరవండి',
+      'change_btn': 'మార్చండి',
+      'reset_btn': 'రీసెట్',
+      'clear_btn': 'క్లియర్',
+      'open_btn': 'తెరవండి',
+      'allow_btn': 'అనుమతించు',
+      'total_accepted': 'మొత్తం ఆటో-యాక్సెప్ట్ ఆర్డర్లు',
+      'orders_unit': 'ఆర్డర్లు',
+      'no_orders': 'ఇప్పటివరకు ఏ ఆర్డర్ అంగీకరించబడలేదు',
+      'live_logs_title': 'లైవ్ స్కానర్ యాక్టివిటీ లాగ్స్',
+      'no_logs': 'ఎటువంటి యాక్టివిటీ లాగ్ లేదు.\nయాక్సెసిబిలిటీ సేవను ఆన్ చేసి డ్రైవర్ యాప్ తెరవండి.',
+      'profile_setup_title': 'ఎంచుకున్న యాప్‌లు & వాహన ప్రొఫైల్',
+      'profile_lang_title': 'యాప్ భాష (4 భాషలు)',
+      'profile_perm_title': 'సేవ & బ్యాక్‌గ్రౌండ్ అనుమతులు',
+      'perm_acc_title': 'యాక్సెసిబిలిటీ అనుమతి',
+      'perm_acc_on': 'యాక్టివ్‌గా నడుస్తోంది',
+      'perm_acc_off': 'ఆన్ చేయడానికి నొక్కండి',
+      'perm_bat_title': '24×7 బ్యాక్‌గ్రౌండ్ బ్యాటరీ',
+      'perm_bat_on': 'అంతరాయం లేకుండా అనుమతించబడింది',
+      'perm_bat_off': 'బ్యాక్‌గ్రౌండ్‌లో నడవడానికి అనుమతించండి',
+      'profile_pkg_title': 'డ్రైవర్ యాప్ ప్యాకేజీ పేర్లు',
+      'choose_lang_title': 'యాప్ భాషను ఎంచుకోండి',
+      'choose_lang_sub': 'మొత్తం యాప్ మీరు ఎంచుకున్న భాషలోకి మారుతుంది',
+    },
+  };
+
+  static String tr(String lang, String key) {
+    return _strings[lang]?[key] ?? _strings['en']?[key] ?? key;
+  }
+
+  static String platformName(String lang, String keyName) {
+    const map = {
+      'en': {'porter': 'Porter', 'rapido': 'Rapido', 'ola': 'Ola', 'uber': 'Uber'},
+      'hi': {'porter': 'पोर्टर', 'rapido': 'रैपिडो', 'ola': 'ओला', 'uber': 'उबर'},
+      'kn': {'porter': 'ಪೋರ್ಟರ್', 'rapido': 'ರಾಪಿಡೋ', 'ola': 'ಓಲಾ', 'uber': 'ಉಬರ್'},
+      'te': {'porter': 'పోర్టర్', 'rapido': 'ర్యాపిడో', 'ola': 'ఓలా', 'uber': 'ఉబర్'},
+    };
+    return map[lang]?[keyName] ?? map['en']![keyName]!;
+  }
+
+  static String platformSummary(String lang, String keyName) {
+    const map = {
+      'en': {
+        'porter': '2W • 3W • Tata Ace • 8ft • 14ft Truck',
+        'rapido': 'Bike • Parcel • Delivery • Auto • Cab',
+        'ola': 'Bike • Auto • Mini • Prime Sedan/SUV',
+        'uber': 'Moto • Auto • Uber Go • Premier • XL',
+      },
+      'hi': {
+        'porter': '2W • 3W • टाटा एस • 8ft • 14ft ट्रक',
+        'rapido': 'बाइक • पार्सल • डिलीवरी • ऑटो • कैब',
+        'ola': 'बाइक • ऑटो • मिनी • प्राइम सेडान/SUV',
+        'uber': 'मोटो • ऑटो • उबर गो • प्रीमियर • XL',
+      },
+      'kn': {
+        'porter': '2W • 3W • ಟಾಟಾ ಏಸ್ • 8ft • 14ft ಟ್ರಕ್',
+        'rapido': 'ಬೈಕ್ • ಪಾರ್ಸೆಲ್ • ಡೆಲಿವರಿ • ಆಟೋ • ಕ್ಯಾಬ್',
+        'ola': 'ಬೈಕ್ • ಆಟೋ • ಮಿನಿ • ಪ್ರೈಮ್ ಸೆಡಾನ್/SUV',
+        'uber': 'ಮೋಟೋ • ಆಟೋ • ಉಬರ್ ಗೋ • ಪ್ರೀಮಿಯರ್ • XL',
+      },
+      'te': {
+        'porter': '2W • 3W • టాటా ఏస్ • 8ft • 14ft ట్రక్',
+        'rapido': 'బైక్ • పార్సెల్ • డెలివరీ • ఆటో • క్యాబ్',
+        'ola': 'బైక్ • ఆటో • మినీ • ప్రైమ్ సెడాన్/SUV',
+        'uber': 'మోటో • ఆటో • ఉబర్ గో • ప్రీమియర్ • XL',
+      },
+    };
+    return map[lang]?[keyName] ?? map['en']![keyName]!;
+  }
+
+  static String vehicleLabel(String lang, String id) {
+    const map = {
+      'en': {
+        '2w': '2 Wheeler (Bike / Scooter)',
+        '3w': '3 Wheeler (Auto / Ape / Cargo 3W)',
+        'cab_mini': 'Mini / Sedan Cab (Go / Mini / Prime)',
+        'cab_suv': 'SUV / XL Cab (6-7 Seater)',
+        'truck_mini': 'Mini Truck / Pickup (Tata Ace / 8ft)',
+        'truck_heavy': 'Heavy Truck (14ft / Canter)',
+      },
+      'hi': {
+        '2w': '2 व्हीलर (बाइक / स्कूटर)',
+        '3w': '3 व्हीलर (ऑटो / कार्गो 3W)',
+        'cab_mini': 'मिनी / सेडान कैब (गो / मिनी / प्राइम)',
+        'cab_suv': 'SUV / XL कैब (6-7 सीटर)',
+        'truck_mini': 'मिनी ट्रक / पिकअप (टाटा एस / 8ft)',
+        'truck_heavy': 'हैवी ट्रक (14ft / कैंटर)',
+      },
+      'kn': {
+        '2w': '2 ವೀಲರ್ (ಬೈಕ್ / ಸ್ಕೂಟರ್)',
+        '3w': '3 ವೀಲರ್ (ಆಟೋ / ಕಾರ್ಗೋ 3W)',
+        'cab_mini': 'ಮಿನಿ / ಸೆಡಾನ್ ಕ್ಯಾಬ್ (ಗೋ / ಮಿನಿ / ಪ್ರೈಮ್)',
+        'cab_suv': 'SUV / XL ಕ್ಯಾಬ್ (6-7 ಸೀಟರ್)',
+        'truck_mini': 'ಮಿನಿ ಟ್ರಕ್ / ಪಿಕಪ್ (ಟಾಟಾ ಏಸ್ / 8ft)',
+        'truck_heavy': 'ಹೆವಿ ಟ್ರಕ್ (14ft / ಕ್ಯಾಂಟರ್)',
+      },
+      'te': {
+        '2w': '2 వీలర్ (బైక్ / స్కూటర్)',
+        '3w': '3 వీలర్ (ఆటో / కార్గో 3W)',
+        'cab_mini': 'మినీ / సెడాన్ క్యాబ్ (గో / మినీ / ప్రైమ్)',
+        'cab_suv': 'SUV / XL క్యాబ్ (6-7 సీటర్)',
+        'truck_mini': 'మినీ ట్రక్ / పికప్ (టాటా ఏస్ / 8ft)',
+        'truck_heavy': 'హెవీ ట్రక్ (14ft / క్యాంటర్)',
+      },
+    };
+    return map[lang]?[id] ?? map['en']![id]!;
+  }
+
+  static String vehicleShort(String lang, String id) {
+    const map = {
+      'en': {
+        '2w': '2 Wheeler',
+        '3w': '3 Wheeler',
+        'cab_mini': 'Mini/Sedan Cab',
+        'cab_suv': 'SUV / XL Cab',
+        'truck_mini': 'Mini Truck / 8ft',
+        'truck_heavy': 'Heavy Truck 14ft',
+      },
+      'hi': {
+        '2w': '2 व्हीलर',
+        '3w': '3 व्हीलर',
+        'cab_mini': 'मिनी/सेडान कैब',
+        'cab_suv': 'SUV / XL कैब',
+        'truck_mini': 'मिनी ट्रक / 8ft',
+        'truck_heavy': 'हैवी ट्रक 14ft',
+      },
+      'kn': {
+        '2w': '2 ವೀಲರ್',
+        '3w': '3 ವೀಲರ್',
+        'cab_mini': 'ಮಿನಿ/ಸೆಡಾನ್ ಕ್ಯಾಬ್',
+        'cab_suv': 'SUV / XL ಕ್ಯಾಬ್',
+        'truck_mini': 'ಮಿನಿ ಟ್ರಕ್ / 8ft',
+        'truck_heavy': 'ಹೆವಿ ಟ್ರಕ್ 14ft',
+      },
+      'te': {
+        '2w': '2 వీలర్',
+        '3w': '3 వీలర్',
+        'cab_mini': 'మినీ/సెడాన్ క్యాబ్',
+        'cab_suv': 'SUV / XL క్యాబ్',
+        'truck_mini': 'మినీ ట్రక్ / 8ft',
+        'truck_heavy': 'హెవీ ట్రక్ 14ft',
+      },
+    };
+    return map[lang]?[id] ?? map['en']![id]!;
+  }
+
+  static String vehicleNotes(String lang, String id) {
+    const map = {
+      'en': {
+        '2w': 'Porter • Rapido • Ola • Uber',
+        '3w': 'Porter • Rapido • Ola • Uber',
+        'cab_mini': 'Rapido • Ola • Uber',
+        'cab_suv': 'Rapido • Ola • Uber',
+        'truck_mini': 'Porter Commercial',
+        'truck_heavy': 'Porter Heavy Commercial',
+      },
+      'hi': {
+        '2w': 'पोर्टर • रैपिडो • ओला • उबर',
+        '3w': 'पोर्टर • रैपिडो • ओला • उबर',
+        'cab_mini': 'रैपिडो • ओला • उबर',
+        'cab_suv': 'रैपिडो • ओला • उबर',
+        'truck_mini': 'पोर्टर कमर्शियल',
+        'truck_heavy': 'पोर्टर हैवी कमर्शियल',
+      },
+      'kn': {
+        '2w': 'ಪೋರ್ಟರ್ • ರಾಪಿಡೋ • ಓಲಾ • ಉಬರ್',
+        '3w': 'ಪೋರ್ಟರ್ • ರಾಪಿಡೋ • ಓಲಾ • ಉಬರ್',
+        'cab_mini': 'ರಾಪಿಡೋ • ಓಲಾ • ಉಬರ್',
+        'cab_suv': 'ರಾಪಿಡೋ • ಓಲಾ • ಉಬರ್',
+        'truck_mini': 'ಪೋರ್ಟರ್ ಕಮರ್ಷಿಯಲ್',
+        'truck_heavy': 'ಪೋರ್ಟರ್ ಹೆವಿ ಕಮರ್ಷಿಯಲ್',
+      },
+      'te': {
+        '2w': 'పోర్టర్ • ర్యాపిడో • ఓలా • ఉబర్',
+        '3w': 'పోర్టర్ • ర్యాపిడో • ఓలా • ఉబర్',
+        'cab_mini': 'ర్యాపిడో • ఓలా • ఉబర్',
+        'cab_suv': 'ర్యాపిడో • ఓలా • ఉబర్',
+        'truck_mini': 'పోర్టర్ కమర్షియల్',
+        'truck_heavy': 'పోర్టర్ హెవీ కమర్షియల్',
+      },
+    };
+    return map[lang]?[id] ?? map['en']![id]!;
+  }
+
+  static String bannerVehicle(String lang, String veh) {
+    switch (lang) {
+      case 'hi':
+        return 'वाहन: $veh';
+      case 'kn':
+        return 'ವಾಹನ: $veh';
+      case 'te':
+        return 'వాహనం: $veh';
+      default:
+        return 'Vehicle: $veh';
+    }
+  }
+
+  static String autoAcceptTitle(String lang, String plat) {
+    switch (lang) {
+      case 'hi':
+        return '$plat ऑटो एक्सेप्ट';
+      case 'kn':
+        return '$plat ಆಟೋ ಅಕ್ಸೆಪ್ಟ್';
+      case 'te':
+        return '$plat ఆటో యాక్సెప్ట్';
+      default:
+        return '$plat Auto Accept';
+    }
+  }
+
+  static String notSupportedMsg(String lang, String veh, String plat) {
+    switch (lang) {
+      case 'hi':
+        return '$veh, $plat पर नहीं चलता। वाहन बदलने के लिए टैप करें।';
+      case 'kn':
+        return '$veh, $plat ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ. ವಾಹನ ಬದಲಾಯಿಸಲು ಟ್ಯಾಪ್ ಮಾಡಿ.';
+      case 'te':
+        return '$veh, $plat లో అందుబాటులో లేదు. వాహనం మార్చడానికి నొక్కండి.';
+      default:
+        return '$veh is not supported on $plat. Tap to change vehicle.';
+    }
+  }
+
+  static String minFareSub(String lang, String amt) {
+    switch (lang) {
+      case 'hi':
+        return '₹$amt या उससे ऊपर का ऑर्डर स्वीकार होगा';
+      case 'kn':
+        return '₹$amt ಅಥವಾ ಅದಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಆರ್ಡರ್ ಸ್ವೀಕರಿಸಲಾಗುತ್ತದೆ';
+      case 'te':
+        return '₹$amt లేదా అంతకంటే ఎక్కువ ఆర్డర్ అంగీకరించబడుతుంది';
+      default:
+        return 'Accepts orders of ₹$amt or above';
+    }
+  }
+
+  static String pickupTitle(String lang, String km) {
+    switch (lang) {
+      case 'hi':
+        return 'पिकअप रेंज ($km किमी)';
+      case 'kn':
+        return 'ಪಿಕಪ್ ವ್ಯಾಪ್ತಿ ($km ಕಿ.ಮೀ)';
+      case 'te':
+        return 'పికప్ పరిధి ($km కి.మీ)';
+      default:
+        return 'Pickup Range ($km km)';
+    }
+  }
+
+  static String pickupSub(String lang, String km) {
+    switch (lang) {
+      case 'hi':
+        return 'अधिकतम $km किमी दूरी तक का पिकअप उठाएगा';
+      case 'kn':
+        return 'ಗರಿಷ್ಠ $km ಕಿ.ಮೀ ದೂರದವರೆಗಿನ ಪಿಕಪ್ ಸ್ವೀಕರಿಸುತ್ತದೆ';
+      case 'te':
+        return 'గరిష్టంగా $km కి.మీ దూరం వరకు పికప్ తీసుకుంటుంది';
+      default:
+        return 'Accepts pickup within max $km km distance';
+    }
+  }
+
+  static String dropTitle(String lang, String km) {
+    switch (lang) {
+      case 'hi':
+        return 'ड्रॉप रेंज ($km किमी)';
+      case 'kn':
+        return 'ಡ್ರಾಪ್ ವ್ಯಾಪ್ತಿ ($km ಕಿ.ಮೀ)';
+      case 'te':
+        return 'డ్రాప్ పరిధి ($km కి.మీ)';
+      default:
+        return 'Drop Range ($km km)';
+    }
+  }
+
+  static String dropSub(String lang, String km) {
+    switch (lang) {
+      case 'hi':
+        return 'चालू करने पर अधिकतम $km किमी ड्रॉप सीमा लगेगी';
+      case 'kn':
+        return 'ಆನ್ ಮಾಡಿದಾಗ ಗರಿಷ್ಠ $km ಕಿ.ಮೀ ಡ್ರಾಪ್ ಮಿತಿ ಇರುತ್ತದೆ';
+      case 'te':
+        return 'ఆన్ చేసినప్పుడు గరిష్టంగా $km కి.మీ డ్రాప్ పరిమితి ఉంటుంది';
+      default:
+        return 'Limits max drop distance to $km km when ON';
+    }
+  }
+
+  static String dropSnack(String lang, String plat) {
+    switch (lang) {
+      case 'hi':
+        return '$plat: ड्रॉप लोकेशन चालू -> न्यूनतम किराया ऑटो-बंद हो गया';
+      case 'kn':
+        return '$plat: ಡ್ರಾಪ್ ಸ್ಥಳ ಆನ್ -> ಕನಿಷ್ಠ ದರ ಸ್ವಯಂ-ಆಫ್ ಆಗಿದೆ';
+      case 'te':
+        return '$plat: డ్రాప్ లొకేషన్ ఆన్ -> కనీస ఛార్జీ ఆటో-ఆఫ్ అయింది';
+      default:
+        return '$plat: Drop Location ON -> Minimum Fare auto-OFF';
+    }
+  }
+
+  static String quickControlTitle(String lang, String veh) {
+    switch (lang) {
+      case 'hi':
+        return 'क्विक कंट्रोल ($veh)';
+      case 'kn':
+        return 'ತ್ವರಿತ ನಿಯಂತ್ರಣ ($veh)';
+      case 'te':
+        return 'క్విక్ కంట్రోల్ ($veh)';
+      default:
+        return 'Quick Control ($veh)';
+    }
+  }
+
+  static String appsListLabel(String lang, String apps) {
+    switch (lang) {
+      case 'hi':
+        return 'ऐप्स: $apps';
+      case 'kn':
+        return 'ಆ್ಯಪ್‌ಗಳು: $apps';
+      case 'te':
+        return 'యాప్‌లు: $apps';
+      default:
+        return 'Apps: $apps';
+    }
+  }
+
+  static String pkgLabel(String lang, String plat) {
+    switch (lang) {
+      case 'hi':
+        return '$plat पैकेज';
+      case 'kn':
+        return '$plat ಪ್ಯಾಕೇಜ್';
+      case 'te':
+        return '$plat ప్యాకేజీ';
+      default:
+        return '$plat Package';
+    }
+  }
+
+  static List> subOptions(String lang, String appKey, String vehicleId) {
+    if (appKey == 'porter') {
+      if (vehicleId == '2w') {
+        if (lang == 'hi') {
+          return [
+            {'t': '2W एक्सप्रेस डिलीवरी', 's': '2-व्हीलर लोकल पार्सल और बॉक्स ऑर्डर स्वीकार होंगे'},
+            {'t': '2W कूरियर / डॉक्यूमेंट', 's': 'डॉक्यूमेंट और छोटे कूरियर ट्रिप स्वीकार होंगे'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': '2W ಎಕ್ಸ್‌ಪ್ರೆಸ್ ಡೆಲಿವರಿ', 's': '2-ವೀಲರ್ ಸ್ಥಳೀಯ ಪಾರ್ಸೆಲ್ ಮತ್ತು ಬಾಕ್ಸ್ ಆರ್ಡರ್‌ಗಳು'},
+            {'t': '2W ಕೊರಿಯರ್ / ದಾಖಲೆ', 's': 'ದಾಖಲೆ ಮತ್ತು ಸಣ್ಣ ಕೊರಿಯರ್ ಟ್ರಿಪ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': '2W ఎక్స్‌ప్రెస్ డెలివరీ', 's': '2-వీలర్ లోకల్ పార్సెల్ & బాక్స్ ఆర్డర్లు అంగీకరించబడతాయి'},
+            {'t': '2W కొరియర్ / డాక్యుమెంట్', 's': 'డాక్యుమెంట్ మరియు చిన్న కొరియర్ ట్రిప్స్'},
+          ];
+        }
+        return [
+          {'t': '2W Express Delivery', 's': '2-Wheeler local parcel & box orders accepted'},
+          {'t': '2W Courier / Document', 's': 'Document and small courier trips accepted'},
+        ];
+      } else {
+        final vName = vehicleShort(lang, vehicleId);
+        if (lang == 'hi') {
+          return [
+            {'t': '$vName स्टैंडर्ड लोड', 's': '$vName कमर्शियल बुकिंग ऑर्डर स्वीकार होंगे'},
+            {'t': 'हेल्पर / लोडिंग ऑर्डर', 's': 'ड्राइवर + हेल्पर लोडिंग/अनलोडिंग वाले ऑर्डर भी लें'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': '$vName ಸ್ಟ್ಯಾಂಡರ್ಡ್ ಲೋಡ್', 's': '$vName ಕಮರ್ಷಿಯಲ್ ಬುಕಿಂಗ್ ಆರ್ಡರ್‌ಗಳು'},
+            {'t': 'ಹೆಲ್ಪರ್ / ಲೋಡಿಂಗ್ ಆರ್ಡರ್', 's': 'ಡ್ರೈವರ್ + ಹೆಲ್ಪರ್ ಲೋಡಿಂಗ್ ಆರ್ಡರ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಿ'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': '$vName స్టాండర్డ్ లోడ్', 's': '$vName కమర్షియల్ బుకింగ్ ఆర్డర్లు అంగీకరించబడతాయి'},
+            {'t': 'హెల్పర్ / లోడింగ్ ఆర్డర్లు', 's': 'డ్రైవర్ + హెల్పర్ లోడింగ్/అన్‌లోడింగ్ ఆర్డర్లు కూడా తీసుకోండి'},
+          ];
+        }
+        return [
+          {'t': '$vName Standard Load', 's': '$vName commercial booking orders accepted'},
+          {'t': 'Helper / Loading Orders', 's': 'Accept orders requiring loading/unloading helper'},
+        ];
+      }
+    }
+
+    if (appKey == 'rapido') {
+      if (vehicleId == '2w') {
+        if (lang == 'hi') {
+          return [
+            {'t': 'बाइक / डायरेक्ट बाइक', 's': 'सिर्फ पैसेंजर बाइक टैक्सी और डायरेक्ट बाइक राइड उठाएगा'},
+            {'t': 'पार्सल (Parcel)', 's': 'सिर्फ रैपिडो पार्सल पिकअप/ड्रॉप ऑर्डर उठाएगा'},
+            {'t': 'डिलीवरी (Delivery)', 's': 'सिर्फ फ़ूड, ग्रॉसरी और स्टोर डिलीवरी ऑर्डर उठाएगा'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ಬೈಕ್ / ಡೈರೆಕ್ಟ್ ಬೈಕ್', 's': 'ಪ್ಯಾಸೆಂಜರ್ ಬೈಕ್ ಟ್ಯಾಕ್ಸಿ ಮತ್ತು ಡೈರೆಕ್ಟ್ ಬೈಕ್ ರೈಡ್‌ಗಳು'},
+            {'t': 'ಪಾರ್ಸೆಲ್ (Parcel)', 's': 'ಕೇವಲ ರಾಪಿಡೋ ಪಾರ್ಸೆಲ್ ಪಿಕಪ್/ಡ್ರಾಪ್ ಆರ್ಡರ್‌ಗಳು'},
+            {'t': 'ಡೆಲಿವರಿ (Delivery)', 's': 'ಕೇವಲ ಫುಡ್, ದಿನಸಿ ಮತ್ತು ಸ್ಟೋರ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'బైక్ / డైరెక్ట్ బైక్', 's': 'కేవలం ప్యాసింజర్ బైక్ టాక్సీ మరియు డైరెక్ట్ బైక్ రైడ్‌లు'},
+            {'t': 'పార్సెల్ (Parcel)', 's': 'కేవలం ర్యాపిడో పార్సెల్ పికప్/డ్రాప్ ఆర్డర్లు'},
+            {'t': 'డెలివరీ (Delivery)', 's': 'కేవలం ఫుడ్, గ్రోసరీ మరియు స్టోర్ డెలివరీ ఆర్డర్లు'},
+          ];
+        }
+        return [
+          {'t': 'Bike / Direct Bike', 's': 'Accepts passenger Bike Taxi and Direct Bike rides'},
+          {'t': 'Parcel', 's': 'Accepts Rapido Parcel pickup/drop orders only'},
+          {'t': 'Delivery', 's': 'Accepts Food, Grocery and Store delivery orders'},
+        ];
+      } else if (vehicleId == '3w') {
+        if (lang == 'hi') {
+          return [
+            {'t': 'रैपिडो ऑटो राइड', 's': 'पैसेंजर ऑटो बुकिंग स्वीकार होंगी'},
+            {'t': 'ऑटो पार्सल / सामान', 's': 'ऑटो पार्सल और लगेज बुकिंग स्वीकार होंगी'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ರಾಪಿಡೋ ಆಟೋ ರೈಡ್', 's': 'ಪ್ಯಾಸೆಂಜರ್ ಆಟೋ ಬುಕಿಂಗ್‌ಗಳು'},
+            {'t': 'ಆಟೋ ಪಾರ್ಸೆಲ್ / ಸರಕು', 's': 'ಆಟೋ ಪಾರ್ಸೆಲ್ ಮತ್ತು ಲಗೇಜ್ ಬುಕಿಂಗ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'ర్యాపిడో ఆటో రైడ్', 's': 'ప్యాసింజర్ ఆటో బుకింగ్‌లు అంగీకరించబడతాయి'},
+            {'t': 'ఆటో పార్సెల్ / సరుకు', 's': 'ఆటో పార్సెల్ మరియు లగేజ్ బుకింగ్‌లు'},
+          ];
+        }
+        return [
+          {'t': 'Rapido Auto Ride', 's': 'Passenger Auto bookings accepted'},
+          {'t': 'Auto Parcel / Goods', 's': 'Auto parcel and luggage bookings accepted'},
+        ];
+      } else {
+        if (lang == 'hi') {
+          return [
+            {'t': 'रैपिडो कैब इकोनॉमी', 's': 'नॉन-AC और मिनी कैब बुकिंग स्वीकार होंगी'},
+            {'t': 'कैब AC / सेडान / XL', 's': 'AC सेडान और 6-सीटर कैब राइड स्वीकार होंगी'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ರಾಪಿಡೋ ಕ್ಯಾಬ್ ಎಕಾನಮಿ', 's': 'ನಾನ್-AC ಮತ್ತು ಮಿನಿ ಕ್ಯಾಬ್ ಬುಕಿಂಗ್‌ಗಳು'},
+            {'t': 'ಕ್ಯಾಬ್ AC / ಸೆಡಾನ್ / XL', 's': 'AC ಸೆಡಾನ್ ಮತ್ತು 6-ಸೀಟರ್ ಕ್ಯಾಬ್ ರೈಡ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'ర్యాపిడో క్యాబ్ ఎకానమీ', 's': 'నాన్-AC మరియు మినీ క్యాబ్ బుకింగ్‌లు'},
+            {'t': 'క్యాబ్ AC / సెడాన్ / XL', 's': 'AC సెడాన్ మరియు 6-సీటర్ క్యాబ్ రైడ్‌లు'},
+          ];
+        }
+        return [
+          {'t': 'Rapido Cab Economy', 's': 'Non-AC and Mini cab bookings accepted'},
+          {'t': 'Cab AC / Sedan / XL', 's': 'AC Sedan and 6-seater cab rides accepted'},
+        ];
+      }
+    }
+
+    if (appKey == 'ola') {
+      if (vehicleId == '2w') {
+        if (lang == 'hi') {
+          return [
+            {'t': 'ओला बाइक राइड', 's': 'ओला बाइक पैसेंजर राइड स्वीकार होंगी'},
+            {'t': 'ओला पार्सल', 's': 'ओला पार्सल पैकेज डिलीवरी ऑर्डर स्वीकार होंगे'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ಓಲಾ ಬೈಕ್ ರೈಡ್', 's': 'ಓಲಾ ಬೈಕ್ ಪ್ಯಾಸೆಂಜರ್ ರೈಡ್‌ಗಳು'},
+            {'t': 'ಓಲಾ ಪಾರ್ಸೆಲ್', 's': 'ಓಲಾ ಪಾರ್ಸೆಲ್ ಪ್ಯಾಕೇಜ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'ఓలా బైక్ రైడ్', 's': 'ఓలా బైక్ ప్యాసింజర్ రైడ్‌లు అంగీకరించబడతాయి'},
+            {'t': 'ఓలా పార్సెల్', 's': 'ఓలా పార్సెల్ ప్యాకేజీ డెలివరీ ఆర్డర్లు'},
+          ];
+        }
+        return [
+          {'t': 'Ola Bike Ride', 's': 'Ola Bike passenger rides accepted'},
+          {'t': 'Ola Parcel', 's': 'Ola Parcel package delivery orders accepted'},
+        ];
+      } else if (vehicleId == '3w') {
+        if (lang == 'hi') {
+          return [
+            {'t': 'ओला ऑटो', 's': 'ओला ऑटो 3-व्हीलर राइड स्वीकार होंगी'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ಓಲಾ ಆಟೋ', 's': 'ಓಲಾ ಆಟೋ 3-ವೀಲರ್ ರೈಡ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'ఓలా ఆటో', 's': 'ఓలా ఆటో 3-వీలర్ రైడ్‌లు అంగీకరించబడతాయి'},
+          ];
+        }
+        return [
+          {'t': 'Ola Auto', 's': 'Ola Auto 3-wheeler rides accepted'},
+        ];
+      } else if (vehicleId == 'cab_mini') {
+        if (lang == 'hi') {
+          return [
+            {'t': 'ओला मिनी / माइक्रो', 's': 'हैचबैक मिनी और माइक्रो राइड स्वीकार होंगी'},
+            {'t': 'प्राइम सेडान / प्लस', 's': 'प्राइम सेडान और प्राइम प्लस बुकिंग स्वीकार होंगी'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ಓಲಾ ಮಿನಿ / ಮೈಕ್ರೋ', 's': 'ಹ್ಯಾಚ್‌ಬ್ಯಾಕ್ ಮಿನಿ ಮತ್ತು ಮೈಕ್ರೋ ರೈಡ್‌ಗಳು'},
+            {'t': 'ಪ್ರೈಮ್ ಸೆಡಾನ್ / ಪ್ಲಸ್', 's': 'ಪ್ರೈಮ್ ಸೆಡಾನ್ ಮತ್ತು ಪ್ರೈಮ್ ಪ್ಲಸ್ ಬುಕಿಂಗ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'ఓలా మినీ / మైక్రో', 's': 'హ్యాచ్‌బ్యాక్ మినీ మరియు మైక్రో రైడ్‌లు'},
+            {'t': 'ప్రైమ్ సెడాన్ / ప్లస్', 's': 'ప్రైమ్ సెడాన్ మరియు ప్రైమ్ ప్లస్ బుకింగ్‌లు'},
+          ];
+        }
+        return [
+          {'t': 'Ola Mini / Micro', 's': 'Hatchback Mini and Micro rides accepted'},
+          {'t': 'Prime Sedan / Plus', 's': 'Prime Sedan and Prime Plus bookings accepted'},
+        ];
+      } else {
+        if (lang == 'hi') {
+          return [
+            {'t': 'प्राइम SUV / XL', 's': '6-7 सीटर SUV बुकिंग स्वीकार होंगी'},
+            {'t': 'आउटस्टेशन / रेंटल', 's': 'घंटे के रेंटल और आउटस्टेशन ट्रिप स्वीकार होंगे'},
+          ];
+        } else if (lang == 'kn') {
+          return [
+            {'t': 'ಪ್ರೈಮ್ SUV / XL', 's': '6-7 ಸೀಟರ್ SUV ಬುಕಿಂಗ್‌ಗಳು'},
+            {'t': 'ಔಟ್‌ಸ್ಟೇಷನ್ / ರೆಂಟಲ್', 's': 'ಗಂಟೆಯ ಬಾಡಿಗೆ ಮತ್ತು ಔಟ್‌ಸ್ಟೇಷನ್ ಟ್ರಿಪ್‌ಗಳು'},
+          ];
+        } else if (lang == 'te') {
+          return [
+            {'t': 'ప్రైమ్ SUV / XL', 's': '6-7 సీటర్ SUV బుకింగ్‌లు అంగీకరించబడతాయి'},
+            {'t': 'అవుట్‌స్టేషన్ / రెంటల్స్', 's': 'గంటల అద్దె మరియు అవుట్‌స్టేషన్ ట్రిప్స్'},
+          ];
+        }
+        return [
+          {'t': 'Prime SUV / XL', 's': '6-7 Seater SUV bookings accepted'},
+          {'t': 'Outstation / Rentals', 's': 'Hourly rentals and outstation trips accepted'},
+        ];
+      }
+    }
+
+    // Uber
+    if (vehicleId == '2w') {
+      if (lang == 'hi') {
+        return [
+          {'t': 'उबर मोटो (Moto)', 's': 'उबर मोटो बाइक पैसेंजर ट्रिप स्वीकार होंगे'},
+          {'t': 'उबर कूरियर / पैकेज', 's': 'उबर कनेक्ट पार्सल डिलीवरी ऑर्डर स्वीकार होंगे'},
+        ];
+      } else if (lang == 'kn') {
+        return [
+          {'t': 'ಉಬರ್ ಮೋಟೋ (Moto)', 's': 'ಉಬರ್ ಮೋಟೋ ಬೈಕ್ ಪ್ಯಾಸೆಂಜರ್ ಟ್ರಿಪ್‌ಗಳು'},
+          {'t': 'ಉಬರ್ ಕೊರಿಯರ್ / ಪ್ಯಾಕೇಜ್', 's': 'ಉಬರ್ ಕನೆಕ್ಟ್ ಪಾರ್ಸೆಲ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು'},
+        ];
+      } else if (lang == 'te') {
+        return [
+          {'t': 'ఉబర్ మోటో (Moto)', 's': 'ఉబర్ మోటో బైక్ ప్యాసింజర్ ట్రిప్స్ అంగీకరించబడతాయి'},
+          {'t': 'ఉబర్ కొరియర్ / ప్యాకేజీ', 's': 'ఉబర్ కనెక్ట్ పార్సెల్ డెలివరీ ఆర్డర్లు'},
+        ];
+      }
+      return [
+        {'t': 'Uber Moto', 's': 'Uber Moto bike passenger trips accepted'},
+        {'t': 'Uber Courier / Package', 's': 'Uber Connect parcel delivery orders accepted'},
+      ];
+    } else if (vehicleId == '3w') {
+      if (lang == 'hi') {
+        return [
+          {'t': 'उबर ऑटो', 's': 'उबर ऑटो 3-व्हीलर ट्रिप स्वीकार होंगे'},
+          {'t': 'ऑटो कूरियर', 's': 'ऑटो पार्सल डिलीवरी ट्रिप स्वीकार होंगे'},
+        ];
+      } else if (lang == 'kn') {
+        return [
+          {'t': 'ಉಬರ್ ಆಟೋ', 's': 'ಉಬರ್ ಆಟೋ 3-ವೀಲರ್ ಟ್ರಿಪ್‌ಗಳು'},
+          {'t': 'ಆಟೋ ಕೊರಿಯರ್', 's': 'ಆಟೋ ಪಾರ್ಸೆಲ್ ಡೆಲಿವರಿ ಟ್ರಿಪ್‌ಗಳು'},
+        ];
+      } else if (lang == 'te') {
+        return [
+          {'t': 'ఉబర్ ఆటో', 's': 'ఉబర్ ఆటో 3-వీలర్ ట్రిప్స్ అంగీకరించబడతాయి'},
+          {'t': 'ఆటో కొరియర్', 's': 'ఆటో పార్సెల్ డెలివరీ ట్రిప్స్'},
+        ];
+      }
+      return [
+        {'t': 'Uber Auto', 's': 'Uber Auto 3-wheeler trips accepted'},
+        {'t': 'Auto Courier', 's': 'Auto parcel delivery trips accepted'},
+      ];
+    } else if (vehicleId == 'cab_mini') {
+      if (lang == 'hi') {
+        return [
+          {'t': 'उबर गो / गो सेडान', 's': 'उबर गो और गो सेडान राइड स्वीकार होंगे'},
+          {'t': 'उबर प्रीमियर', 's': 'उबर प्रीमियर कम्फर्ट ट्रिप स्वीकार होंगे'},
+        ];
+      } else if (lang == 'kn') {
+        return [
+          {'t': 'ಉಬರ್ ಗೋ / ಗೋ ಸೆಡಾನ್', 's': 'ಉಬರ್ ಗೋ ಮತ್ತು ಗೋ ಸೆಡಾನ್ ರೈಡ್‌ಗಳು'},
+          {'t': 'ಉಬರ್ ಪ್ರೀಮಿಯರ್', 's': 'ಉಬರ್ ಪ್ರೀಮಿಯರ್ ಕಂಫರ್ಟ್ ಟ್ರಿಪ್‌ಗಳು'},
+        ];
+      } else if (lang == 'te') {
+        return [
+          {'t': 'ఉబర్ గో / గో సెడాన్', 's': 'ఉబర్ గో మరియు గో సెడాన్ రైడ్‌లు'},
+          {'t': 'ఉబర్ ప్రీమియర్', 's': 'ఉబర్ ప్రీమియర్ కంఫర్ట్ ట్రిప్స్'},
+        ];
+      }
+      return [
+        {'t': 'Uber Go / Go Sedan', 's': 'UberGo and Go Sedan rides accepted'},
+        {'t': 'Uber Premier', 's': 'Uber Premier comfort trips accepted'},
+      ];
+    } else {
+      if (lang == 'hi') {
+        return [
+          {'t': 'उबर XL (6-सीटर)', 's': 'SUV और 6-सीटर उबर XL ट्रिप स्वीकार होंगे'},
+          {'t': 'इंटरसिटी / रेंटल', 's': 'आउटस्टेशन इंटरसिटी और रेंटल ट्रिप स्वीकार होंगे'},
+        ];
+      } else if (lang == 'kn') {
+        return [
+          {'t': 'ಉಬರ್ XL (6-ಸೀಟರ್)', 's': 'SUV ಮತ್ತು 6-ಸೀಟರ್ ಉಬರ್ XL ಟ್ರಿಪ್‌ಗಳು'},
+          {'t': 'ಇಂಟರ್‌ಸಿಟಿ / ರೆಂಟಲ್', 's': 'ಔಟ್‌ಸ್ಟೇಷನ್ ಇಂಟರ್‌ಸಿಟಿ ಮತ್ತು ರೆಂಟಲ್ ಟ್ರಿಪ್‌ಗಳು'},
+        ];
+      } else if (lang == 'te') {
+        return [
+          {'t': 'ఉబర్ XL (6-సీటర్)', 's': 'SUV మరియు 6-సీటర్ ఉబర్ XL ట్రిప్స్'},
+          {'t': 'ఇంటర్‌సిటీ / రెంటల్స్', 's': 'అవుట్‌స్టేషన్ ఇంటర్‌సిటీ మరియు రెంటల్ ట్రిప్స్'},
+        ];
+      }
+      return [
+        {'t': 'Uber XL (6-Seater)', 's': 'SUV and 6-seater UberXL trips accepted'},
+        {'t': 'Intercity / Rentals', 's': 'Outstation Intercity and Hourly Rental trips'},
+      ];
+    }
   }
 }
 
@@ -54,14 +901,16 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
   late Animation<double> _logoSlideIn;
   late Animation<double> _titleFade;
   late Animation<double> _progressAnim;
+  String _lang = 'en';
 
   @override
   void initState() {
     super.initState();
+    _loadSavedLanguage();
 
     _masterController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2550),
+      duration: const Duration(milliseconds: 2450),
     );
 
     _loopController = AnimationController(
@@ -85,6 +934,14 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
     );
 
     _runSplashSequence();
+  }
+
+  Future<void> _loadSavedLanguage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('selected_lang') ?? 'en';
+    if (mounted) {
+      setState(() => _lang = saved);
+    }
   }
 
   Future<void> _runSplashSequence() async {
@@ -134,63 +991,67 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
               child: Column(
                 children: [
                   const SizedBox(height: 14),
-
-                  // 1. Top Scooter + Lightning Swoosh Emblem (Zoom-Zup Entrance + Engine Pulse)
                   Transform.translate(
-                    offset: Offset((1.0 - _logoSlideIn.value) * -90.0, math.sin(_loopController.value * math.pi * 2) * 1.5),
+                    offset: Offset(
+                      (1.0 - _logoSlideIn.value) * -90.0,
+                      math.sin(_loopController.value * math.pi * 2) * 1.5,
+                    ),
                     child: Transform.scale(
                       scale: 0.72 + 0.28 * _logoSlideIn.value,
                       child: SizedBox(
                         width: 175,
                         height: 112,
                         child: CustomPaint(
-                          painter: _TopScooterEmblemPainter(
-                            glowPulse: _loopController.value,
-                          ),
+                          painter: _TopScooterEmblemPainter(glowPulse: _loopController.value),
                         ),
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 4),
-
-                  // 2. Brand Title: Auto Order Accept + Smart Dispatch Automation
                   Opacity(
                     opacity: _titleFade.value,
                     child: Column(
                       children: [
-                        RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
-                              fontSize: 31,
-                              fontWeight: FontWeight.w900,
-                              fontStyle: FontStyle.italic,
-                              letterSpacing: -0.6,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: RichText(
+                              text: TextSpan(
+                                style: const TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w900,
+                                  fontStyle: FontStyle.italic,
+                                  letterSpacing: -0.5,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: _lang == 'en'
+                                        ? 'Auto Order '
+                                        : '${AppLang.tr(_lang, 'app_title')} ',
+                                    style: const TextStyle(color: navyDark),
+                                  ),
+                                  if (_lang == 'en')
+                                    const TextSpan(
+                                      text: 'Accept',
+                                      style: TextStyle(color: orangeAccent),
+                                    ),
+                                ],
+                              ),
                             ),
-                            children: [
-                              TextSpan(
-                                text: 'Auto Order ',
-                                style: TextStyle(color: navyDark),
-                              ),
-                              TextSpan(
-                                text: 'Accept',
-                                style: TextStyle(color: orangeAccent),
-                              ),
-                            ],
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'SMART DISPATCH AUTOMATION',
-                          style: TextStyle(
+                        Text(
+                          AppLang.tr(_lang, 'smart_dispatch'),
+                          style: const TextStyle(
                             color: navyDark,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 2.3,
+                            letterSpacing: 1.8,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        // Horizontal Line with Center Orange Lightning Bolt
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 52),
                           child: Row(
@@ -224,10 +1085,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 14),
-
-                  // 3. 4 Platform Cards Row (Porter | Rapido | Ola | Uber)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 22),
                     child: Row(
@@ -235,7 +1093,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                         Expanded(
                           child: _buildSplashAppTile(
                             index: 0,
-                            label: 'Porter',
+                            label: AppLang.platformName(_lang, 'porter'),
                             iconWidget: const Icon(Icons.local_shipping_rounded, color: navyDark, size: 23),
                           ),
                         ),
@@ -243,7 +1101,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                         Expanded(
                           child: _buildSplashAppTile(
                             index: 1,
-                            label: 'Rapido',
+                            label: AppLang.platformName(_lang, 'rapido'),
                             iconWidget: const Icon(Icons.moped_rounded, color: orangeAccent, size: 24),
                           ),
                         ),
@@ -251,7 +1109,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                         Expanded(
                           child: _buildSplashAppTile(
                             index: 2,
-                            label: 'Ola',
+                            label: AppLang.platformName(_lang, 'ola'),
                             iconWidget: const Icon(Icons.directions_car_rounded, color: navyDark, size: 23),
                           ),
                         ),
@@ -259,7 +1117,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                         Expanded(
                           child: _buildSplashAppTile(
                             index: 3,
-                            label: 'Uber',
+                            label: AppLang.platformName(_lang, 'uber'),
                             iconWidget: const Text(
                               'U',
                               style: TextStyle(
@@ -274,8 +1132,6 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                       ],
                     ),
                   ),
-
-                  // 4. Center Hero Illustration: Live Animated Rider + Curved Road + Smartphone Map
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -288,16 +1144,14 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                       ),
                     ),
                   ),
-
-                  // 5. Bottom Progress Section ("Getting Everything Ready..." + Orange Bar + 3-Step Checklist)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(26, 2, 26, 28),
                     child: Column(
                       children: [
-                        const Text(
-                          'Getting Everything Ready...',
-                          style: TextStyle(
-                            fontSize: 16,
+                        Text(
+                          AppLang.tr(_lang, 'getting_ready'),
+                          style: const TextStyle(
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w800,
                             color: navyDark,
                           ),
@@ -353,19 +1207,19 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             _buildStepNode(
-                              label: 'Initialize',
+                              label: AppLang.tr(_lang, 'step_init'),
                               isDone: step1Done,
                               spinAngle: _loopController.value * math.pi * 2,
                             ),
                             _buildDashedConnector(active: step1Done),
                             _buildStepNode(
-                              label: 'Check Services',
+                              label: AppLang.tr(_lang, 'step_check'),
                               isDone: step2Done,
                               spinAngle: _loopController.value * math.pi * 2,
                             ),
                             _buildDashedConnector(active: step2Done),
                             _buildStepNode(
-                              label: 'Prepare',
+                              label: AppLang.tr(_lang, 'step_prepare'),
                               isDone: step3Done,
                               spinAngle: _loopController.value * math.pi * 2,
                             ),
@@ -427,6 +1281,8 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
               const SizedBox(height: 4),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
@@ -492,7 +1348,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
         Text(
           label,
           style: const TextStyle(
-            fontSize: 11,
+            fontSize: 10.5,
             fontWeight: FontWeight.w700,
             color: navyDark,
           ),
@@ -536,7 +1392,6 @@ class _SplashCornerWavesPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // Top-left soft cool wave
     final topLeftWave = Path()
       ..moveTo(0, 0)
       ..lineTo(w * 0.42, 0)
@@ -544,7 +1399,6 @@ class _SplashCornerWavesPainter extends CustomPainter {
       ..close();
     canvas.drawPath(topLeftWave, Paint()..color = const Color(0xFFEAF0F7));
 
-    // Top-right warm golden-orange wave
     final topRightWave = Path()
       ..moveTo(w * 0.65, 0)
       ..lineTo(w, 0)
@@ -559,7 +1413,6 @@ class _SplashCornerWavesPainter extends CustomPainter {
         ).createShader(Rect.fromLTWH(w * 0.65, 0, w * 0.35, h * 0.13)),
     );
 
-    // Bottom Orange Ribbon Wave
     final bottomOrangeWave = Path()
       ..moveTo(0, h * 0.915)
       ..quadraticBezierTo(w * 0.45, h * 0.99, w, h * 0.875)
@@ -568,7 +1421,6 @@ class _SplashCornerWavesPainter extends CustomPainter {
       ..close();
     canvas.drawPath(bottomOrangeWave, Paint()..color = const Color(0xFFF59E2D));
 
-    // Bottom Deep Navy Base Wave
     final bottomNavyWave = Path()
       ..moveTo(0, h * 0.95)
       ..quadraticBezierTo(w * 0.38, h * 0.995, w * 0.72, h)
@@ -593,7 +1445,6 @@ class _TopScooterEmblemPainter extends CustomPainter {
     const orange = Color(0xFFF47B1E);
     const gold = Color(0xFFFFB300);
 
-    // Dynamic Navy-to-Orange Swoosh Arc under & around scooter
     final swooshPath = Path()
       ..moveTo(cx - 52, 66)
       ..quadraticBezierTo(cx - 72, 92, cx - 28, 98)
@@ -615,7 +1466,6 @@ class _TopScooterEmblemPainter extends CustomPainter {
         ).createShader(Rect.fromLTWH(cx - 75, 20, 155, 85)),
     );
 
-    // Scooter Wheels (Navy with white inner rims)
     canvas.drawCircle(Offset(cx - 24, 72), 12, Paint()..color = navy);
     canvas.drawCircle(Offset(cx - 24, 72), 6.5, Paint()..color = Colors.white);
     canvas.drawCircle(Offset(cx - 24, 72), 3.2, Paint()..color = navy);
@@ -624,7 +1474,6 @@ class _TopScooterEmblemPainter extends CustomPainter {
     canvas.drawCircle(Offset(cx + 28, 72), 6.5, Paint()..color = Colors.white);
     canvas.drawCircle(Offset(cx + 28, 72), 3.2, Paint()..color = navy);
 
-    // Scooter Body (Navy silhouette facing right)
     final scooterBody = Path()
       ..moveTo(cx - 34, 66)
       ..quadraticBezierTo(cx - 32, 52, cx - 16, 52)
@@ -637,7 +1486,6 @@ class _TopScooterEmblemPainter extends CustomPainter {
       ..close();
     canvas.drawPath(scooterBody, Paint()..color = navy);
 
-    // Rider Legs & Torso (Navy)
     final riderBody = Path()
       ..moveTo(cx - 12, 26)
       ..quadraticBezierTo(cx + 4, 24, cx + 6, 48)
@@ -647,7 +1495,6 @@ class _TopScooterEmblemPainter extends CustomPainter {
       ..close();
     canvas.drawPath(riderBody, Paint()..color = const Color(0xFF1A3558));
 
-    // Rider Arm reaching handlebar
     canvas.drawLine(
       Offset(cx - 2, 32),
       Offset(cx + 16, 36),
@@ -657,20 +1504,17 @@ class _TopScooterEmblemPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    // Rider Face & Bright Orange/Gold Helmet
     canvas.drawCircle(Offset(cx - 2, 17), 8, Paint()..color = const Color(0xFFF3C6A5));
     final helmet = Path()
       ..addArc(Rect.fromCircle(center: Offset(cx - 3, 16), radius: 9.2), math.pi * 0.85, math.pi * 1.25);
     canvas.drawPath(helmet, Paint()..color = orange);
 
-    // Bright Yellow-Orange Delivery Box on Back
     final boxRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(cx - 38, 26, 26, 25),
       const Radius.circular(4),
     );
     canvas.drawRRect(boxRect, Paint()..color = gold);
 
-    // Dark Navy Lightning Bolt inside Delivery Box
     final bolt = Path()
       ..moveTo(cx - 23, 30)
       ..lineTo(cx - 29, 39)
@@ -703,7 +1547,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     final bounce = math.sin(loopT * twoPi * 2.0) * 2.0;
     final wheelSpin = loopT * twoPi * 3.0;
 
-    // 1. Soft Pale City Skyline Background
     final skyPaint = Paint()..color = const Color(0xFFE3EBF4);
     final buildings = [
       [w * 0.08, h * 0.25, 26.0],
@@ -725,21 +1568,16 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       );
     }
 
-    // 2. Soft Green Botanical Leaves on Left and Right Edges
     final leafPaint = Paint()..color = const Color(0xFF7CA99D).withOpacity(0.75);
     final leafDark = Paint()..color = const Color(0xFF5D8D80).withOpacity(0.8);
-    // Left bush
     canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.08, h * 0.62), width: 22, height: 56), leafPaint);
     canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.13, h * 0.65), width: 18, height: 44), leafDark);
-    // Right bush
     canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.91, h * 0.64), width: 20, height: 48), leafPaint);
     canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.87, h * 0.67), width: 16, height: 36), leafDark);
 
-    // 3. Floating Orange Map Pins in Background
     _drawMapPin(canvas, Offset(w * 0.20, h * 0.14 + math.sin(loopT * twoPi) * 3.5), 11.5);
     _drawMapPin(canvas, Offset(w * 0.85, h * 0.54 - math.sin(loopT * twoPi) * 3.0), 10.0);
 
-    // 4. Sweeping Curved Road from Bottom-Left to Right
     final roadPath = Path()
       ..moveTo(0, h * 0.76)
       ..quadraticBezierTo(w * 0.42, h * 0.64, w * 0.96, h * 0.72)
@@ -757,7 +1595,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
         ).createShader(Rect.fromLTWH(0, h * 0.62, w, h * 0.35)),
     );
 
-    // Animated Road Center Dashes
     final dashPaint = Paint()
       ..color = const Color(0xFFFFB74D)
       ..strokeWidth = 2.6
@@ -770,7 +1607,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       canvas.drawLine(Offset(rx, ry), Offset(rx + 14, ry - 1.5), dashPaint);
     }
 
-    // 5. Tilted Smartphone with Live Map & Pulsing Destination Pin on Right
     final phoneCx = w * 0.68;
     final phoneCy = h * 0.44;
     canvas.save();
@@ -784,21 +1620,18 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       const Radius.circular(18),
     );
 
-    // Phone Shadow & Dark Navy Bezel
     canvas.drawRRect(
       outerRect.shift(const Offset(5, 7)),
       Paint()..color = const Color(0xFF0F233C).withOpacity(0.16),
     );
     canvas.drawRRect(outerRect, Paint()..color = const Color(0xFF152942));
 
-    // Phone Screen
     final innerRect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: Offset.zero, width: phoneW - 9, height: phoneH - 12),
       const Radius.circular(14),
     );
     canvas.drawRRect(innerRect, Paint()..color = const Color(0xFFF3F7FC));
 
-    // Map Grid Lines inside Screen
     canvas.save();
     canvas.clipRRect(innerRect);
     final gridPaint = Paint()
@@ -809,7 +1642,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     canvas.drawLine(Offset(-phoneW * 0.15, -phoneH * 0.5), Offset(-phoneW * 0.05, phoneH * 0.5), gridPaint);
     canvas.drawLine(Offset(phoneW * 0.22, -phoneH * 0.5), Offset(phoneW * 0.15, phoneH * 0.5), gridPaint);
 
-    // Animated Orange Route Line leading into Phone Pin
     final routePath = Path()
       ..moveTo(-phoneW * 0.55, phoneH * 0.24)
       ..lineTo(-phoneW * 0.06, phoneH * 0.24)
@@ -825,7 +1657,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Large Bouncing Destination Pin inside Phone Screen
     final pinBob = math.sin(loopT * twoPi * 2.0) * 3.0;
     final targetPinPos = Offset(phoneW * 0.06, -phoneH * 0.08 + pinBob);
     canvas.drawOval(
@@ -836,7 +1667,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     canvas.restore();
     canvas.restore();
 
-    // 6. Hero Orange Delivery Rider & Scooter on Left-Center Road
     final riderSlideX = (1.0 - Curves.easeOutCubic.transform(entryT.clamp(0.0, 0.45) / 0.45)) * -50.0;
     final scootX = w * 0.34 + riderSlideX;
     final scootY = h * 0.72 + bounce;
@@ -844,7 +1674,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     canvas.save();
     canvas.translate(scootX, scootY);
 
-    // Speed Wind Streaks Behind Scooter
     final windPaint = Paint()
       ..color = const Color(0xFFF47B1E).withOpacity(0.45)
       ..strokeWidth = 2.0
@@ -853,11 +1682,9 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     canvas.drawLine(Offset(-72 - wShift, -46), Offset(-54 - wShift, -46), windPaint);
     canvas.drawLine(Offset(-66 - wShift, -32), Offset(-48 - wShift, -32), windPaint);
 
-    // Wheels
     _drawDetailedWheel(canvas, const Offset(-34, 8), 16, wheelSpin);
     _drawDetailedWheel(canvas, const Offset(34, 8), 16, wheelSpin);
 
-    // Orange Scooter Body & Front Shield
     final scootBody = Path()
       ..moveTo(-48, 2)
       ..quadraticBezierTo(-42, -24, -18, -22)
@@ -878,13 +1705,11 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
         ).createShader(const Rect.fromLTWH(-48, -56, 94, 68)),
     );
 
-    // Red Tail Light
     canvas.drawRRect(
       RRect.fromRectAndRadius(const Rect.fromLTWH(-48, -16, 6, 8), const Radius.circular(3)),
       Paint()..color = const Color(0xFFE53935),
     );
 
-    // Handlebar & Mirror
     canvas.drawLine(
       const Offset(24, -56),
       const Offset(32, -68),
@@ -897,7 +1722,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       Paint()..color = const Color(0xFF0F233C),
     );
 
-    // Rider Navy Pants & Shoe
     final legPath = Path()
       ..moveTo(-6, -34)
       ..lineTo(12, -24)
@@ -906,7 +1730,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       ..close();
     canvas.drawPath(legPath, Paint()..color = const Color(0xFF132944));
 
-    // Rider Navy Jacket
     final jacket = Path()
       ..moveTo(-14, -74)
       ..quadraticBezierTo(8, -76, 12, -32)
@@ -914,7 +1737,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       ..close();
     canvas.drawPath(jacket, Paint()..color = const Color(0xFF1B385C));
 
-    // Rider Arm holding handlebar
     canvas.drawLine(
       const Offset(2, -64),
       const Offset(24, -54),
@@ -924,18 +1746,15 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    // Rider Head & Orange Helmet with Visor
     canvas.drawCircle(const Offset(2, -88), 12.5, Paint()..color = const Color(0xFFF2C49D));
     final helmPath = Path()
       ..addArc(Rect.fromCircle(center: const Offset(0, -90), radius: 14.5), math.pi * 0.82, math.pi * 1.25);
     canvas.drawPath(helmPath, Paint()..color = const Color(0xFFFF9800));
-    // Dark Visor
     canvas.drawRRect(
       RRect.fromRectAndRadius(const Rect.fromLTWH(4, -93, 11, 6), const Radius.circular(3)),
       Paint()..color = const Color(0xFF0F233C),
     );
 
-    // Large Yellow-Orange Delivery Backpack with Black Lightning Bolt
     final bagRect = RRect.fromRectAndRadius(
       const Rect.fromLTWH(-46, -78, 38, 44),
       const Radius.circular(7),
@@ -949,7 +1768,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
           colors: [Color(0xFFFFCA28), Color(0xFFF47B1E)],
         ).createShader(const Rect.fromLTWH(-46, -78, 38, 44)),
     );
-    // Bag Flap Line
     canvas.drawLine(
       const Offset(-46, -66),
       const Offset(-8, -66),
@@ -957,7 +1775,6 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
         ..color = const Color(0xFFD9650B)
         ..strokeWidth = 2,
     );
-    // Lightning Bolt on Backpack
     final bolt = Path()
       ..moveTo(-25, -62)
       ..lineTo(-33, -50)
@@ -1006,33 +1823,23 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
 
 class VehicleCategoryInfo {
   final String id;
-  final String label;
-  final String shortLabel;
-  final String platformsNote;
   final IconData icon;
   final List<String> supportedApps;
 
   const VehicleCategoryInfo({
     required this.id,
-    required this.label,
-    required this.shortLabel,
-    required this.platformsNote,
     required this.icon,
     required this.supportedApps,
   });
 }
 
 class SubFilterOption {
-  final String title;
-  final String subtitle;
   final IconData icon;
   final Color badgeBg;
   final Color iconColor;
   bool enabled;
 
   SubFilterOption({
-    required this.title,
-    required this.subtitle,
     required this.icon,
     required this.badgeBg,
     required this.iconColor,
@@ -1042,13 +1849,10 @@ class SubFilterOption {
 
 class PlatformConfig {
   final String keyName;
-  final String title;
-  final String modeLabel;
   final IconData modeIcon;
   final String defaultPkg;
   final Color iconColor;
   final IconData icon;
-  final String availableVehiclesSummary;
 
   bool enabled;
   bool minFareEnabled;
@@ -1064,13 +1868,10 @@ class PlatformConfig {
 
   PlatformConfig({
     required this.keyName,
-    required this.title,
-    required this.modeLabel,
     required this.modeIcon,
     required this.defaultPkg,
     required this.iconColor,
     required this.icon,
-    required this.availableVehiclesSummary,
     this.enabled = false,
     this.minFareEnabled = true,
     this.minFare = '50',
@@ -1103,54 +1904,37 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   static const List<VehicleCategoryInfo> allVehicleCategories = [
     VehicleCategoryInfo(
       id: '2w',
-      label: '2 Wheeler (Bike / Scooter)',
-      shortLabel: '2 Wheeler',
-      platformsNote: 'Porter • Rapido • Ola • Uber',
       icon: Icons.two_wheeler_rounded,
       supportedApps: ['porter', 'rapido', 'ola', 'uber'],
     ),
     VehicleCategoryInfo(
       id: '3w',
-      label: '3 Wheeler (Auto / Ape / Cargo 3W)',
-      shortLabel: '3 Wheeler',
-      platformsNote: 'Porter • Rapido • Ola • Uber',
       icon: Icons.electric_rickshaw_rounded,
       supportedApps: ['porter', 'rapido', 'ola', 'uber'],
     ),
     VehicleCategoryInfo(
       id: 'cab_mini',
-      label: 'Mini / Sedan Cab (Go / Mini / Prime)',
-      shortLabel: 'Mini/Sedan Cab',
-      platformsNote: 'Rapido • Ola • Uber',
       icon: Icons.directions_car_rounded,
       supportedApps: ['rapido', 'ola', 'uber'],
     ),
     VehicleCategoryInfo(
       id: 'cab_suv',
-      label: 'SUV / XL Cab (6-7 Seater)',
-      shortLabel: 'SUV / XL Cab',
-      platformsNote: 'Rapido • Ola • Uber',
       icon: Icons.airport_shuttle_rounded,
       supportedApps: ['rapido', 'ola', 'uber'],
     ),
     VehicleCategoryInfo(
       id: 'truck_mini',
-      label: 'Mini Truck / Pickup (Tata Ace / 8ft / Eeco)',
-      shortLabel: 'Mini Truck / 8ft',
-      platformsNote: 'Porter Commercial',
       icon: Icons.local_shipping_rounded,
       supportedApps: ['porter'],
     ),
     VehicleCategoryInfo(
       id: 'truck_heavy',
-      label: 'Heavy Truck (14ft / Canter)',
-      shortLabel: 'Heavy Truck 14ft',
-      platformsNote: 'Porter Heavy Commercial',
       icon: Icons.fire_truck_rounded,
       supportedApps: ['porter'],
     ),
   ];
 
+  String _lang = 'en';
   bool _accessibilityEnabled = false;
   bool _batteryIgnored = true;
   int _selectedPlatformIdx = 0;
@@ -1187,43 +1971,31 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     _allPlatforms = [
       PlatformConfig(
         keyName: 'porter',
-        title: 'Porter',
-        modeLabel: 'Swipe Accept Mode',
         modeIcon: Icons.swipe_right_rounded,
         defaultPkg: 'com.theporter.android.driverapp',
         iconColor: const Color(0xFF2979FF),
         icon: Icons.local_shipping_rounded,
-        availableVehiclesSummary: '2W • 3W • Tata Ace • 8ft • 14ft Truck',
       ),
       PlatformConfig(
         keyName: 'rapido',
-        title: 'Rapido',
-        modeLabel: 'Tap Accept Mode',
         modeIcon: Icons.touch_app_rounded,
         defaultPkg: 'com.rapido.rider',
         iconColor: const Color(0xFFF47B1E),
         icon: Icons.two_wheeler_rounded,
-        availableVehiclesSummary: 'Bike • Parcel • Delivery • Auto • Cab',
       ),
       PlatformConfig(
         keyName: 'ola',
-        title: 'Ola',
-        modeLabel: 'Tap Accept Mode',
         modeIcon: Icons.touch_app_rounded,
         defaultPkg: 'com.olacabs.oladriver',
         iconColor: const Color(0xFF4CAF50),
         icon: Icons.directions_car_rounded,
-        availableVehiclesSummary: 'Bike • Auto • Mini • Prime Sedan/SUV',
       ),
       PlatformConfig(
         keyName: 'uber',
-        title: 'Uber',
-        modeLabel: 'Tap Accept Mode',
         modeIcon: Icons.touch_app_rounded,
         defaultPkg: 'com.ubercab.driver',
         iconColor: const Color(0xFF111827),
         icon: Icons.local_taxi_rounded,
-        availableVehiclesSummary: 'Moto • Auto • Uber Go • Premier • XL',
       ),
     ];
 
@@ -1276,68 +2048,58 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     }
   }
 
-  List<SubFilterOption> _buildSubFiltersFor(String appKey, String vehicleId) {
+  Future<void> _setLanguage(String code) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('selected_lang', code);
+    if (mounted) {
+      setState(() => _lang = code);
+    }
+  }
+
+  List<SubFilterOption> _buildSubFilterMeta(String appKey, String vehicleId) {
     switch (appKey) {
       case 'porter':
         if (vehicleId == '2w') {
           return [
             SubFilterOption(
-              title: '2W Express Delivery',
-              subtitle: '2-Wheeler local parcel & box orders accept honge',
               icon: Icons.two_wheeler_rounded,
               badgeBg: const Color(0xFFE3F2FD),
               iconColor: const Color(0xFF1565C0),
             ),
             SubFilterOption(
-              title: '2W Courier / Document',
-              subtitle: 'Document aur small courier trips accept honge',
               icon: Icons.mark_email_unread_rounded,
               badgeBg: const Color(0xFFFFF3E0),
               iconColor: const Color(0xFFE65100),
             ),
           ];
-        } else {
-          final vName = allVehicleCategories
-              .firstWhere((v) => v.id == vehicleId, orElse: () => allVehicleCategories[4])
-              .shortLabel;
-          return [
-            SubFilterOption(
-              title: '$vName Standard Load',
-              subtitle: '$vName commercial booking orders accept honge',
-              icon: Icons.local_shipping_rounded,
-              badgeBg: const Color(0xFFE3F2FD),
-              iconColor: const Color(0xFF1565C0),
-            ),
-            SubFilterOption(
-              title: 'Helper / Loading Orders',
-              subtitle: 'Driver + Helper loading/unloading wale orders bhi lein',
-              icon: Icons.people_alt_rounded,
-              badgeBg: const Color(0xFFFFF3E0),
-              iconColor: const Color(0xFFE65100),
-            ),
-          ];
         }
+        return [
+          SubFilterOption(
+            icon: Icons.local_shipping_rounded,
+            badgeBg: const Color(0xFFE3F2FD),
+            iconColor: const Color(0xFF1565C0),
+          ),
+          SubFilterOption(
+            icon: Icons.people_alt_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+        ];
 
       case 'rapido':
         if (vehicleId == '2w') {
           return [
             SubFilterOption(
-              title: 'Bike / Direct Bike',
-              subtitle: 'Sirf passenger Bike Taxi aur Direct Bike rides uthayega',
               icon: Icons.two_wheeler_rounded,
               badgeBg: const Color(0xFFFFF3E0),
               iconColor: const Color(0xFFE65100),
             ),
             SubFilterOption(
-              title: 'Parcel',
-              subtitle: 'Sirf Rapido Parcel pickup/drop orders uthayega',
               icon: Icons.inventory_2_rounded,
               badgeBg: const Color(0xFFE3F2FD),
               iconColor: const Color(0xFF1565C0),
             ),
             SubFilterOption(
-              title: 'Delivery',
-              subtitle: 'Sirf Food, Grocery aur Store delivery orders uthayega',
               icon: Icons.shopping_bag_rounded,
               badgeBg: const Color(0xFFE8F5E9),
               iconColor: const Color(0xFF2E7D32),
@@ -1346,52 +2108,39 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         } else if (vehicleId == '3w') {
           return [
             SubFilterOption(
-              title: 'Rapido Auto Ride',
-              subtitle: 'Passenger Auto bookings accept honge',
               icon: Icons.electric_rickshaw_rounded,
               badgeBg: const Color(0xFFFFF3E0),
               iconColor: const Color(0xFFE65100),
             ),
             SubFilterOption(
-              title: 'Auto Parcel / Goods',
-              subtitle: 'Auto parcel aur luggage bookings accept honge',
               icon: Icons.inventory_2_rounded,
               badgeBg: const Color(0xFFE3F2FD),
               iconColor: const Color(0xFF1565C0),
             ),
           ];
-        } else {
-          return [
-            SubFilterOption(
-              title: 'Rapido Cab Economy',
-              subtitle: 'Non-AC aur Mini cab bookings accept honge',
-              icon: Icons.directions_car_rounded,
-              badgeBg: const Color(0xFFFFF3E0),
-              iconColor: const Color(0xFFE65100),
-            ),
-            SubFilterOption(
-              title: 'Cab AC / Sedan / XL',
-              subtitle: 'AC Sedan aur 6-seater cab rides accept honge',
-              icon: Icons.local_taxi_rounded,
-              badgeBg: const Color(0xFFE3F2FD),
-              iconColor: const Color(0xFF1565C0),
-            ),
-          ];
         }
+        return [
+          SubFilterOption(
+            icon: Icons.directions_car_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+          SubFilterOption(
+            icon: Icons.local_taxi_rounded,
+            badgeBg: const Color(0xFFE3F2FD),
+            iconColor: const Color(0xFF1565C0),
+          ),
+        ];
 
       case 'ola':
         if (vehicleId == '2w') {
           return [
             SubFilterOption(
-              title: 'Ola Bike Ride',
-              subtitle: 'Ola Bike passenger rides accept honge',
               icon: Icons.two_wheeler_rounded,
               badgeBg: const Color(0xFFE8F5E9),
               iconColor: const Color(0xFF2E7D32),
             ),
             SubFilterOption(
-              title: 'Ola Parcel',
-              subtitle: 'Ola Parcel package delivery orders accept honge',
               icon: Icons.inventory_2_rounded,
               badgeBg: const Color(0xFFFFF3E0),
               iconColor: const Color(0xFFE65100),
@@ -1400,8 +2149,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         } else if (vehicleId == '3w') {
           return [
             SubFilterOption(
-              title: 'Ola Auto',
-              subtitle: 'Ola Auto 3-wheeler rides accept honge',
               icon: Icons.electric_rickshaw_rounded,
               badgeBg: const Color(0xFFE8F5E9),
               iconColor: const Color(0xFF2E7D32),
@@ -1410,52 +2157,39 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         } else if (vehicleId == 'cab_mini') {
           return [
             SubFilterOption(
-              title: 'Ola Mini / Micro',
-              subtitle: 'Hatchback Mini aur Micro rides accept honge',
               icon: Icons.directions_car_rounded,
               badgeBg: const Color(0xFFE8F5E9),
               iconColor: const Color(0xFF2E7D32),
             ),
             SubFilterOption(
-              title: 'Prime Sedan / Plus',
-              subtitle: 'Prime Sedan aur Prime Plus bookings accept honge',
               icon: Icons.local_taxi_rounded,
               badgeBg: const Color(0xFFE3F2FD),
               iconColor: const Color(0xFF1565C0),
             ),
           ];
-        } else {
-          return [
-            SubFilterOption(
-              title: 'Prime SUV / XL',
-              subtitle: '6-7 Seater SUV bookings accept honge',
-              icon: Icons.airport_shuttle_rounded,
-              badgeBg: const Color(0xFFE8F5E9),
-              iconColor: const Color(0xFF2E7D32),
-            ),
-            SubFilterOption(
-              title: 'Outstation / Rentals',
-              subtitle: 'Hourly rentals aur outstation trips accept honge',
-              icon: Icons.map_rounded,
-              badgeBg: const Color(0xFFFFF3E0),
-              iconColor: const Color(0xFFE65100),
-            ),
-          ];
         }
+        return [
+          SubFilterOption(
+            icon: Icons.airport_shuttle_rounded,
+            badgeBg: const Color(0xFFE8F5E9),
+            iconColor: const Color(0xFF2E7D32),
+          ),
+          SubFilterOption(
+            icon: Icons.map_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+        ];
 
       case 'uber':
         if (vehicleId == '2w') {
           return [
             SubFilterOption(
-              title: 'Uber Moto',
-              subtitle: 'Uber Moto bike passenger trips accept honge',
               icon: Icons.two_wheeler_rounded,
               badgeBg: const Color(0xFFECEFF1),
               iconColor: const Color(0xFF111827),
             ),
             SubFilterOption(
-              title: 'Uber Courier / Package',
-              subtitle: 'Uber Connect parcel delivery orders accept honge',
               icon: Icons.inventory_2_rounded,
               badgeBg: const Color(0xFFFFF3E0),
               iconColor: const Color(0xFFE65100),
@@ -1464,15 +2198,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         } else if (vehicleId == '3w') {
           return [
             SubFilterOption(
-              title: 'Uber Auto',
-              subtitle: 'Uber Auto 3-wheeler trips accept honge',
               icon: Icons.electric_rickshaw_rounded,
               badgeBg: const Color(0xFFECEFF1),
               iconColor: const Color(0xFF111827),
             ),
             SubFilterOption(
-              title: 'Auto Courier',
-              subtitle: 'Auto parcel delivery trips accept honge',
               icon: Icons.inventory_2_rounded,
               badgeBg: const Color(0xFFFFF3E0),
               iconColor: const Color(0xFFE65100),
@@ -1481,38 +2211,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         } else if (vehicleId == 'cab_mini') {
           return [
             SubFilterOption(
-              title: 'Uber Go / Go Sedan',
-              subtitle: 'UberGo aur Go Sedan rides accept honge',
               icon: Icons.local_taxi_rounded,
               badgeBg: const Color(0xFFECEFF1),
               iconColor: const Color(0xFF111827),
             ),
             SubFilterOption(
-              title: 'Uber Premier',
-              subtitle: 'Uber Premier comfort trips accept honge',
               icon: Icons.directions_car_filled_rounded,
               badgeBg: const Color(0xFFE3F2FD),
               iconColor: const Color(0xFF1565C0),
             ),
           ];
-        } else {
-          return [
-            SubFilterOption(
-              title: 'Uber XL (6-Seater)',
-              subtitle: 'SUV aur 6-seater UberXL trips accept honge',
-              icon: Icons.airport_shuttle_rounded,
-              badgeBg: const Color(0xFFECEFF1),
-              iconColor: const Color(0xFF111827),
-            ),
-            SubFilterOption(
-              title: 'Intercity / Rentals',
-              subtitle: 'Outstation Intercity aur Hourly Rental trips',
-              icon: Icons.map_rounded,
-              badgeBg: const Color(0xFFFFF3E0),
-              iconColor: const Color(0xFFE65100),
-            ),
-          ];
         }
+        return [
+          SubFilterOption(
+            icon: Icons.airport_shuttle_rounded,
+            badgeBg: const Color(0xFFECEFF1),
+            iconColor: const Color(0xFF111827),
+          ),
+          SubFilterOption(
+            icon: Icons.map_rounded,
+            badgeBg: const Color(0xFFFFF3E0),
+            iconColor: const Color(0xFFE65100),
+          ),
+        ];
 
       default:
         return [];
@@ -1534,6 +2255,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Future<void> _loadAllSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedLang = prefs.getString('selected_lang') ?? 'en';
     final appsRaw = prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber';
     final loadedApps = appsRaw
         .split(',')
@@ -1543,6 +2265,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final loadedVehicle = prefs.getString('selected_vehicle') ?? '2w';
 
     setState(() {
+      _lang = savedLang;
       _selectedAppKeys = loadedApps.isEmpty ? {'porter', 'rapido', 'ola', 'uber'} : loadedApps;
       _selectedVehicleId = loadedVehicle;
 
@@ -1558,7 +2281,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         p.dropLocations = prefs.getString('${p.keyName}_drop_locations') ?? '';
         p.packageName = prefs.getString('${p.keyName}_pkg') ?? p.defaultPkg;
 
-        p.subFilters = _buildSubFiltersFor(p.keyName, _selectedVehicleId);
+        p.subFilters = _buildSubFilterMeta(p.keyName, _selectedVehicleId);
         for (int i = 0; i < p.subFilters.length; i++) {
           p.subFilters[i].enabled = prefs.getBool('${p.keyName}_sub_$i') ?? true;
         }
@@ -1642,7 +2365,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _selectedPlatformIdx = 0;
 
       for (final p in _allPlatforms) {
-        p.subFilters = _buildSubFiltersFor(p.keyName, chosenVehicle);
+        p.subFilters = _buildSubFilterMeta(p.keyName, chosenVehicle);
       }
     });
 
@@ -1661,6 +2384,144 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     setState(() => _totalAccepted = 0);
   }
 
+  void _showLanguagePickerSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final bottomPad = MediaQuery.of(ctx).padding.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomPad),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: navyDark,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: const Icon(Icons.translate_rounded, color: orangeAccent, size: 22),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppLang.tr(_lang, 'choose_lang_title'),
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w900,
+                            color: navyDark,
+                          ),
+                        ),
+                        Text(
+                          AppLang.tr(_lang, 'choose_lang_sub'),
+                          style: const TextStyle(fontSize: 11.2, color: Color(0xFF5E6D82)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ...AppLang.supportedLanguages.map((item) {
+                final code = item['code']!;
+                final isSelected = _lang == code;
+                return GestureDetector(
+                  onTap: () async {
+                    await _setLanguage(code);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    margin: const EdgeInsets.only(bottom: 9),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: isSelected ? navyDark : bgCream,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSelected ? orangeAccent : const Color(0xFFE2DFD7),
+                        width: isSelected ? 1.6 : 1.0,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: isSelected ? orangeAccent : Colors.white,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            item['badge']!,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                              color: isSelected ? Colors.white : navyDark,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item['native']!,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: isSelected ? Colors.white : navyDark,
+                                ),
+                              ),
+                              Text(
+                                item['english']!,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isSelected ? Colors.white70 : const Color(0xFF5E6D82),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isSelected)
+                          const Icon(Icons.check_circle_rounded, color: orangeAccent, size: 24)
+                        else
+                          Icon(Icons.radio_button_unchecked_rounded, color: Colors.grey.shade400, size: 22),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   void _showOnboardingSetupPopup({bool isFirstTime = false}) {
     final tempApps = Set<String>.from(_selectedAppKeys);
     String tempVehicle = _selectedVehicleId;
@@ -1673,57 +2534,95 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           builder: (ctx, setDialogState) {
             return Dialog(
               backgroundColor: Colors.white,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Quick 4-Language Strip inside Setup Dialog
+                    Row(
+                      children: AppLang.supportedLanguages.map((item) {
+                        final code = item['code']!;
+                        final active = _lang == code;
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () async {
+                              await _setLanguage(code);
+                              setDialogState(() {});
+                            },
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: active ? orangeAccent : bgCream,
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: active ? orangeAccent : const Color(0xFFE2DFD7),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                item['native']!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: active ? Colors.white : navyDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Container(
-                          width: 42,
-                          height: 42,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
                             color: navyDark,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.tune_rounded, color: orangeAccent, size: 24),
+                          child: const Icon(Icons.tune_rounded, color: orangeAccent, size: 22),
                         ),
-                        const SizedBox(width: 11),
-                        const Expanded(
+                        const SizedBox(width: 10),
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Apna Setup Select Karein',
-                                style: TextStyle(
-                                  fontSize: 17,
+                                AppLang.tr(_lang, 'setup_title'),
+                                style: const TextStyle(
+                                  fontSize: 16.5,
                                   fontWeight: FontWeight.w900,
                                   color: navyDark,
                                 ),
                               ),
                               Text(
-                                'Apps tick karein aur apna vehicle chunein',
-                                style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+                                AppLang.tr(_lang, 'setup_sub'),
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF5E6D82)),
                               ),
                             ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      '1. Kaun se Apps chalane hain? (Multi-Tick)',
-                      style: TextStyle(
-                        fontSize: 13,
+                    const SizedBox(height: 14),
+                    Text(
+                      AppLang.tr(_lang, 'setup_step1'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w800,
                         color: navyDark,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 7),
                     ..._allPlatforms.map((p) {
                       final isChecked = tempApps.contains(p.keyName);
                       return GestureDetector(
@@ -1739,7 +2638,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 160),
                           margin: const EdgeInsets.only(bottom: 7),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
                             color: isChecked ? navyDark.withOpacity(0.06) : bgCream,
                             borderRadius: BorderRadius.circular(13),
@@ -1757,17 +2656,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      p.title,
+                                      AppLang.platformName(_lang, p.keyName),
                                       style: const TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 13.5,
                                         fontWeight: FontWeight.w800,
                                         color: navyDark,
                                       ),
                                     ),
                                     Text(
-                                      p.availableVehiclesSummary,
+                                      AppLang.platformSummary(_lang, p.keyName),
                                       style: const TextStyle(
-                                        fontSize: 10.5,
+                                        fontSize: 10.2,
                                         color: Color(0xFF5E6D82),
                                       ),
                                     ),
@@ -1775,8 +2674,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 ),
                               ),
                               Container(
-                                width: 24,
-                                height: 24,
+                                width: 23,
+                                height: 23,
                                 decoration: BoxDecoration(
                                   color: isChecked ? orangeAccent : Colors.white,
                                   borderRadius: BorderRadius.circular(7),
@@ -1786,7 +2685,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   ),
                                 ),
                                 child: isChecked
-                                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
+                                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
                                     : null,
                               ),
                             ],
@@ -1794,16 +2693,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       );
                     }),
-                    const SizedBox(height: 12),
-                    const Text(
-                      '2. Apna Vehicle Type Select Karein',
-                      style: TextStyle(
-                        fontSize: 13,
+                    const SizedBox(height: 10),
+                    Text(
+                      AppLang.tr(_lang, 'setup_step2'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w800,
                         color: navyDark,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 7),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                       decoration: BoxDecoration(
@@ -1831,17 +2730,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
                                         Text(
-                                          v.label,
+                                          AppLang.vehicleLabel(_lang, v.id),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            fontSize: 13,
+                                            fontSize: 12.5,
                                             fontWeight: FontWeight.w800,
                                             color: navyDark,
                                           ),
                                         ),
                                         Text(
-                                          v.platformsNote,
+                                          AppLang.vehicleNotes(_lang, v.id),
                                           style: const TextStyle(
                                             fontSize: 10,
                                             color: Color(0xFF6B7280),
@@ -1862,10 +2761,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
-                      height: 46,
+                      height: 45,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: orangeAccent,
@@ -1878,9 +2777,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           if (ctx.mounted) Navigator.of(ctx).pop();
                         },
                         icon: const Icon(Icons.check_circle_rounded, size: 20),
-                        label: const Text(
-                          'Save & Dashboard Open Karein',
-                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+                        label: Text(
+                          AppLang.tr(_lang, 'setup_save'),
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
@@ -1926,9 +2825,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Quick Control (${_currentVehicleInfo.shortLabel})',
+                          AppLang.quickControlTitle(
+                            _lang,
+                            AppLang.vehicleShort(_lang, _selectedVehicleId),
+                          ),
                           style: const TextStyle(
-                            fontSize: 16.5,
+                            fontSize: 16,
                             fontWeight: FontWeight.w800,
                             color: navyDark,
                           ),
@@ -1940,15 +2842,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           _showOnboardingSetupPopup(isFirstTime: false);
                         },
                         icon: const Icon(Icons.edit_rounded, size: 16, color: orangeAccent),
-                        label: const Text(
-                          'Change',
-                          style: TextStyle(color: orangeAccent, fontWeight: FontWeight.w800),
+                        label: Text(
+                          AppLang.tr(_lang, 'change_btn'),
+                          style: const TextStyle(color: orangeAccent, fontWeight: FontWeight.w800),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   ...visible.map((p) {
+                    final modeText = p.keyName == 'porter'
+                        ? AppLang.tr(_lang, 'swipe_mode')
+                        : AppLang.tr(_lang, 'tap_mode');
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -1965,7 +2870,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  p.title,
+                                  AppLang.platformName(_lang, p.keyName),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 14.5,
@@ -1973,7 +2878,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   ),
                                 ),
                                 Text(
-                                  p.modeLabel,
+                                  modeText,
                                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                                 ),
                               ],
@@ -2028,22 +2933,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildTopHeader() {
-    final selectedNames = _visiblePlatforms.map((e) => e.title).join(' • ');
+    final selectedNames = _visiblePlatforms
+        .map((e) => AppLang.platformName(_lang, e.keyName))
+        .join(' • ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Row(
         children: [
           _HeaderIconButton(
             icon: Icons.menu_rounded,
             onTap: _openQuickMasterSheet,
           ),
-          const SizedBox(width: 9),
+          const SizedBox(width: 7),
           GestureDetector(
             onTap: () => _channel.invokeMethod('playStartupSound'),
             child: Container(
-              width: 40,
-              height: 40,
+              width: 38,
+              height: 38,
               decoration: const BoxDecoration(
                 color: navyDark,
                 shape: BoxShape.circle,
@@ -2051,30 +2958,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               child: Icon(
                 _currentVehicleInfo.icon,
                 color: const Color(0xFFFFC107),
-                size: 21,
+                size: 20,
               ),
             ),
           ),
-          const SizedBox(width: 9),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Auto Order Accept',
-                  style: TextStyle(
-                    fontSize: 17.5,
+                Text(
+                  AppLang.tr(_lang, 'app_title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w800,
                     color: navyDark,
                     letterSpacing: -0.3,
                   ),
                 ),
                 Text(
-                  '$selectedNames (${_currentVehicleInfo.shortLabel})',
+                  '$selectedNames (${AppLang.vehicleShort(_lang, _selectedVehicleId)})',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF5E6D82),
                   ),
@@ -2082,11 +2991,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ],
             ),
           ),
+          const SizedBox(width: 4),
+          // Multi-Language Selector Button in Top Header
+          _LanguageHeaderButton(
+            langCode: _lang,
+            onTap: _showLanguagePickerSheet,
+          ),
+          const SizedBox(width: 5),
           _HeaderIconButton(
             icon: Icons.tune_rounded,
             onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 5),
           _HeaderIconButton(
             icon: Icons.notifications_rounded,
             showBadgeDot: true,
@@ -2106,7 +3022,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       physics: const ClampingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
       children: [
-        _LiveAutomationHeroBanner(vehicleInfo: _currentVehicleInfo),
+        _LiveAutomationHeroBanner(vehicleInfo: _currentVehicleInfo, lang: _lang),
         const SizedBox(height: 8),
         _buildAccessibilityNavyCard(),
         const SizedBox(height: 8),
@@ -2160,21 +3076,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Accessibility Service',
-                    style: TextStyle(
+                  Text(
+                    AppLang.tr(_lang, 'acc_service'),
+                    style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 14,
+                      fontSize: 13.8,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   Text(
                     _accessibilityEnabled
-                        ? 'Background auto scanning active'
-                        : 'ON karne ke liye yahan tap karein',
+                        ? AppLang.tr(_lang, 'acc_active_sub')
+                        : AppLang.tr(_lang, 'acc_inactive_sub'),
                     style: const TextStyle(
                       color: Colors.white70,
-                      fontSize: 10.8,
+                      fontSize: 10.5,
                     ),
                   ),
                 ],
@@ -2203,12 +3119,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    _accessibilityEnabled ? 'ACTIVE' : 'ENABLE',
+                    _accessibilityEnabled
+                        ? AppLang.tr(_lang, 'active_badge')
+                        : AppLang.tr(_lang, 'enable_badge'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                      letterSpacing: 0.3,
+                      fontSize: 10.8,
+                      letterSpacing: 0.2,
                     ),
                   ),
                 ],
@@ -2271,9 +3189,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           _buildPlatformGlyph(p, isSelected: isSelected, size: 20),
                           const SizedBox(height: 3),
                           Text(
-                            p.title,
+                            AppLang.platformName(_lang, p.keyName),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.8,
                               fontWeight: FontWeight.w700,
                               color: isSelected ? Colors.white : navyDark,
                             ),
@@ -2324,6 +3244,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildStatsStripCard(PlatformConfig p) {
+    final kmUnit = AppLang.tr(_lang, 'km');
+
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
       decoration: BoxDecoration(
@@ -2344,7 +3266,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: _buildStatItem(
               icon: Icons.assignment_turned_in_rounded,
               iconColor: const Color(0xFF3B82F6),
-              label: 'Today\nOrders',
+              label: AppLang.tr(_lang, 'today_orders'),
               value: '$_totalAccepted',
             ),
           ),
@@ -2353,7 +3275,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: _buildStatItem(
               icon: Icons.monetization_on_rounded,
               iconColor: orangeAccent,
-              label: 'Min Fare',
+              label: AppLang.tr(_lang, 'min_fare'),
               value: '₹${p.minFare.isEmpty ? "50" : p.minFare}',
             ),
           ),
@@ -2362,8 +3284,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: _buildStatItem(
               icon: Icons.location_on_rounded,
               iconColor: const Color(0xFF3B82F6),
-              label: 'Pickup\nRange',
-              value: '${p.maxPickupKm.toStringAsFixed(1)} km',
+              label: AppLang.tr(_lang, 'pickup_range'),
+              value: '${p.maxPickupKm.toStringAsFixed(1)} $kmUnit',
             ),
           ),
           _verticalThinDivider(),
@@ -2371,8 +3293,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: _buildStatItem(
               icon: Icons.route_rounded,
               iconColor: orangeAccent,
-              label: 'Drop\nRange',
-              value: '${p.maxDropKm.toStringAsFixed(1)} km',
+              label: AppLang.tr(_lang, 'drop_range'),
+              value: '${p.maxDropKm.toStringAsFixed(1)} $kmUnit',
             ),
           ),
         ],
@@ -2397,7 +3319,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, color: iconColor, size: 18),
+        Icon(icon, color: iconColor, size: 17),
         const SizedBox(width: 4),
         Flexible(
           child: Column(
@@ -2406,10 +3328,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 9.5,
-                  height: 1.1,
+                  fontSize: 9.2,
+                  height: 1.12,
                   color: Color(0xFF6B7280),
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 1),
@@ -2418,7 +3340,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.8,
                   fontWeight: FontWeight.w800,
                   color: navyDark,
                 ),
@@ -2432,6 +3354,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Widget _buildMainPlatformControlCard(PlatformConfig p) {
     final isVehicleSupported = _currentVehicleInfo.supportedApps.contains(p.keyName);
+    final localizedPlat = AppLang.platformName(_lang, p.keyName);
+    final localizedVeh = AppLang.vehicleShort(_lang, _selectedVehicleId);
+    final modeText = p.keyName == 'porter'
+        ? AppLang.tr(_lang, 'swipe_mode')
+        : AppLang.tr(_lang, 'tap_mode');
+    final kmUnit = AppLang.tr(_lang, 'km');
+    final localizedSubs = AppLang.subOptions(_lang, p.keyName, _selectedVehicleId);
 
     return Container(
       decoration: BoxDecoration(
@@ -2481,10 +3410,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${p.title} Auto Accept',
+                          AppLang.autoAcceptTitle(_lang, localizedPlat),
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 15.5,
+                            fontSize: 15,
                             fontWeight: FontWeight.w800,
                             fontStyle: FontStyle.italic,
                           ),
@@ -2506,10 +3435,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   Icon(p.modeIcon, size: 12.5, color: navyDark),
                                   const SizedBox(width: 4),
                                   Text(
-                                    p.modeLabel,
+                                    modeText,
                                     style: const TextStyle(
                                       color: navyDark,
-                                      fontSize: 10.5,
+                                      fontSize: 10.2,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -2525,10 +3454,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: Text(
-                                  '${_currentVehicleInfo.shortLabel} ▾',
+                                  '$localizedVeh ▾',
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 10.5,
+                                    fontSize: 10.2,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -2563,7 +3492,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '${_currentVehicleInfo.shortLabel} ${p.title} par nahi chalta. Vehicle change karne ke liye tap karein.',
+                          AppLang.notSupportedMsg(_lang, localizedVeh, localizedPlat),
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFE65100)),
                         ),
                       ),
@@ -2595,20 +3524,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Minimum Fare Filter (₹)',
-                              style: TextStyle(
-                                fontSize: 13.5,
+                            Text(
+                              AppLang.tr(_lang, 'min_fare_title'),
+                              style: const TextStyle(
+                                fontSize: 13.2,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
                             Text(
                               (p.keyName == 'porter' && p.dropLocEnabled)
-                                  ? 'Drop Location ON hone se auto-OFF hai'
-                                  : '₹${p.minFare.isEmpty ? "50" : p.minFare} ya usse upar ka order accept hoga',
+                                  ? AppLang.tr(_lang, 'min_fare_auto_off')
+                                  : AppLang.minFareSub(_lang, p.minFare.isEmpty ? '50' : p.minFare),
                               style: const TextStyle(
-                                fontSize: 10.8,
+                                fontSize: 10.6,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
@@ -2741,17 +3670,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Pickup Range (${p.maxPickupKm.toStringAsFixed(1)} km)',
+                              AppLang.pickupTitle(_lang, p.maxPickupKm.toStringAsFixed(1)),
                               style: const TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 13.2,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
                             Text(
-                              'Max ${p.maxPickupKm.toStringAsFixed(1)} km door tak ka pickup uthayega',
+                              AppLang.pickupSub(_lang, p.maxPickupKm.toStringAsFixed(1)),
                               style: const TextStyle(
-                                fontSize: 10.8,
+                                fontSize: 10.6,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
@@ -2774,6 +3703,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       min: 0.5,
                       max: 10.0,
                       step: 0.5,
+                      unitLabel: kmUnit,
                       onChanged: (val) {
                         setState(() => p.maxPickupKm = val);
                         _savePlatform(p);
@@ -2807,17 +3737,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Drop Range (${p.maxDropKm.toStringAsFixed(1)} km)',
+                              AppLang.dropTitle(_lang, p.maxDropKm.toStringAsFixed(1)),
                               style: const TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 13.2,
                                 fontWeight: FontWeight.w800,
                                 color: navyDark,
                               ),
                             ),
                             Text(
-                              'ON karne par max ${p.maxDropKm.toStringAsFixed(1)} km drop limit lagegi',
+                              AppLang.dropSub(_lang, p.maxDropKm.toStringAsFixed(1)),
                               style: const TextStyle(
-                                fontSize: 10.8,
+                                fontSize: 10.6,
                                 color: Color(0xFF4B5563),
                               ),
                             ),
@@ -2840,6 +3770,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       min: 1.0,
                       max: 40.0,
                       step: 1.0,
+                      unitLabel: kmUnit,
                       onChanged: (val) {
                         setState(() => p.maxDropKm = val);
                         _savePlatform(p);
@@ -2851,7 +3782,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
 
             // 4. Vehicle-Specific Sub-Toggles
-            for (int i = 0; i < p.subFilters.length; i++) ...[
+            for (int i = 0; i < p.subFilters.length && i < localizedSubs.length; i++) ...[
               const Divider(height: 1, color: Color(0xFFECEAE4)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
@@ -2871,17 +3802,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            p.subFilters[i].title,
+                            localizedSubs[i]['t']!,
                             style: const TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 13.2,
                               fontWeight: FontWeight.w800,
                               color: navyDark,
                             ),
                           ),
                           Text(
-                            p.subFilters[i].subtitle,
+                            localizedSubs[i]['s']!,
                             style: const TextStyle(
-                              fontSize: 10.6,
+                              fontSize: 10.4,
                               color: Color(0xFF4B5563),
                             ),
                           ),
@@ -2922,18 +3853,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Drop Location Area Filter',
-                                style: TextStyle(
-                                  fontSize: 13.5,
+                              Text(
+                                AppLang.tr(_lang, 'drop_loc_title'),
+                                style: const TextStyle(
+                                  fontSize: 13.2,
                                   fontWeight: FontWeight.w800,
                                   color: navyDark,
                                 ),
                               ),
-                              const Text(
-                                'ON karte hi Minimum Fare automatically OFF ho jayega',
-                                style: TextStyle(
-                                  fontSize: 10.5,
+                              Text(
+                                AppLang.tr(_lang, 'drop_loc_sub'),
+                                style: const TextStyle(
+                                  fontSize: 10.4,
                                   color: Color(0xFF4B5563),
                                 ),
                               ),
@@ -2954,9 +3885,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   backgroundColor: navyDark,
-                                  content: Text(
-                                    '${p.title}: Drop Location ON -> Minimum Fare auto-OFF ho gaya',
-                                  ),
+                                  content: Text(AppLang.dropSnack(_lang, localizedPlat)),
                                   duration: const Duration(seconds: 2),
                                   behavior: SnackBarBehavior.floating,
                                 ),
@@ -2986,7 +3915,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               color: navyDark,
                             ),
                             decoration: InputDecoration(
-                              hintText: 'Area dalein (jaise: Hoodi, Whitefield)',
+                              hintText: AppLang.tr(_lang, 'drop_loc_hint'),
                               hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade500),
                               prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
                               filled: true,
@@ -3038,15 +3967,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Total Auto-Accepted Orders',
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                    Text(
+                      AppLang.tr(_lang, 'total_accepted'),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12.2),
                     ),
                     Text(
-                      '$_totalAccepted Orders',
+                      '$_totalAccepted ${AppLang.tr(_lang, 'orders_unit')}',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 22,
+                        fontSize: 21,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -3056,7 +3985,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               if (_totalAccepted > 0)
                 TextButton(
                   onPressed: _resetOrderCount,
-                  child: const Text('Reset', style: TextStyle(color: orangeAccent)),
+                  child: Text(
+                    AppLang.tr(_lang, 'reset_btn'),
+                    style: const TextStyle(color: orangeAccent),
+                  ),
                 ),
             ],
           ),
@@ -3069,13 +4001,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Column(
+            child: Column(
               children: [
-                Icon(Icons.inbox_rounded, size: 40, color: Colors.grey),
-                SizedBox(height: 8),
+                const Icon(Icons.inbox_rounded, size: 40, color: Colors.grey),
+                const SizedBox(height: 8),
                 Text(
-                  'Abhi tak koi order accept nahi hua hai',
-                  style: TextStyle(color: navyDark, fontWeight: FontWeight.w700),
+                  AppLang.tr(_lang, 'no_orders'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: navyDark, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -3127,11 +4060,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               children: [
                 const Icon(Icons.bar_chart_rounded, color: orangeAccent),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Live Scanner Activity Logs',
-                    style: TextStyle(
-                      fontSize: 15.5,
+                    AppLang.tr(_lang, 'live_logs_title'),
+                    style: const TextStyle(
+                      fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: navyDark,
                     ),
@@ -3140,18 +4073,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 if (_logs.isNotEmpty)
                   TextButton(
                     onPressed: _clearLogs,
-                    child: const Text('Clear', style: TextStyle(color: Colors.red)),
+                    child: Text(
+                      AppLang.tr(_lang, 'clear_btn'),
+                      style: const TextStyle(color: Colors.red),
+                    ),
                   ),
               ],
             ),
             const Divider(),
             Expanded(
               child: _logs.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'Koi activity log nahi hai.\nAccessibility service ON karke driver app kholein.',
+                        AppLang.tr(_lang, 'no_logs'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey),
+                        style: const TextStyle(color: Colors.grey),
                       ),
                     )
                   : ListView.builder(
@@ -3187,9 +4123,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildProfileTab() {
+    final localizedApps = _visiblePlatforms
+        .map((e) => AppLang.platformName(_lang, e.keyName))
+        .join(', ');
+
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        // 1. Multi-Language Card inside Profile/Settings
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -3200,33 +4141,133 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Selected Apps & Vehicle Profile',
-                style: TextStyle(
-                  fontSize: 15,
+              Row(
+                children: [
+                  const Icon(Icons.translate_rounded, color: orangeAccent, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    AppLang.tr(_lang, 'profile_lang_title'),
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: navyDark,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: 3.1,
+                children: AppLang.supportedLanguages.map((item) {
+                  final code = item['code']!;
+                  final active = _lang == code;
+                  return GestureDetector(
+                    onTap: () => _setLanguage(code),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: active ? navyDark : bgCream,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: active ? orangeAccent : const Color(0xFFE2DFD7),
+                          width: active ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: active ? orangeAccent : Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              item['badge']!,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                                color: active ? Colors.white : navyDark,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item['native']!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: active ? Colors.white : navyDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 2. Selected Apps & Vehicle Card
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E5DF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                AppLang.tr(_lang, 'profile_setup_title'),
+                style: const TextStyle(
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: navyDark,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
                   backgroundColor: const Color(0xFFFDECD8),
                   child: Icon(_currentVehicleInfo.icon, color: orangeAccent),
                 ),
-                title: Text(_currentVehicleInfo.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('Apps: ${_visiblePlatforms.map((e) => e.title).join(", ")}'),
+                title: Text(
+                  AppLang.vehicleLabel(_lang, _selectedVehicleId),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  AppLang.appsListLabel(_lang, localizedApps),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
                 trailing: ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
                   onPressed: () => _showOnboardingSetupPopup(isFirstTime: false),
-                  child: const Text('Change'),
+                  child: Text(AppLang.tr(_lang, 'change_btn')),
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
+
+        // 3. Permissions Card
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -3237,27 +4278,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Service & Background Permissions',
-                style: TextStyle(
-                  fontSize: 15,
+              Text(
+                AppLang.tr(_lang, 'profile_perm_title'),
+                style: const TextStyle(
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: navyDark,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const CircleAvatar(
                   backgroundColor: Color(0xFFE3F0FF),
                   child: Icon(Icons.accessibility_new_rounded, color: navyDark),
                 ),
-                title: const Text('Accessibility Permission', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(_accessibilityEnabled ? 'Active & Running' : 'Tap to Enable'),
+                title: Text(
+                  AppLang.tr(_lang, 'perm_acc_title'),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  _accessibilityEnabled
+                      ? AppLang.tr(_lang, 'perm_acc_on')
+                      : AppLang.tr(_lang, 'perm_acc_off'),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
                 trailing: ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
                   onPressed: () => _channel.invokeMethod('openAccessibilitySettings'),
-                  child: const Text('Open'),
+                  child: Text(AppLang.tr(_lang, 'open_btn')),
                 ),
               ),
               const Divider(),
@@ -3267,18 +4316,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   backgroundColor: Color(0xFFFDECD8),
                   child: Icon(Icons.battery_saver_rounded, color: orangeAccent),
                 ),
-                title: const Text('24×7 Background Battery', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(_batteryIgnored ? 'Unrestricted Allowed' : 'Allow background run'),
+                title: Text(
+                  AppLang.tr(_lang, 'perm_bat_title'),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  _batteryIgnored
+                      ? AppLang.tr(_lang, 'perm_bat_on')
+                      : AppLang.tr(_lang, 'perm_bat_off'),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
                 trailing: ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
                   onPressed: () => _channel.invokeMethod('requestIgnoreBatteryOptimization'),
-                  child: const Text('Allow'),
+                  child: Text(AppLang.tr(_lang, 'allow_btn')),
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
+
+        // 4. Package Names Card
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -3289,10 +4348,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Target Driver App Package Names',
-                style: TextStyle(
-                  fontSize: 15,
+              Text(
+                AppLang.tr(_lang, 'profile_pkg_title'),
+                style: const TextStyle(
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: navyDark,
                 ),
@@ -3304,7 +4363,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       controller: _pkgControllers[p.keyName],
                       style: const TextStyle(fontSize: 13, color: navyDark),
                       decoration: InputDecoration(
-                        labelText: '${p.title} Package',
+                        labelText: AppLang.pkgLabel(
+                          _lang,
+                          AppLang.platformName(_lang, p.keyName),
+                        ),
                         filled: true,
                         fillColor: bgCream,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -3346,11 +4408,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildNavItem(0, Icons.home_rounded, 'Home'),
-              _buildNavItem(1, Icons.assignment_outlined, 'Orders'),
+              _buildNavItem(0, Icons.home_rounded, AppLang.tr(_lang, 'nav_home')),
+              _buildNavItem(1, Icons.assignment_outlined, AppLang.tr(_lang, 'nav_orders')),
               const SizedBox(width: 58),
-              _buildNavItem(2, Icons.bar_chart_rounded, 'Logs'),
-              _buildNavItem(3, Icons.person_outline_rounded, 'Profile'),
+              _buildNavItem(2, Icons.bar_chart_rounded, AppLang.tr(_lang, 'nav_logs')),
+              _buildNavItem(3, Icons.person_outline_rounded, AppLang.tr(_lang, 'nav_profile')),
             ],
           ),
           Positioned(
@@ -3391,7 +4453,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       return GestureDetector(
         onTap: () => setState(() => _bottomNavIdx = idx),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           decoration: BoxDecoration(
             color: navyDark,
             borderRadius: BorderRadius.circular(13),
@@ -3403,9 +4465,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               const SizedBox(height: 1.5),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: orangeAccent,
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -3418,7 +4482,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       onTap: () => setState(() => _bottomNavIdx = idx),
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -3426,10 +4490,59 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             const SizedBox(height: 1.5),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: navyDark,
-                fontSize: 10.5,
+                fontSize: 10,
                 fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LanguageHeaderButton extends StatelessWidget {
+  final String langCode;
+  final VoidCallback onTap;
+
+  const _LanguageHeaderButton({
+    required this.langCode,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF162B49),
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 5,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.translate_rounded, color: Color(0xFFF47B1E), size: 15),
+            const SizedBox(width: 3.5),
+            Text(
+              AppLang.badgeFor(langCode),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
@@ -3441,8 +4554,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
 class _LiveAutomationHeroBanner extends StatefulWidget {
   final VehicleCategoryInfo vehicleInfo;
+  final String lang;
 
-  const _LiveAutomationHeroBanner({required this.vehicleInfo});
+  const _LiveAutomationHeroBanner({
+    required this.vehicleInfo,
+    required this.lang,
+  });
 
   @override
   State<_LiveAutomationHeroBanner> createState() => _LiveAutomationHeroBannerState();
@@ -3471,6 +4588,7 @@ class _LiveAutomationHeroBannerState extends State<_LiveAutomationHeroBanner>
   Widget build(BuildContext context) {
     const navyDark = Color(0xFF162B49);
     const orangeAccent = Color(0xFFF47B1E);
+    final vehLabel = AppLang.vehicleShort(widget.lang, widget.vehicleInfo.id);
 
     return Container(
       height: 114,
@@ -3517,31 +4635,35 @@ class _LiveAutomationHeroBannerState extends State<_LiveAutomationHeroBanner>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  RichText(
-                    text: const TextSpan(
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w900,
-                        fontStyle: FontStyle.italic,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: RichText(
+                      text: TextSpan(
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: AppLang.tr(widget.lang, 'smart_order'),
+                            style: const TextStyle(color: navyDark),
+                          ),
+                          TextSpan(
+                            text: AppLang.tr(widget.lang, 'automation'),
+                            style: const TextStyle(color: orangeAccent),
+                          ),
+                        ],
                       ),
-                      children: [
-                        TextSpan(
-                          text: 'Smart Order ',
-                          style: TextStyle(color: navyDark),
-                        ),
-                        TextSpan(
-                          text: 'Automation',
-                          style: TextStyle(color: orangeAccent),
-                        ),
-                      ],
                     ),
                   ),
                   const SizedBox(height: 6),
-                  _bullet('Auto Scan & Accept Orders'),
+                  _bullet(AppLang.tr(widget.lang, 'banner_scan')),
                   const SizedBox(height: 3),
-                  _bullet('Vehicle: ${widget.vehicleInfo.shortLabel}'),
+                  _bullet(AppLang.bannerVehicle(widget.lang, vehLabel)),
                   const SizedBox(height: 3),
-                  _bullet('Runs in Background (24×7)'),
+                  _bullet(AppLang.tr(widget.lang, 'banner_bg')),
                 ],
               ),
             ),
@@ -3562,7 +4684,7 @@ class _LiveAutomationHeroBannerState extends State<_LiveAutomationHeroBanner>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 10.8,
               fontWeight: FontWeight.w600,
               color: Color(0xFF263548),
             ),
@@ -3918,8 +5040,8 @@ class _HeaderIconButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 35,
-        height: 35,
+        width: 34,
+        height: 34,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(10),
@@ -3935,7 +5057,7 @@ class _HeaderIconButton extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Icon(icon, color: const Color(0xFF162B49), size: 19),
+            Icon(icon, color: const Color(0xFF162B49), size: 18),
             if (showBadgeDot)
               Positioned(
                 top: 7,
@@ -4026,6 +5148,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
   final double min;
   final double max;
   final double step;
+  final String unitLabel;
   final ValueChanged<double> onChanged;
 
   const _RangeSliderWithBubble({
@@ -4033,6 +5156,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
     required this.min,
     required this.max,
     required this.step,
+    required this.unitLabel,
     required this.onChanged,
   });
 
@@ -4055,7 +5179,7 @@ class _RangeSliderWithBubble extends StatelessWidget {
         const pad = 14.0;
         final usable = width - pad * 2;
         final thumbX = pad + usable * ratio;
-        const bubbleW = 54.0;
+        const bubbleW = 62.0;
         final bubbleLeft = (thumbX - bubbleW / 2).clamp(0.0, width - bubbleW);
 
         return GestureDetector(
@@ -4081,10 +5205,10 @@ class _RangeSliderWithBubble extends StatelessWidget {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          '${value.toStringAsFixed(1)} km',
+                          '${value.toStringAsFixed(1)} $unitLabel',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -4160,17 +5284,17 @@ class _RangeSliderWithBubble extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '${min.toStringAsFixed(1)} km',
+                    '${min.toStringAsFixed(1)} $unitLabel',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF162B49),
                     ),
                   ),
                   Text(
-                    '${max.toStringAsFixed(1)} km',
+                    '${max.toStringAsFixed(1)} $unitLabel',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF162B49),
                     ),
