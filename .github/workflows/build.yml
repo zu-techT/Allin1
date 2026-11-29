@@ -5,6 +5,8 @@ on:
     branches: [ main, master ]
     paths-ignore:
       - 'server/**'
+      - 'admin_app/**'
+      - '.github/workflows/build-admin-apk.yml'
       - 'SETUP_GUIDE.md'
       - 'README.md'
   workflow_dispatch:

@@ -1,0 +1,2502 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'admin_api.dart';
+
+const Color navyDark = Color(0xFF162B49);
+const Color orangeAccent = Color(0xFFF47B1E);
+const Color bgCream = Color(0xFFF6F5F0);
+const Color greenActive = Color(0xFF3FA438);
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+    ),
+  );
+  runApp(const RidovexaAdminApp());
+}
+
+class RidovexaAdminApp extends StatelessWidget {
+  const RidovexaAdminApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'RIDOVEXA Admin',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: bgCream,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: navyDark,
+          primary: navyDark,
+          secondary: orangeAccent,
+          surface: Colors.white,
+        ),
+      ),
+      home: const _AdminGate(),
+    );
+  }
+}
+
+class _RidovexaLogoBadge extends StatelessWidget {
+  final double size;
+  const _RidovexaLogoBadge({this.size = 44});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: orangeAccent, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: navyDark.withOpacity(0.18),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: Image.asset(
+          'assets/ridovexa_logo.jpg',
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  }
+}
+
+class _RidovexaWordmark extends StatelessWidget {
+  final double fontSize;
+  final bool onDark;
+  const _RidovexaWordmark({this.fontSize = 18, this.onDark = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = onDark ? Colors.white : navyDark;
+    return RichText(
+      text: TextSpan(
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.7,
+        ),
+        children: [
+          TextSpan(text: 'RIDOVE', style: TextStyle(color: baseColor)),
+          const TextSpan(text: 'X', style: TextStyle(color: orangeAccent)),
+          TextSpan(text: 'A ', style: TextStyle(color: baseColor)),
+          TextSpan(
+            text: 'ADMIN',
+            style: TextStyle(
+              color: orangeAccent,
+              fontSize: fontSize * 0.72,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminGate extends StatefulWidget {
+  const _AdminGate();
+
+  @override
+  State<_AdminGate> createState() => _AdminGateState();
+}
+
+class _AdminGateState extends State<_AdminGate> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    await AdminApi.instance.init();
+    if (mounted) setState(() => _ready = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(
+        backgroundColor: navyDark,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _RidovexaLogoBadge(size: 84),
+              SizedBox(height: 16),
+              _RidovexaWordmark(fontSize: 22, onDark: true),
+              SizedBox(height: 20),
+              CircularProgressIndicator(color: orangeAccent),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!AdminApi.instance.isLoggedIn) {
+      return _AdminLoginScreen(
+        onLoggedIn: () => setState(() {}),
+      );
+    }
+
+    return _AdminShellScreen(
+      onLoggedOut: () => setState(() {}),
+    );
+  }
+}
+
+// ── Login Screen ─────────────────────────────────────────────────────────────
+
+class _AdminLoginScreen extends StatefulWidget {
+  final VoidCallback onLoggedIn;
+  const _AdminLoginScreen({required this.onLoggedIn});
+
+  @override
+  State<_AdminLoginScreen> createState() => _AdminLoginScreenState();
+}
+
+class _AdminLoginScreenState extends State<_AdminLoginScreen> {
+  final _emailCtrl = TextEditingController(text: 'admin@ridovexa.com');
+  final _passCtrl = TextEditingController();
+  bool _obscure = true;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await AdminApi.instance.login(_emailCtrl.text, _passCtrl.text);
+      if (mounted) widget.onLoggedIn();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _editServerUrl() async {
+    final ctrl = TextEditingController(text: AdminApi.instance.baseUrl);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Server URL', style: TextStyle(fontWeight: FontWeight.w900, color: navyDark)),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: 'Railway Backend URL',
+            hintText: 'https://allin1-production-66cf2f2e.up.railway.app',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+            onPressed: () async {
+              await AdminApi.instance.setBaseUrl(ctrl.text);
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) setState(() {});
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: navyDark,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 420),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: orangeAccent.withOpacity(0.55), width: 1.4),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.28),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      _RidovexaLogoBadge(size: 56),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _RidovexaWordmark(fontSize: 20),
+                            SizedBox(height: 2),
+                            Text(
+                              'Live Control Center',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF5E6D82),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: 'Admin Email',
+                      prefixIcon: const Icon(Icons.email_outlined, color: orangeAccent),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _passCtrl,
+                    obscureText: _obscure,
+                    onSubmitted: (_) => _submit(),
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded, color: orangeAccent),
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                      ),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orangeAccent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _loading ? null : _submit,
+                    child: _loading
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                          )
+                        : const Text(
+                            'Sign In to Admin App',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _editServerUrl,
+                    icon: const Icon(Icons.dns_rounded, size: 16, color: Color(0xFF6B7280)),
+                    label: Text(
+                      AdminApi.instance.baseUrl,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Main Admin Shell ─────────────────────────────────────────────────────────
+
+class _AdminShellScreen extends StatefulWidget {
+  final VoidCallback onLoggedOut;
+  const _AdminShellScreen({required this.onLoggedOut});
+
+  @override
+  State<_AdminShellScreen> createState() => _AdminShellScreenState();
+}
+
+class _AdminShellScreenState extends State<_AdminShellScreen> {
+  int _navIdx = 0;
+  int _plansPaySubTab = 0; // 0 = Plans, 1 = Payments
+  int _controlSubTab = 0; // 0 = OTA, 1 = Rules, 2 = Push, 3 = Orders
+
+  bool _loading = true;
+  String? _loadError;
+
+  Map<String, dynamic> _overview = {};
+  List<Map<String, dynamic>> _users = [];
+  Map<String, dynamic> _config = {};
+  List<Map<String, dynamic>> _rules = [];
+  List<Map<String, dynamic>> _notifications = [];
+  List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _plans = [];
+  Map<String, dynamic> _planCounts = {};
+  bool _ekqrConfigured = false;
+  List<Map<String, dynamic>> _payments = [];
+  Map<String, dynamic> _paymentStats = {};
+
+  // Filters
+  String _driverSearch = '';
+  String _driverFilter = 'all';
+  String _paymentFilter = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAll();
+  }
+
+  void _toast(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: error ? const Color(0xFFC62828) : navyDark,
+          behavior: SnackBarBehavior.floating,
+          content: Text(msg, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      );
+  }
+
+  List<Map<String, dynamic>> _toMapList(dynamic raw) {
+    if (raw is! List) return [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<void> _loadAll({bool silent = false}) async {
+    if (!silent && mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
+    try {
+      final api = AdminApi.instance;
+      final results = await Future.wait([
+        api.getOverview(),
+        api.getUsers(),
+        api.getConfig(),
+        api.getRules(),
+        api.getNotifications(),
+        api.getOrders(limit: 100),
+        api.getAdminPlans().catchError((_) => <String, dynamic>{}),
+        api.getAdminPayments().catchError((_) => <String, dynamic>{}),
+      ]);
+
+      if (!mounted) return;
+      setState(() {
+        _overview = results[0];
+        _users = _toMapList(results[1]['users']);
+        _config = results[2]['remoteConfig'] is Map
+            ? Map<String, dynamic>.from(results[2]['remoteConfig'])
+            : <String, dynamic>{};
+        _rules = _toMapList(results[3]['platformRules']);
+        _notifications = _toMapList(results[4]['notifications']);
+        _orders = _toMapList(results[5]['orders']);
+        _plans = _toMapList(results[6]['plans']);
+        _planCounts = results[6]['subscriberCounts'] is Map
+            ? Map<String, dynamic>.from(results[6]['subscriberCounts'])
+            : <String, dynamic>{};
+        _ekqrConfigured = results[6]['ekqrConfigured'] == true;
+        _payments = _toMapList(results[7]['payments']);
+        _paymentStats = results[7]['stats'] is Map
+            ? Map<String, dynamic>.from(results[7]['stats'])
+            : <String, dynamic>{};
+        _loading = false;
+      });
+    } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      if (!AdminApi.instance.isLoggedIn) {
+        widget.onLoggedOut();
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = msg;
+        });
+      }
+    }
+  }
+
+  String _fmtDate(dynamic raw) {
+    if (raw == null) return '—';
+    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return raw.toString();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} $hh:$mm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bgCream,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _buildTopHeader(),
+            Expanded(
+              child: _loading && _overview.isEmpty
+                  ? const Center(child: CircularProgressIndicator(color: orangeAccent))
+                  : _loadError != null && _overview.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.cloud_off_rounded, color: orangeAccent, size: 44),
+                                const SizedBox(height: 10),
+                                Text(_loadError!, textAlign: TextAlign.center),
+                                const SizedBox(height: 12),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+                                  onPressed: _loadAll,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : IndexedStack(
+                          index: _navIdx,
+                          children: [
+                            _buildOverviewTab(),
+                            _buildDriversTab(),
+                            _buildPlansPaymentsTab(),
+                            _buildControlTab(),
+                          ],
+                        ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  Widget _buildTopHeader() {
+    final dbOk = _overview['dbReady'] == true;
+    final fbOk = _overview['firebaseReady'] == true;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Row(
+        children: [
+          const _RidovexaLogoBadge(size: 40),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _RidovexaWordmark(fontSize: 17),
+                Row(
+                  children: [
+                    _statusDotPill('DB', dbOk),
+                    const SizedBox(width: 5),
+                    _statusDotPill('FCM', fbOk),
+                    const SizedBox(width: 5),
+                    _statusDotPill('EkQR', _ekqrConfigured),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Refresh',
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+            ),
+            onPressed: () async {
+              await _loadAll();
+              _toast('Refreshed live data');
+            },
+            icon: _loading
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: orangeAccent))
+                : const Icon(Icons.refresh_rounded, color: navyDark),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'Logout',
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+            ),
+            onPressed: () async {
+              await AdminApi.instance.logout();
+              widget.onLoggedOut();
+            },
+            icon: const Icon(Icons.logout_rounded, color: Colors.red),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusDotPill(String label, bool ok) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: ok ? const Color(0xFFE8F5E9) : const Color(0xFFFFF3E0),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 7, color: ok ? greenActive : orangeAccent),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+              color: ok ? greenActive : const Color(0xFFE65100),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── TAB 0: OVERVIEW ────────────────────────────────────────────────────────
+
+  Widget _buildOverviewTab() {
+    final st = _overview['stats'] is Map ? Map<String, dynamic>.from(_overview['stats']) : <String, dynamic>{};
+    final plats = _toMapList(_overview['platformBreakdown']);
+    final plans = _toMapList(_overview['planBreakdown']);
+    final revenue = _paymentStats['total_revenue'] ?? 0;
+
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        children: [
+          // Hero Card
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: navyDark,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: orangeAccent.withOpacity(0.55)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'TOTAL REVENUE',
+                        style: TextStyle(color: orangeAccent, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.6),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '₹${num.tryParse(revenue.toString())?.toInt() ?? 0}',
+                        style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
+                      ),
+                      Text(
+                        '${_paymentStats['total_success'] ?? 0} successful • ${_paymentStats['total_pending'] ?? 0} pending',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: orangeAccent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => _openGrantPlanModal(''),
+                  icon: const Icon(Icons.card_giftcard_rounded, size: 18),
+                  label: const Text('Grant Plan', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 1.9,
+            children: [
+              _kpiCard('Google Drivers', '${st['totalUsers'] ?? 0}', Icons.people_alt_rounded, navyDark),
+              _kpiCard('Active (24h)', '${st['active24h'] ?? 0}', Icons.bolt_rounded, greenActive),
+              _kpiCard('Total Accepted', '${st['totalAccepted'] ?? 0}', Icons.check_circle_rounded, orangeAccent),
+              _kpiCard('FCM Devices', '${st['fcmReadyUsers'] ?? 0}', Icons.notifications_active_rounded, navyDark),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _whiteCard(
+            title: 'Orders by Platform',
+            icon: Icons.bar_chart_rounded,
+            child: plats.isEmpty
+                ? const Text('No order events synced yet.', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12))
+                : Column(
+                    children: plats
+                        .map((p) => _kvRow((p['platform'] ?? '').toString().toUpperCase(), '${p['count'] ?? 0} orders'))
+                        .toList(),
+                  ),
+          ),
+          const SizedBox(height: 10),
+          _whiteCard(
+            title: 'Drivers by Plan',
+            icon: Icons.workspace_premium_rounded,
+            child: plans.isEmpty
+                ? const Text('No drivers yet.', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12))
+                : Column(
+                    children: plans
+                        .map((p) => _kvRow((p['plan'] ?? '').toString().toUpperCase(), '${p['count'] ?? 0} users'))
+                        .toList(),
+                  ),
+          ),
+          const SizedBox(height: 10),
+          _whiteCard(
+            title: 'Recent Synced Orders',
+            icon: Icons.receipt_long_rounded,
+            child: _orders.isEmpty
+                ? const Text('No orders synced yet.', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12))
+                : Column(
+                    children: _orders.take(8).map((o) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        decoration: const BoxDecoration(
+                          border: Border(bottom: BorderSide(color: Color(0xFFF1F0EC))),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: navyDark,
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Text(
+                                (o['platform'] ?? '').toString().toUpperCase(),
+                                style: const TextStyle(color: orangeAccent, fontSize: 10, fontWeight: FontWeight.w900),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    (o['display_name'] ?? o['email'] ?? 'Driver').toString(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: navyDark),
+                                  ),
+                                  Text(
+                                    (o['log_text'] ?? '').toString(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(_fmtDate(o['created_at']), style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── TAB 1: DRIVERS & PLANS ─────────────────────────────────────────────────
+
+  Widget _buildDriversTab() {
+    final filtered = _users.where((u) {
+      final q = _driverSearch.toLowerCase();
+      final matchSearch = q.isEmpty ||
+          (u['email'] ?? '').toString().toLowerCase().contains(q) ||
+          (u['display_name'] ?? '').toString().toLowerCase().contains(q);
+      if (!matchSearch) return false;
+      if (_driverFilter == 'active') return u['status'] == 'active';
+      if (_driverFilter == 'blocked') return u['status'] == 'blocked';
+      if (_driverFilter == 'free' || _driverFilter == 'trial' || _driverFilter == 'vip') {
+        return u['plan'] == _driverFilter;
+      }
+      return true;
+    }).toList();
+
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        children: [
+          TextField(
+            onChanged: (v) => setState(() => _driverSearch = v.trim()),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent),
+              hintText: 'Search driver by email or name...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in const [
+                  ('all', 'All'),
+                  ('vip', 'VIP'),
+                  ('trial', 'Trial'),
+                  ('free', 'Free'),
+                  ('active', 'Active'),
+                  ('blocked', 'Blocked'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(item.$2),
+                      selected: _driverFilter == item.$1,
+                      selectedColor: orangeAccent,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        color: _driverFilter == item.$1 ? Colors.white : navyDark,
+                      ),
+                      onSelected: (_) => setState(() => _driverFilter = item.$1),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Center(child: Text('No matching drivers found', style: TextStyle(color: Color(0xFF6B7280)))),
+            )
+          else
+            ...filtered.map((u) {
+              final id = int.tryParse((u['id'] ?? '').toString()) ?? 0;
+              final plan = (u['plan'] ?? 'free').toString().toUpperCase();
+              final status = (u['status'] ?? 'active').toString();
+              final isBlocked = status == 'blocked';
+              final hasFcm = u['has_fcm'] == true;
+              final exp = u['plan_expires_at'];
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isBlocked ? Colors.red.withOpacity(0.5) : const Color(0xFFE7E5DF),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: const Color(0xFFE3F0FF),
+                          child: Text(
+                            ((u['display_name'] ?? 'D').toString().isNotEmpty
+                                    ? (u['display_name'] ?? 'D').toString()[0]
+                                    : 'D')
+                                .toUpperCase(),
+                            style: const TextStyle(fontWeight: FontWeight.w900, color: navyDark),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (u['display_name'] ?? 'Driver').toString(),
+                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark),
+                              ),
+                              Text(
+                                (u['email'] ?? '').toString(),
+                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _badgePill(
+                          plan,
+                          plan == 'VIP'
+                              ? orangeAccent
+                              : plan == 'TRIAL'
+                                  ? const Color(0xFF2563EB)
+                                  : const Color(0xFF6B7280),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        _miniChip('ID: #$id'),
+                        _miniChip('Orders: ${u['total_accepted'] ?? 0}'),
+                        _miniChip('Vehicle: ${u['vehicle_id'] ?? '2w'}'),
+                        if (plan != 'FREE' && exp != null) _miniChip('Exp: ${_fmtDate(exp)}'),
+                        _miniChip(isBlocked ? 'BLOCKED' : 'ACTIVE', color: isBlocked ? Colors.red : greenActive),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: orangeAccent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () => _openGrantPlanModal(id.toString()),
+                            icon: const Icon(Icons.card_giftcard_rounded, size: 16),
+                            label: const Text('Grant Plan', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isBlocked ? greenActive : Colors.red,
+                            side: BorderSide(color: isBlocked ? greenActive : Colors.red),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () async {
+                            try {
+                              final next = isBlocked ? 'active' : 'blocked';
+                              await AdminApi.instance.updateUser(id, {'status': next});
+                              _toast('User $next');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
+                          },
+                          child: Text(isBlocked ? 'Unblock' : 'Block', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                        ),
+                        if (hasFcm) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: 'Quick Push',
+                            style: IconButton.styleFrom(
+                              backgroundColor: navyDark,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () => _openQuickPushDialog(id, (u['display_name'] ?? u['email'] ?? 'Driver').toString()),
+                            icon: const Icon(Icons.notifications_active_rounded, color: orangeAccent, size: 18),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  // ── TAB 2: PLANS & PAYMENTS ────────────────────────────────────────────────
+
+  Widget _buildPlansPaymentsTab() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: _subTabBtn('📦 Plans (${_plans.length})', _plansPaySubTab == 0, () => setState(() => _plansPaySubTab = 0)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _subTabBtn('💳 Payments (${_payments.length})', _plansPaySubTab == 1, () => setState(() => _plansPaySubTab = 1)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _plansPaySubTab == 0 ? _buildPlanManagementView() : _buildPaymentsView(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlanManagementView() {
+    final reqSub = _config['require_subscription'] == true;
+    final freeLimit = (_config['free_daily_limit'] ?? 50).toString();
+    final webhookUrl = '${AdminApi.instance.baseUrl}/api/payment/callback';
+
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+        children: [
+          _whiteCard(
+            title: 'Paywall & Free Quota Gate',
+            icon: Icons.lock_open_rounded,
+            child: _PlanGateEditor(
+              initialRequireSub: reqSub,
+              initialFreeLimit: freeLimit,
+              onSave: (nextReq, nextLimit) async {
+                try {
+                  await AdminApi.instance.updateConfig({
+                    'require_subscription': nextReq,
+                    'free_daily_limit': nextLimit,
+                  });
+                  _toast('Subscription gate updated live!');
+                  await _loadAll(silent: true);
+                } catch (e) {
+                  _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          _whiteCard(
+            title: 'EkQR Webhook & Quick Actions',
+            icon: Icons.qr_code_2_rounded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  webhookUrl,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: navyDark),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: webhookUrl));
+                        _toast('Webhook URL copied!');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 15),
+                      label: const Text('Copy Webhook', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                        onPressed: () => _openPlanEditorModal(null),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Create Plan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _miniChip('VIP Users: ${_planCounts['vip'] ?? 0}', color: orangeAccent),
+              const SizedBox(width: 6),
+              _miniChip('Trial Users: ${_planCounts['trial'] ?? 0}', color: navyDark),
+              const SizedBox(width: 6),
+              _miniChip('Free Users: ${_planCounts['free'] ?? 0}'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ..._plans.map((pl) {
+            final id = int.tryParse((pl['id'] ?? '').toString()) ?? 0;
+            final isActive = pl['is_active'] != false;
+            final price = num.tryParse((pl['price_inr'] ?? 0).toString()) ?? 0;
+            final feats = _toStringList(pl['features']);
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isActive ? orangeAccent.withOpacity(0.55) : const Color(0xFFE5E7EB),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              (pl['name'] ?? '').toString(),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                            ),
+                            Text(
+                              'code: ${pl['code']} • tier: ${(pl['grant_plan'] ?? 'vip').toString().toUpperCase()}',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _badgePill(isActive ? 'ACTIVE' : 'HIDDEN', isActive ? greenActive : const Color(0xFF6B7280)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '₹${price % 1 == 0 ? price.toInt() : price} / ${pl['duration_days']} days',
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: orangeAccent),
+                  ),
+                  if ((pl['description'] ?? '').toString().isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(pl['description'].toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
+                  ],
+                  if (feats.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    ...feats.map((f) => Text('• $f', style: const TextStyle(fontSize: 11.5, color: navyDark))),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _openPlanEditorModal(pl),
+                          icon: const Icon(Icons.edit_rounded, size: 15),
+                          label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isActive ? navyDark : greenActive,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () async {
+                            try {
+                              await AdminApi.instance.updatePlan(id, {'is_active': !isActive});
+                              _toast(!isActive ? 'Plan enabled in app' : 'Plan hidden from app');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
+                          },
+                          child: Text(isActive ? 'Hide' : 'Enable', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        style: IconButton.styleFrom(backgroundColor: const Color(0xFFFEE2E2)),
+                        onPressed: () async {
+                          try {
+                            await AdminApi.instance.deletePlan(id);
+                            _toast('Plan deleted');
+                            await _loadAll(silent: true);
+                          } catch (e) {
+                            _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                          }
+                        },
+                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentsView() {
+    final filtered = _paymentFilter == 'all'
+        ? _payments
+        : _payments.where((p) => p['status'] == _paymentFilter).toList();
+
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+        children: [
+          Row(
+            children: [
+              Expanded(child: _kpiCard('Revenue', '₹${num.tryParse((_paymentStats['total_revenue'] ?? 0).toString())?.toInt() ?? 0}', Icons.currency_rupee_rounded, orangeAccent)),
+              const SizedBox(width: 8),
+              Expanded(child: _kpiCard('Success', '${_paymentStats['total_success'] ?? 0}', Icons.verified_rounded, greenActive)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in const [
+                  ('all', 'All'),
+                  ('success', 'Success'),
+                  ('pending', 'Pending'),
+                  ('failed', 'Failed'),
+                  ('admin_grant', 'Admin Grants'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(item.$2),
+                      selected: _paymentFilter == item.$1,
+                      selectedColor: orangeAccent,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        color: _paymentFilter == item.$1 ? Colors.white : navyDark,
+                      ),
+                      onSelected: (_) => setState(() => _paymentFilter = item.$1),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Center(child: Text('No payment records found', style: TextStyle(color: Color(0xFF6B7280)))),
+            )
+          else
+            ...filtered.map((p) {
+              final id = int.tryParse((p['id'] ?? '').toString()) ?? 0;
+              final status = (p['status'] ?? 'pending').toString();
+              final stColor = status == 'success'
+                  ? greenActive
+                  : status == 'pending'
+                      ? orangeAccent
+                      : status == 'admin_grant'
+                          ? const Color(0xFF2563EB)
+                          : Colors.red;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: const Color(0xFFE7E5DF)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            (p['user_name'] ?? p['customer_name'] ?? 'User #${p['user_id']}').toString(),
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark),
+                          ),
+                        ),
+                        Text(
+                          '₹${p['amount'] ?? 0}',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: orangeAccent),
+                        ),
+                        const SizedBox(width: 8),
+                        _badgePill(status.toUpperCase(), stColor),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${p['user_email'] ?? p['customer_email'] ?? ''} • ${(p['plan_code'] ?? p['plan'] ?? '').toString().toUpperCase()} (${p['plan_days'] ?? 0}d)',
+                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+                    ),
+                    Text(
+                      'Ref: ${p['client_txn_id']} • ${_fmtDate(p['created_at'])}',
+                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                    ),
+                    if ((p['ekqr_txn_id'] ?? '').toString().isNotEmpty)
+                      Text('UTR/Ref: ${p['ekqr_txn_id']}', style: const TextStyle(fontSize: 10.5, color: Color(0xFF2563EB))),
+                    if ((p['note'] ?? '').toString().isNotEmpty)
+                      Text('Note: ${p['note']}', style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280))),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (status == 'pending')
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+                              onPressed: () async {
+                                try {
+                                  final r = await AdminApi.instance.verifyPayment(id);
+                                  _toast('Status: ${(r['payment']?['status'] ?? 'checked').toString().toUpperCase()}');
+                                  await _loadAll(silent: true);
+                                } catch (e) {
+                                  _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                                }
+                              },
+                              icon: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const Text('Verify EkQR', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                            ),
+                          ),
+                        if (status == 'pending') const SizedBox(width: 8),
+                        IconButton(
+                          style: IconButton.styleFrom(backgroundColor: const Color(0xFFFEE2E2)),
+                          onPressed: () async {
+                            try {
+                              await AdminApi.instance.deletePayment(id);
+                              _toast('Payment record deleted');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
+                          },
+                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  // ── TAB 3: CONTROL (OTA, RULES, PUSH, ORDERS) ──────────────────────────────
+
+  Widget _buildControlTab() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _subTabBtn('🚀 App & OTA', _controlSubTab == 0, () => setState(() => _controlSubTab = 0)),
+                const SizedBox(width: 6),
+                _subTabBtn('⚙️ Rules', _controlSubTab == 1, () => setState(() => _controlSubTab = 1)),
+                const SizedBox(width: 6),
+                _subTabBtn('🔔 Push', _controlSubTab == 2, () => setState(() => _controlSubTab = 2)),
+                const SizedBox(width: 6),
+                _subTabBtn('📋 Orders', _controlSubTab == 3, () => setState(() => _controlSubTab = 3)),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: _controlSubTab == 0
+              ? _OtaConfigEditor(
+                  config: _config,
+                  onSave: (payload) async {
+                    try {
+                      await AdminApi.instance.updateConfig(payload);
+                      _toast('Live app & OTA settings saved!');
+                      await _loadAll(silent: true);
+                    } catch (e) {
+                      _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                    }
+                  },
+                )
+              : _controlSubTab == 1
+                  ? _buildRulesView()
+                  : _controlSubTab == 2
+                      ? _buildPushView()
+                      : _buildOrdersFeedView(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRulesView() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: _rules.map((r) {
+        return _RuleCardEditor(
+          rule: r,
+          onSave: (key, payload) async {
+            try {
+              await AdminApi.instance.updateRule(key, payload);
+              _toast('${key.toUpperCase()} cloud rule updated!');
+              await _loadAll(silent: true);
+            } catch (e) {
+              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+            }
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildPushView() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        _whiteCard(
+          title: 'Send FCM Push Notification',
+          icon: Icons.campaign_rounded,
+          child: _PushComposer(
+            onSend: (payload) async {
+              try {
+                final res = await AdminApi.instance.sendNotification(payload);
+                final sent = res['pushResult']?['sentCount'] ?? 0;
+                _toast('Push sent to $sent device(s)');
+                await _loadAll(silent: true);
+              } catch (e) {
+                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+              }
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        _whiteCard(
+          title: 'Recent Broadcasts',
+          icon: Icons.history_rounded,
+          child: _notifications.isEmpty
+              ? const Text('No broadcasts sent yet.', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12))
+              : Column(
+                  children: _notifications.take(15).map((n) {
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: const BoxDecoration(
+                        border: Border(bottom: BorderSide(color: Color(0xFFF1F0EC))),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  (n['title'] ?? '').toString(),
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: navyDark),
+                                ),
+                              ),
+                              Text(
+                                '${n['sent_count'] ?? 0} sent',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: greenActive),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text((n['body'] ?? '').toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
+                          Text(
+                            'Target: ${n['target_type']} ${n['target_value'] ?? ''} • ${_fmtDate(n['created_at'])}',
+                            style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOrdersFeedView() {
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+        children: _orders.isEmpty
+            ? [
+                const Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Center(child: Text('No synced orders yet.', style: TextStyle(color: Color(0xFF6B7280)))),
+                ),
+              ]
+            : _orders.map((o) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE7E5DF)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _badgePill((o['platform'] ?? '').toString().toUpperCase(), navyDark),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              (o['display_name'] ?? o['email'] ?? 'Driver').toString(),
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: navyDark),
+                            ),
+                          ),
+                          Text(_fmtDate(o['created_at']), style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280))),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text((o['log_text'] ?? '').toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+                    ],
+                  ),
+                );
+              }).toList(),
+      ),
+    );
+  }
+
+  // ── Modals ─────────────────────────────────────────────────────────────────
+
+  Future<void> _openQuickPushDialog(int userId, String userName) async {
+    final titleCtrl = TextEditingController();
+    final bodyCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Push to $userName', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
+            const SizedBox(height: 8),
+            TextField(controller: bodyCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Message')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+            onPressed: () async {
+              if (titleCtrl.text.trim().isEmpty || bodyCtrl.text.trim().isEmpty) return;
+              try {
+                final res = await AdminApi.instance.sendNotification({
+                  'title': titleCtrl.text.trim(),
+                  'body': bodyCtrl.text.trim(),
+                  'targetType': 'user',
+                  'targetValue': userId.toString(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                _toast('Push sent (${res['pushResult']?['sentCount'] ?? 0} delivered)');
+              } catch (e) {
+                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+              }
+            },
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    titleCtrl.dispose();
+    bodyCtrl.dispose();
+  }
+
+  Future<void> _openGrantPlanModal(String prefillUser) async {
+    final userCtrl = TextEditingController(text: prefillUser);
+    final daysCtrl = TextEditingController(text: '30');
+    final reasonCtrl = TextEditingController();
+    String selectedPlan = 'vip';
+    String mode = 'replace';
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Container(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🎁 Grant Plan to Driver', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navyDark)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: userCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'User ID or Email',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: selectedPlan,
+                  decoration: const InputDecoration(labelText: 'Plan Tier', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'vip', child: Text('VIP')),
+                    DropdownMenuItem(value: 'trial', child: Text('Trial')),
+                    DropdownMenuItem(value: 'free', child: Text('Free (Revoke)')),
+                  ],
+                  onChanged: (v) => setS(() => selectedPlan = v ?? 'vip'),
+                ),
+                if (selectedPlan != 'free') ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    children: [7, 30, 90, 365]
+                        .map((d) => ActionChip(
+                              label: Text('${d}d'),
+                              onPressed: () => setS(() => daysCtrl.text = d.toString()),
+                            ))
+                        .toList(),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: daysCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Duration (Days)', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: mode,
+                    decoration: const InputDecoration(labelText: 'Apply Mode', border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: 'replace', child: Text('Set expiry from today')),
+                      DropdownMenuItem(value: 'extend', child: Text('Extend existing expiry (+days)')),
+                    ],
+                    onChanged: (v) => setS(() => mode = v ?? 'replace'),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: reasonCtrl,
+                  decoration: const InputDecoration(labelText: 'Reason / Note (optional)', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: orangeAccent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final u = userCtrl.text.trim();
+                          final days = int.tryParse(daysCtrl.text.trim()) ?? 0;
+                          if (u.isEmpty || (selectedPlan != 'free' && days < 1)) {
+                            _toast('Enter valid User ID/Email and days', error: true);
+                            return;
+                          }
+                          setS(() => saving = true);
+                          try {
+                            await AdminApi.instance.grantPlan({
+                              'user_id': u,
+                              'plan': selectedPlan,
+                              'days': selectedPlan == 'free' ? 0 : days,
+                              'mode': mode,
+                              'reason': reasonCtrl.text.trim(),
+                            });
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            _toast('Plan updated for $u');
+                            await _loadAll(silent: true);
+                          } catch (e) {
+                            setS(() => saving = false);
+                            _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                          }
+                        },
+                  child: Text(saving ? 'Saving...' : '✅ Apply Plan', style: const TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    userCtrl.dispose();
+    daysCtrl.dispose();
+    reasonCtrl.dispose();
+  }
+
+  Future<void> _openPlanEditorModal(Map<String, dynamic>? existing) async {
+    final isEdit = existing != null;
+    final codeCtrl = TextEditingController(text: isEdit ? (existing['code'] ?? '').toString() : '');
+    final nameCtrl = TextEditingController(text: isEdit ? (existing['name'] ?? '').toString() : '');
+    final priceCtrl = TextEditingController(text: isEdit ? (existing['price_inr'] ?? '99').toString() : '99');
+    final daysCtrl = TextEditingController(text: isEdit ? (existing['duration_days'] ?? '30').toString() : '30');
+    final badgeCtrl = TextEditingController(text: isEdit ? (existing['badge'] ?? '').toString() : '');
+    final sortCtrl = TextEditingController(text: isEdit ? (existing['sort_order'] ?? '1').toString() : '${_plans.length + 1}');
+    final descCtrl = TextEditingController(text: isEdit ? (existing['description'] ?? '').toString() : '');
+    final featCtrl = TextEditingController(text: isEdit ? _toStringList(existing['features']).join('\n') : '');
+    String grantPlan = isEdit ? (existing['grant_plan'] ?? 'vip').toString() : 'vip';
+    bool isActive = isEdit ? existing['is_active'] != false : true;
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Container(
+          height: MediaQuery.of(ctx).size.height * 0.86,
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isEdit ? '✏️ Edit Plan: ${existing['name']}' : '➕ Create New Plan',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navyDark),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListView(
+                  children: [
+                    TextField(
+                      controller: codeCtrl,
+                      readOnly: isEdit,
+                      decoration: const InputDecoration(labelText: 'Plan Code (e.g. vip_monthly)', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(labelText: 'Display Name', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Price (₹ INR)', border: OutlineInputBorder()),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: daysCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Days', border: OutlineInputBorder()),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: grantPlan,
+                            decoration: const InputDecoration(labelText: 'Tier', border: OutlineInputBorder()),
+                            items: const [
+                              DropdownMenuItem(value: 'trial', child: Text('Trial')),
+                              DropdownMenuItem(value: 'vip', child: Text('VIP')),
+                            ],
+                            onChanged: (v) => setS(() => grantPlan = v ?? 'vip'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: badgeCtrl,
+                            decoration: const InputDecoration(labelText: 'Badge (POPULAR)', border: OutlineInputBorder()),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: sortCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Sort Order', border: OutlineInputBorder()),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Active', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                            value: isActive,
+                            onChanged: (v) => setS(() => isActive = v),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: descCtrl,
+                      decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: featCtrl,
+                      maxLines: 4,
+                      decoration: const InputDecoration(labelText: 'Features (one per line)', border: OutlineInputBorder()),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: orangeAccent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setS(() => saving = true);
+                        try {
+                          final payload = {
+                            'code': codeCtrl.text.trim(),
+                            'name': nameCtrl.text.trim(),
+                            'price_inr': num.tryParse(priceCtrl.text.trim()) ?? 0,
+                            'duration_days': int.tryParse(daysCtrl.text.trim()) ?? 30,
+                            'grant_plan': grantPlan,
+                            'badge': badgeCtrl.text.trim(),
+                            'sort_order': int.tryParse(sortCtrl.text.trim()) ?? 1,
+                            'is_active': isActive,
+                            'description': descCtrl.text.trim(),
+                            'features': featCtrl.text
+                                .split('\n')
+                                .map((e) => e.trim())
+                                .where((e) => e.isNotEmpty)
+                                .toList(),
+                          };
+                          if (isEdit) {
+                            final id = int.tryParse((existing['id'] ?? '').toString()) ?? 0;
+                            await AdminApi.instance.updatePlan(id, payload);
+                            _toast('Plan updated!');
+                          } else {
+                            await AdminApi.instance.createPlan(payload);
+                            _toast('Plan created!');
+                          }
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _loadAll(silent: true);
+                        } catch (e) {
+                          setS(() => saving = false);
+                          _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                        }
+                      },
+                child: Text(saving ? 'Saving...' : '💾 Save Plan', style: const TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    codeCtrl.dispose();
+    nameCtrl.dispose();
+    priceCtrl.dispose();
+    daysCtrl.dispose();
+    badgeCtrl.dispose();
+    sortCtrl.dispose();
+    descCtrl.dispose();
+    featCtrl.dispose();
+  }
+
+  // ── Shared UI Helpers ──────────────────────────────────────────────────────
+
+  List<String> _toStringList(dynamic raw) {
+    if (raw is List) return raw.map((e) => e.toString()).where((s) => s.trim().isNotEmpty).toList();
+    return [];
+  }
+
+  Widget _subTabBtn(String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: active ? navyDark : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? orangeAccent : const Color(0xFFE5E7EB)),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w900,
+            color: active ? orangeAccent : navyDark,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _kpiCard(String label, String value, IconData icon, Color accent) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accent.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: accent, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
+                Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: accent)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _whiteCard({required String title, required IconData icon, required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: orangeAccent, size: 19),
+              const SizedBox(width: 7),
+              Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: navyDark)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _kvRow(String k, String v) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFF1F0EC)))),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(k, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: navyDark)),
+          Text(v, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Color(0xFF4B5563))),
+        ],
+      ),
+    );
+  }
+
+  Widget _badgePill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: color)),
+    );
+  }
+
+  Widget _miniChip(String text, {Color? color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bgCream,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color ?? navyDark),
+      ),
+    );
+  }
+
+  Widget _buildBottomNav() {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    return Container(
+      height: 64 + bottomInset,
+      padding: EdgeInsets.only(bottom: bottomInset),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.07), blurRadius: 12, offset: const Offset(0, -3)),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _navBtn(0, Icons.dashboard_rounded, 'Overview'),
+          _navBtn(1, Icons.people_alt_rounded, 'Drivers'),
+          _navBtn(2, Icons.workspace_premium_rounded, 'Plans & Pay'),
+          _navBtn(3, Icons.tune_rounded, 'Control'),
+        ],
+      ),
+    );
+  }
+
+  Widget _navBtn(int idx, IconData icon, String label) {
+    final active = _navIdx == idx;
+    return GestureDetector(
+      onTap: () => setState(() => _navIdx = idx),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? navyDark : Colors.transparent,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: active ? orangeAccent : navyDark, size: 20),
+            const SizedBox(height: 1.5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                color: active ? orangeAccent : navyDark,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Sub-Editors ──────────────────────────────────────────────────────────────
+
+class _PlanGateEditor extends StatefulWidget {
+  final bool initialRequireSub;
+  final String initialFreeLimit;
+  final Future<void> Function(bool reqSub, int freeLimit) onSave;
+
+  const _PlanGateEditor({
+    required this.initialRequireSub,
+    required this.initialFreeLimit,
+    required this.onSave,
+  });
+
+  @override
+  State<_PlanGateEditor> createState() => _PlanGateEditorState();
+}
+
+class _PlanGateEditorState extends State<_PlanGateEditor> {
+  late bool _reqSub;
+  late TextEditingController _limitCtrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reqSub = widget.initialRequireSub;
+    _limitCtrl = TextEditingController(text: widget.initialFreeLimit);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlanGateEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialRequireSub != widget.initialRequireSub) {
+      _reqSub = widget.initialRequireSub;
+    }
+    if (oldWidget.initialFreeLimit != widget.initialFreeLimit) {
+      _limitCtrl.text = widget.initialFreeLimit;
+    }
+  }
+
+  @override
+  void dispose() {
+    _limitCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Require Subscription Plan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+          subtitle: const Text('Enforce paywall / daily free quota in User App', style: TextStyle(fontSize: 11)),
+          value: _reqSub,
+          onChanged: (v) => setState(() => _reqSub = v),
+        ),
+        TextField(
+          controller: _limitCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Free Daily Auto-Accept Limit (0 = block free users)',
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+        ),
+        const SizedBox(height: 10),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+          onPressed: _saving
+              ? null
+              : () async {
+                  setState(() => _saving = true);
+                  await widget.onSave(_reqSub, int.tryParse(_limitCtrl.text.trim()) ?? 0);
+                  if (mounted) setState(() => _saving = false);
+                },
+          child: Text(_saving ? 'Saving...' : 'Save Gate Settings Live', style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
+    );
+  }
+}
+
+class _OtaConfigEditor extends StatefulWidget {
+  final Map<String, dynamic> config;
+  final Future<void> Function(Map<String, dynamic> payload) onSave;
+
+  const _OtaConfigEditor({required this.config, required this.onSave});
+
+  @override
+  State<_OtaConfigEditor> createState() => _OtaConfigEditorState();
+}
+
+class _OtaConfigEditorState extends State<_OtaConfigEditor> {
+  late bool _maint;
+  late bool _force;
+  late bool _annOn;
+  late String _annType;
+  late TextEditingController _maintMsg;
+  late TextEditingController _webUrl;
+  late TextEditingController _minVer;
+  late TextEditingController _latVer;
+  late TextEditingController _latName;
+  late TextEditingController _apkUrl;
+  late TextEditingController _annTitle;
+  late TextEditingController _annBody;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromConfig();
+  }
+
+  void _syncFromConfig() {
+    final c = widget.config;
+    _maint = c['maintenance_mode'] == true;
+    _force = c['force_update'] == true;
+    _annOn = c['announcement_enabled'] == true;
+    _annType = (c['announcement_type'] ?? 'info').toString();
+    if (!['info', 'warning', 'promo'].contains(_annType)) _annType = 'info';
+    _maintMsg = TextEditingController(text: (c['maintenance_message'] ?? '').toString());
+    _webUrl = TextEditingController(text: (c['live_web_url'] ?? '').toString());
+    _minVer = TextEditingController(text: (c['min_app_version_code'] ?? 1).toString());
+    _latVer = TextEditingController(text: (c['latest_app_version_code'] ?? 1).toString());
+    _latName = TextEditingController(text: (c['latest_app_version_name'] ?? '1.0.0').toString());
+    _apkUrl = TextEditingController(text: (c['apk_download_url'] ?? '').toString());
+    _annTitle = TextEditingController(text: (c['announcement_title'] ?? '').toString());
+    _annBody = TextEditingController(text: (c['announcement_body'] ?? '').toString());
+  }
+
+  @override
+  void dispose() {
+    _maintMsg.dispose();
+    _webUrl.dispose();
+    _minVer.dispose();
+    _latVer.dispose();
+    _latName.dispose();
+    _apkUrl.dispose();
+    _annTitle.dispose();
+    _annBody.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E5DF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Live Status & OTA Updater', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Maintenance Mode', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                value: _maint,
+                onChanged: (v) => setState(() => _maint = v),
+              ),
+              TextField(controller: _maintMsg, maxLines: 2, decoration: const InputDecoration(labelText: 'Maintenance Message', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: _minVer, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Min Ver Code', border: OutlineInputBorder()))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: _latVer, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Latest Ver Code', border: OutlineInputBorder()))),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: _latName, decoration: const InputDecoration(labelText: 'Latest Version Name', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: _apkUrl, decoration: const InputDecoration(labelText: 'Direct APK Download URL', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: _webUrl, decoration: const InputDecoration(labelText: 'Live Web URL (optional)', border: OutlineInputBorder())),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Force Update Required', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                value: _force,
+                onChanged: (v) => setState(() => _force = v),
+              ),
+              const Divider(),
+              const Text('Live Announcement Banner', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show Banner in App', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                value: _annOn,
+                onChanged: (v) => setState(() => _annOn = v),
+              ),
+              DropdownButtonFormField<String>(
+                value: _annType,
+                decoration: const InputDecoration(labelText: 'Banner Style', border: OutlineInputBorder()),
+                items: const [
+                  DropdownMenuItem(value: 'info', child: Text('Info (Blue)')),
+                  DropdownMenuItem(value: 'warning', child: Text('Warning (Orange)')),
+                  DropdownMenuItem(value: 'promo', child: Text('Promo (Green)')),
+                ],
+                onChanged: (v) => setState(() => _annType = v ?? 'info'),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: _annTitle, decoration: const InputDecoration(labelText: 'Announcement Title', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: _annBody, maxLines: 2, decoration: const InputDecoration(labelText: 'Announcement Body', border: OutlineInputBorder())),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: orangeAccent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+                onPressed: _saving
+                    ? null
+                    : () async {
+                        setState(() => _saving = true);
+                        await widget.onSave({
+                          'maintenance_mode': _maint,
+                          'maintenance_message': _maintMsg.text,
+                          'live_web_url': _webUrl.text.trim(),
+                          'min_app_version_code': int.tryParse(_minVer.text.trim()) ?? 1,
+                          'latest_app_version_code': int.tryParse(_latVer.text.trim()) ?? 1,
+                          'latest_app_version_name': _latName.text.trim(),
+                          'apk_download_url': _apkUrl.text.trim(),
+                          'force_update': _force,
+                          'announcement_enabled': _annOn,
+                          'announcement_type': _annType,
+                          'announcement_title': _annTitle.text,
+                          'announcement_body': _annBody.text,
+                        });
+                        if (mounted) setState(() => _saving = false);
+                      },
+                child: Text(_saving ? 'Saving...' : 'Save & Push Live to All Apps', style: const TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RuleCardEditor extends StatefulWidget {
+  final Map<String, dynamic> rule;
+  final Future<void> Function(String key, Map<String, dynamic> payload) onSave;
+
+  const _RuleCardEditor({required this.rule, required this.onSave});
+
+  @override
+  State<_RuleCardEditor> createState() => _RuleCardEditorState();
+}
+
+class _RuleCardEditorState extends State<_RuleCardEditor> {
+  late bool _enabled;
+  late String _mode;
+  late TextEditingController _cooldownCtrl;
+  late TextEditingController _pkgCtrl;
+  late TextEditingController _altCtrl;
+  late TextEditingController _acceptCtrl;
+  late TextEditingController _rejectCtrl;
+  bool _saving = false;
+
+  String _joinArr(dynamic v) => v is List ? v.map((e) => e.toString()).join(', ') : (v ?? '').toString();
+
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.rule;
+    _enabled = r['globally_enabled'] != false;
+    _mode = (r['accept_mode'] ?? 'tap').toString() == 'swipe' ? 'swipe' : 'tap';
+    _cooldownCtrl = TextEditingController(text: (r['cooldown_ms'] ?? 2500).toString());
+    _pkgCtrl = TextEditingController(text: (r['default_package'] ?? '').toString());
+    _altCtrl = TextEditingController(text: _joinArr(r['alt_packages']));
+    _acceptCtrl = TextEditingController(text: _joinArr(r['accept_keywords']));
+    _rejectCtrl = TextEditingController(text: _joinArr(r['reject_keywords']));
+  }
+
+  @override
+  void dispose() {
+    _cooldownCtrl.dispose();
+    _pkgCtrl.dispose();
+    _altCtrl.dispose();
+    _acceptCtrl.dispose();
+    _rejectCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final key = (widget.rule['key_name'] ?? '').toString();
+    final title = (widget.rule['display_name'] ?? key).toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('$title ($key)', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navyDark)),
+              ),
+              Switch(value: _enabled, onChanged: (v) => setState(() => _enabled = v)),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: _mode,
+                  decoration: const InputDecoration(labelText: 'Mode', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'tap', child: Text('Tap')),
+                    DropdownMenuItem(value: 'swipe', child: Text('Swipe')),
+                  ],
+                  onChanged: (v) => setState(() => _mode = v ?? 'tap'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _cooldownCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Cooldown (ms)', border: OutlineInputBorder()),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(controller: _pkgCtrl, decoration: const InputDecoration(labelText: 'Default Package', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _altCtrl, decoration: const InputDecoration(labelText: 'Alt Packages (comma)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _acceptCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Accept Keywords (comma)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _rejectCtrl, decoration: const InputDecoration(labelText: 'Reject Keywords (comma)', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+            onPressed: _saving
+                ? null
+                : () async {
+                    setState(() => _saving = true);
+                    await widget.onSave(key, {
+                      'globally_enabled': _enabled,
+                      'accept_mode': _mode,
+                      'cooldown_ms': int.tryParse(_cooldownCtrl.text.trim()) ?? 2500,
+                      'default_package': _pkgCtrl.text.trim(),
+                      'alt_packages': _altCtrl.text,
+                      'accept_keywords': _acceptCtrl.text,
+                      'reject_keywords': _rejectCtrl.text,
+                    });
+                    if (mounted) setState(() => _saving = false);
+                  },
+            child: Text(_saving ? 'Saving...' : 'Save $title Rule', style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PushComposer extends StatefulWidget {
+  final Future<void> Function(Map<String, dynamic> payload) onSend;
+  const _PushComposer({required this.onSend});
+
+  @override
+  State<_PushComposer> createState() => _PushComposerState();
+}
+
+class _PushComposerState extends State<_PushComposer> {
+  final _titleCtrl = TextEditingController();
+  final _bodyCtrl = TextEditingController();
+  final _targetValCtrl = TextEditingController();
+  String _targetType = 'all';
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _bodyCtrl.dispose();
+    _targetValCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(controller: _titleCtrl, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder())),
+        const SizedBox(height: 8),
+        TextField(controller: _bodyCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Message Body', border: OutlineInputBorder())),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: _targetType,
+          decoration: const InputDecoration(labelText: 'Target Audience', border: OutlineInputBorder()),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('All Active Drivers')),
+            DropdownMenuItem(value: 'plan', child: Text('By Plan (free / trial / vip)')),
+            DropdownMenuItem(value: 'user', child: Text('Specific User ID')),
+          ],
+          onChanged: (v) => setState(() => _targetType = v ?? 'all'),
+        ),
+        if (_targetType != 'all') ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _targetValCtrl,
+            decoration: InputDecoration(
+              labelText: _targetType == 'plan' ? 'Plan (free, trial, vip)' : 'Driver User ID',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+          onPressed: _sending
+              ? null
+              : () async {
+                  if (_titleCtrl.text.trim().isEmpty || _bodyCtrl.text.trim().isEmpty) return;
+                  setState(() => _sending = true);
+                  await widget.onSend({
+                    'title': _titleCtrl.text.trim(),
+                    'body': _bodyCtrl.text.trim(),
+                    'targetType': _targetType,
+                    'targetValue': _targetValCtrl.text.trim(),
+                  });
+                  _titleCtrl.clear();
+                  _bodyCtrl.clear();
+                  if (mounted) setState(() => _sending = false);
+                },
+          icon: const Icon(Icons.send_rounded, size: 18),
+          label: Text(_sending ? 'Sending...' : 'Send Push Notification Now', style: const TextStyle(fontWeight: FontWeight.w900)),
+        ),
+      ],
+    );
+  }
+}
