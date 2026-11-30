@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -2004,6 +2005,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   final Map<String, TextEditingController> _locControllers = {};
   bool _updateDialogShown = false;
   bool _updateDialogOpen = false;
+  bool _nearExpiryPromptShown = false;
 
   List<PlatformConfig> get _globallyEnabledPlatforms {
     final cloud = RidovexaCloudService.instance;
@@ -2072,6 +2074,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _enforceSubscriptionGate();
       setState(() {});
       _maybeShowUpdateDialog();
+      _maybePromptNearExpiryPlans();
     };
     RidovexaCloudService.instance.onForegroundPush = (title, body) {
       if (!mounted) return;
@@ -2088,18 +2091,37 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     _initializeApp();
     _checkSystemPermissions();
-    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      _refreshLiveStats();
-      _checkSystemPermissions();
-      _enforceSubscriptionGate();
+    _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _pollTick++;
-      if (_pollTick % 10 == 0) {
-        RidovexaCloudService.instance.syncStatsToBackend();
+      final cloud = RidovexaCloudService.instance;
+      if (_pollTick % 2 == 0) {
+        _refreshLiveStats();
+        _checkSystemPermissions();
       }
-      if (_pollTick % 15 == 0) {
-        RidovexaCloudService.instance.refreshBootstrap();
+      _enforceSubscriptionGate();
+      if (mounted && cloud.canUseAutoAccept && cloud.planExpiresAt != null) {
+        setState(() {});
+      }
+      if (_pollTick % 20 == 0) {
+        cloud.syncStatsToBackend();
+      }
+      if (_pollTick % 30 == 0) {
+        cloud.refreshBootstrap();
       }
     });
+  }
+
+  void _maybePromptNearExpiryPlans() {
+    final cloud = RidovexaCloudService.instance;
+    if (_nearExpiryPromptShown || _updateDialogOpen || cloud.hasUpdateAvailable) return;
+    if (cloud.isNearExpiry && !cloud.isMaintenanceMode && !cloud.isUserBlocked) {
+      _nearExpiryPromptShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showSubscriptionPlansSheet();
+        }
+      });
+    }
   }
 
   void _enforceSubscriptionGate() {
@@ -3876,6 +3898,75 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ),
           ),
+          if (cloud.isSignedIn && cloud.subscriptionPlans.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _buildInlinePlansQuickStrip(cloud),
+          ],
+        ] else if (cloud.planExpiresAt != null) ...[
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: _showSubscriptionPlansSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: cloud.isNearExpiry ? const Color(0xFFFFF8E1) : const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: cloud.isNearExpiry
+                      ? orangeAccent.withOpacity(0.7)
+                      : greenActive.withOpacity(0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        cloud.isNearExpiry ? Icons.warning_amber_rounded : Icons.timer_rounded,
+                        color: cloud.isNearExpiry ? orangeAccent : greenActive,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          cloud.isNearExpiry
+                              ? 'Expiring Soon • ${cloud.formattedRemainingClock} left'
+                              : '${cloud.userPlan.toUpperCase()} Active • ${cloud.formattedRemainingClock} left',
+                          style: TextStyle(
+                            fontSize: 11.8,
+                            fontWeight: FontWeight.w900,
+                            color: cloud.isNearExpiry ? const Color(0xFFB45309) : navyDark,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                        decoration: BoxDecoration(
+                          color: cloud.isNearExpiry ? orangeAccent : navyDark,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          cloud.isNearExpiry ? 'Renew Plans' : 'Details',
+                          style: const TextStyle(color: Colors.white, fontSize: 10.2, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${cloud.planDisplayOrigin} • Expires: ${cloud.formattedExpiryDateTime}',
+                    style: const TextStyle(fontSize: 10.4, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (cloud.isNearExpiry && cloud.subscriptionPlans.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _buildInlinePlansQuickStrip(cloud),
+          ],
         ],
         const SizedBox(height: 8),
         _buildQuickLaunchAppsCard(),
@@ -5134,72 +5225,680 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
+  Widget _buildInlinePlansQuickStrip(RidovexaCloudService cloud) {
+    final plans = cloud.subscriptionPlans;
+    if (plans.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 82,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: plans.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, idx) {
+          final p = plans[idx];
+          final name = (p['name'] ?? p['code'] ?? 'Plan').toString();
+          final badge = (p['badge'] ?? '').toString();
+          final priceNum = num.tryParse((p['price_inr'] ?? '0').toString()) ?? 0;
+          final priceLabel = priceNum % 1 == 0 ? priceNum.toInt().toString() : priceNum.toStringAsFixed(0);
+          final days = int.tryParse((p['duration_days'] ?? '30').toString()) ?? 30;
+          final isVip = (p['grant_plan'] ?? '') == 'vip';
+          return GestureDetector(
+            onTap: _showSubscriptionPlansSheet,
+            child: Container(
+              width: 148,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: isVip ? navyDark : Colors.white,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: isVip ? orangeAccent : const Color(0xFFE5E7EB),
+                  width: isVip ? 1.4 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            color: isVip ? Colors.white : navyDark,
+                          ),
+                        ),
+                      ),
+                      if (badge.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: orangeAccent.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            badge.toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                              color: orangeAccent,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '₹$priceLabel',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: isVip ? orangeAccent : navyDark,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          '/ ${days}d',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: isVip ? Colors.white70 : const Color(0xFF6B7280),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Unlimited • Tap to Buy',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: isVip ? const Color(0xFF93C5FD) : greenActive,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildProfileTab() {
+    final cloud = RidovexaCloudService.instance;
+    final user = cloud.remoteUser;
+    final hasPlan = cloud.canUseAutoAccept;
+    final isFreeOrExpired = !hasPlan || cloud.userPlan == 'free' || cloud.isPlanExpiredLocally;
+    final effectivePlan = isFreeOrExpired ? 'FREE' : cloud.userPlan.toUpperCase();
+    final photoStatus = (user?['photo_status'] ?? 'pending').toString().toUpperCase();
     final localizedApps = _visiblePlatforms
         .map((e) => AppLang.platformName(_lang, e.keyName))
         .join(', ');
+    final showInlinePlans = !hasPlan || cloud.isNearExpiry;
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
       children: [
-        // 0. RIDOVEXA Brand Card
+        // 1. Driver Profile Identity Hero Card
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: navyDark,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: orangeAccent.withOpacity(0.55), width: 1.2),
+            gradient: const LinearGradient(
+              colors: [navyDark, Color(0xFF1F3B61)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: orangeAccent.withOpacity(0.45), width: 1.2),
             boxShadow: [
               BoxShadow(
-                color: navyDark.withOpacity(0.14),
+                color: navyDark.withOpacity(0.18),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: user == null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const _RidovexaLogoBadge(size: 48),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Welcome to RIDOVEXA',
+                                style: TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w900),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Sign in with Google to activate plan & auto accept',
+                                style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: orangeAccent,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      onPressed: () async {
+                        final res = await cloud.signInWithGoogle();
+                        if (!mounted) return;
+                        setState(() {});
+                        if (res['ok'] != true) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: navyDark,
+                              behavior: SnackBarBehavior.floating,
+                              content: Text((res['error'] ?? 'Google login failed').toString()),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.login_rounded, size: 20),
+                      label: const Text('Sign in with Google', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: photoStatus == 'APPROVED' ? greenActive : orangeAccent,
+                              width: 2,
+                            ),
+                          ),
+                          child: CircleAvatar(
+                            radius: 28,
+                            backgroundColor: Colors.white12,
+                            backgroundImage: (user['photo_url'] ?? '').toString().isNotEmpty
+                                ? NetworkImage(user['photo_url'].toString())
+                                : null,
+                            child: (user['photo_url'] ?? '').toString().isEmpty
+                                ? const Icon(Icons.person_rounded, color: Colors.white, size: 28)
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      (user['display_name'] ?? 'Driver').toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: photoStatus == 'APPROVED'
+                                          ? greenActive.withOpacity(0.22)
+                                          : orangeAccent.withOpacity(0.22),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: photoStatus == 'APPROVED' ? greenActive : orangeAccent,
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      photoStatus == 'APPROVED' ? '✓ Verified' : photoStatus,
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: photoStatus == 'APPROVED'
+                                            ? const Color(0xFF86EFAC)
+                                            : const Color(0xFFFDBA74),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                (user['email'] ?? '').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                              ),
+                              if ((user['mobile'] ?? '').toString().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '📱 ${user['mobile']}',
+                                    style: const TextStyle(
+                                      color: Color(0xFF93C5FD),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Sign Out',
+                          onPressed: () async {
+                            await cloud.signOut();
+                            if (mounted) setState(() {});
+                          },
+                          icon: const Icon(Icons.logout_rounded, color: Color(0xFFFCA5A5), size: 21),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 11),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_currentVehicleInfo.icon, color: orangeAccent, size: 14),
+                              const SizedBox(width: 5),
+                              Text(
+                                AppLang.vehicleLabel(_lang, _selectedVehicleId),
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (cloud.referralCode.isNotEmpty)
+                          GestureDetector(
+                            onTap: () {
+                              Clipboard.setData(ClipboardData(text: cloud.referralCode));
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: greenActive,
+                                    behavior: SnackBarBehavior.floating,
+                                    content: Text('Referral Code ${cloud.referralCode} copied! (${cloud.referralCount} joined)'),
+                                  ),
+                                );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: orangeAccent.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: orangeAccent.withOpacity(0.45)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.card_giftcard_rounded, color: orangeAccent, size: 14),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Ref: ${cloud.referralCode} 📋',
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 12),
+
+        // 2. Real-Time Plan & Key Expiry Countdown Card
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isFreeOrExpired
+                  ? Colors.red.withOpacity(0.35)
+                  : cloud.isNearExpiry
+                      ? orangeAccent
+                      : greenActive.withOpacity(0.45),
+              width: 1.4,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.035),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
             ],
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _RidovexaLogoBadge(size: 54),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _RidovexaWordmark(
-                      fontSize: 20,
-                      letterSpacing: 1.0,
-                      onDark: true,
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isFreeOrExpired
+                          ? const Color(0xFFFEE2E2)
+                          : cloud.isNearExpiry
+                              ? const Color(0xFFFFF3E0)
+                              : const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(11),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      AppLang.tr(_lang, 'smart_dispatch'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
+                    child: Icon(
+                      isFreeOrExpired
+                          ? Icons.lock_clock_rounded
+                          : cloud.isNearExpiry
+                              ? Icons.warning_amber_rounded
+                              : Icons.verified_rounded,
+                      color: isFreeOrExpired
+                          ? Colors.red
+                          : cloud.isNearExpiry
+                              ? orangeAccent
+                              : greenActive,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isFreeOrExpired
+                              ? 'NO ACTIVE PLAN • LOCKED'
+                              : '$effectivePlan PLAN • UNLIMITED ORDERS',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                            color: navyDark,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isFreeOrExpired
+                              ? 'Activate a plan or key to unlock all toggles'
+                              : 'Source: ${cloud.planDisplayOrigin}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isFreeOrExpired ? const Color(0xFFB91C1C) : const Color(0xFF4B5563),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                    decoration: BoxDecoration(
+                      color: isFreeOrExpired
+                          ? Colors.red
+                          : cloud.isNearExpiry
+                              ? orangeAccent
+                              : greenActive,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      isFreeOrExpired
+                          ? 'INACTIVE'
+                          : cloud.isNearExpiry
+                              ? 'EXPIRING'
+                              : 'ACTIVE',
+                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
+              ),
+              if (!isFreeOrExpired && cloud.planExpiresAt != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cloud.isNearExpiry ? const Color(0xFFFFF8E1) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: cloud.isNearExpiry ? orangeAccent.withOpacity(0.4) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'REAL-TIME TIME LEFT',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF64748B),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          Text(
+                            '∞ Unlimited Orders',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: greenActive,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '⏳ ${cloud.formattedRemainingClock}',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: cloud.isNearExpiry ? const Color(0xFFD97706) : navyDark,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: cloud.planProgressFraction,
+                          minHeight: 6,
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            cloud.isNearExpiry ? orangeAccent : greenActive,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Valid Till: ${cloud.formattedExpiryDateTime}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 11),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: orangeAccent,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      onPressed: _showSubscriptionPlansSheet,
+                      icon: const Icon(Icons.workspace_premium_rounded, size: 18),
+                      label: Text(
+                        isFreeOrExpired ? 'View All Plans ⚡' : (cloud.isNearExpiry ? 'Renew Plan Now ⚡' : 'Extend / Plans'),
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
                       ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: navyDark,
+                      side: const BorderSide(color: navyDark),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                    ),
+                    onPressed: _showSubscriptionPlansSheet,
+                    icon: const Icon(Icons.vpn_key_rounded, color: orangeAccent, size: 17),
+                    label: const Text('Use Key', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                ],
+              ),
+              if (showInlinePlans && cloud.subscriptionPlans.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+                Text(
+                  cloud.isNearExpiry
+                      ? '⚠️ Plan Expiring Soon — All Plans Ready to Renew:'
+                      : '⚡ Available Unlimited Plans:',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: navyDark),
                 ),
+                const SizedBox(height: 8),
+                _buildInlinePlansQuickStrip(cloud),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 3. Account & Services Menu (Clean List Rows)
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE7E5DF)),
+          ),
+          child: Column(
+            children: [
+              _buildProfileMenuTile(
+                icon: _currentVehicleInfo.icon,
+                iconBg: const Color(0xFFFDECD8),
+                iconColor: orangeAccent,
+                title: 'Vehicle & Driver Apps',
+                subtitle: '${AppLang.vehicleLabel(_lang, _selectedVehicleId)} • $localizedApps',
+                trailingText: AppLang.tr(_lang, 'change_btn'),
+                onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
+              ),
+              const Divider(height: 1, indent: 56),
+              _buildProfileMenuTile(
+                icon: Icons.support_agent_rounded,
+                iconBg: const Color(0xFFE3F0FF),
+                iconColor: navyDark,
+                title: 'Help & Support Center',
+                subtitle: 'Create support ticket or check admin reply',
+                onTap: _showSupportTicketsSheet,
+              ),
+              if (cloud.isSignedIn && cloud.referralCode.isNotEmpty) ...[
+                const Divider(height: 1, indent: 56),
+                _buildProfileMenuTile(
+                  icon: Icons.share_rounded,
+                  iconBg: const Color(0xFFE8F5E9),
+                  iconColor: greenActive,
+                  title: 'Refer Drivers & Earn Free Days',
+                  subtitle: 'Your Code: ${cloud.referralCode} • ${cloud.referralCount} friends joined',
+                  trailingText: 'Copy',
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: cloud.referralCode));
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          backgroundColor: greenActive,
+                          behavior: SnackBarBehavior.floating,
+                          content: Text('Referral Code ${cloud.referralCode} copied!'),
+                        ),
+                      );
+                  },
+                ),
+              ],
+              const Divider(height: 1, indent: 56),
+              _buildProfileMenuTile(
+                icon: Icons.accessibility_new_rounded,
+                iconBg: const Color(0xFFEFF6FF),
+                iconColor: navyDark,
+                title: AppLang.tr(_lang, 'perm_acc_title'),
+                subtitle: !hasPlan
+                    ? 'Paused (Plan required)'
+                    : (_accessibilityEnabled ? AppLang.tr(_lang, 'perm_acc_on') : AppLang.tr(_lang, 'perm_acc_off')),
+                trailingText: !hasPlan ? 'Locked' : (_accessibilityEnabled ? 'ON' : 'Enable'),
+                onTap: () {
+                  if (!hasPlan) {
+                    _promptPlanRequired('Activate a plan first to use Auto Accept Service.');
+                    return;
+                  }
+                  _channel.invokeMethod('openAccessibilitySettings');
+                },
+              ),
+              const Divider(height: 1, indent: 56),
+              _buildProfileMenuTile(
+                icon: Icons.battery_saver_rounded,
+                iconBg: const Color(0xFFFFF3E0),
+                iconColor: orangeAccent,
+                title: AppLang.tr(_lang, 'perm_bat_title'),
+                subtitle: _batteryIgnored ? AppLang.tr(_lang, 'perm_bat_on') : AppLang.tr(_lang, 'perm_bat_off'),
+                trailingText: _batteryIgnored ? 'OK' : AppLang.tr(_lang, 'allow_btn'),
+                onTap: () => _channel.invokeMethod('requestIgnoreBatteryOptimization'),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
 
-        // 0.5 Google Account & Live Cloud Sync Card
-        _buildCloudAccountCard(),
-        const SizedBox(height: 12),
-
-        // 1. Multi-Language Card inside Profile/Settings
+        // 4. App Language Selector (Compact Card)
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: const Color(0xFFE7E5DF)),
           ),
           child: Column(
@@ -5207,75 +5906,43 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             children: [
               Row(
                 children: [
-                  const Icon(Icons.translate_rounded, color: orangeAccent, size: 20),
-                  const SizedBox(width: 8),
+                  const Icon(Icons.translate_rounded, color: orangeAccent, size: 19),
+                  const SizedBox(width: 7),
                   Text(
                     AppLang.tr(_lang, 'profile_lang_title'),
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: navyDark,
-                    ),
+                    style: const TextStyle(fontSize: 13.8, fontWeight: FontWeight.w900, color: navyDark),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                childAspectRatio: 3.1,
+              const SizedBox(height: 9),
+              Row(
                 children: AppLang.supportedLanguages.map((item) {
                   final code = item['code']!;
                   final active = _lang == code;
-                  return GestureDetector(
-                    onTap: () => _setLanguage(code),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: active ? navyDark : bgCream,
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(
-                          color: active ? orangeAccent : const Color(0xFFE2DFD7),
-                          width: active ? 1.5 : 1,
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: GestureDetector(
+                        onTap: () => _setLanguage(code),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: active ? navyDark : bgCream,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: active ? orangeAccent : const Color(0xFFE2DFD7)),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            item['native']!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: active ? Colors.white : navyDark,
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              color: active ? orangeAccent : Colors.white,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              item['badge']!,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w900,
-                                color: active ? Colors.white : navyDark,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item['native']!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: active ? Colors.white : navyDark,
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   );
@@ -5286,207 +5953,77 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ),
         const SizedBox(height: 12),
 
-        // 2. Selected Apps & Vehicle Card
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE7E5DF)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppLang.tr(_lang, 'profile_setup_title'),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: navyDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFFDECD8),
-                  child: Icon(_currentVehicleInfo.icon, color: orangeAccent),
-                ),
-                title: Text(
-                  AppLang.vehicleLabel(_lang, _selectedVehicleId),
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  AppLang.appsListLabel(_lang, localizedApps),
-                  style: const TextStyle(fontSize: 11.5),
-                ),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
-                  onPressed: () => _showOnboardingSetupPopup(isFirstTime: false),
-                  child: Text(AppLang.tr(_lang, 'change_btn')),
-                ),
-              ),
-            ],
-          ),
-        ),
+        // 5. Quick Launch Driver Apps (Compact Row)
+        _buildQuickLaunchAppsCard(),
         const SizedBox(height: 12),
 
-        // 3. Permissions Card
+        // 6. Cloud Sync & App Updates Footer
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE7E5DF)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(
-                AppLang.tr(_lang, 'profile_perm_title'),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: navyDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFE3F0FF),
-                  child: Icon(Icons.accessibility_new_rounded, color: navyDark),
-                ),
-                title: Text(
-                  AppLang.tr(_lang, 'perm_acc_title'),
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  _accessibilityEnabled
-                      ? AppLang.tr(_lang, 'perm_acc_on')
-                      : AppLang.tr(_lang, 'perm_acc_off'),
-                  style: const TextStyle(fontSize: 11.5),
-                ),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
-                  onPressed: () => _channel.invokeMethod('openAccessibilitySettings'),
-                  child: Text(AppLang.tr(_lang, 'open_btn')),
-                ),
-              ),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFFDECD8),
-                  child: Icon(Icons.battery_saver_rounded, color: orangeAccent),
-                ),
-                title: Text(
-                  AppLang.tr(_lang, 'perm_bat_title'),
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                ),
-                subtitle: Text(
-                  _batteryIgnored
-                      ? AppLang.tr(_lang, 'perm_bat_on')
-                      : AppLang.tr(_lang, 'perm_bat_off'),
-                  style: const TextStyle(fontSize: 11.5),
-                ),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
-                  onPressed: () => _channel.invokeMethod('requestIgnoreBatteryOptimization'),
-                  child: Text(AppLang.tr(_lang, 'allow_btn')),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 4. Direct Open Driver Apps Card (no package IDs shown)
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE7E5DF)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.rocket_launch_rounded, color: orangeAccent, size: 19),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      AppLang.tr(_lang, 'quick_open_apps'),
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: navyDark,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'RIDOVEXA v${cloud.appVersionName}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: navyDark),
+                    ),
+                    Text(
+                      cloud.lastBootstrapOk ? 'Cloud Sync: Connected Live' : 'Cloud Sync: Offline Cache',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: cloud.lastBootstrapOk ? greenActive : const Color(0xFF6B7280),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-              ..._globallyEnabledPlatforms.map((p) {
-                final installed = _installedApps[p.keyName] ?? false;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: bgCream,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE7E5DF)),
-                  ),
-                  child: Row(
-                    children: [
-                      _buildPlatformGlyph(p, isSelected: false, size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppLang.platformName(_lang, p.keyName),
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: navyDark,
-                              ),
-                            ),
-                            Text(
-                              AppLang.platformSummary(_lang, p.keyName),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                color: Color(0xFF5E6D82),
-                              ),
-                            ),
-                          ],
-                        ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: navyDark,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                ),
+                onPressed: () async {
+                  final ok = await cloud.refreshBootstrap();
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        backgroundColor: ok ? greenActive : navyDark,
+                        behavior: SnackBarBehavior.floating,
+                        content: Text(ok ? 'Synced live with RIDOVEXA cloud' : 'Server unreachable — using local settings'),
                       ),
-                      const SizedBox(width: 8),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: installed ? greenActive : navyDark,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: () => _launchDriverApp(p),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                        label: Text(
-                          AppLang.tr(_lang, 'open_btn'),
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
+                    );
+                },
+                child: const Text('Sync', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
+              ),
+              const SizedBox(width: 6),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: cloud.hasUpdateAvailable ? orangeAccent : navyDark,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                ),
+                onPressed: () async {
+                  await cloud.refreshBootstrap();
+                  if (mounted) _maybeShowUpdateDialog(manual: true);
+                },
+                child: Text(
+                  cloud.hasUpdateAvailable ? 'Update!' : 'Check Update',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+                ),
+              ),
             ],
           ),
         ),
@@ -5494,291 +6031,48 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildCloudAccountCard() {
-    final cloud = RidovexaCloudService.instance;
-    final user = cloud.remoteUser;
-    final effectivePlan = (cloud.isPlanExpiredLocally || cloud.userPlan == 'free')
-        ? 'FREE'
-        : cloud.userPlan.toUpperCase();
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE7E5DF)),
+  Widget _buildProfileMenuTile({
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    String? trailingText,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(11)),
+        child: Icon(icon, color: iconColor, size: 20),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.cloud_done_rounded, color: orangeAccent, size: 20),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Account & App Updates',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: navyDark,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: cloud.lastBootstrapOk
-                      ? const Color(0xFFE8F5E9)
-                      : const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'v${cloud.appVersionName} • ${cloud.lastBootstrapOk ? 'Live' : 'Local'}',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: cloud.lastBootstrapOk ? greenActive : const Color(0xFF6B7280),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (user != null)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: const Color(0xFFE3F0FF),
-                backgroundImage: (user['photo_url'] ?? '').toString().isNotEmpty
-                    ? NetworkImage(user['photo_url'].toString())
-                    : null,
-                child: (user['photo_url'] ?? '').toString().isEmpty
-                    ? const Icon(Icons.person_rounded, color: navyDark)
-                    : null,
-              ),
-              title: Text(
-                (user['display_name'] ?? 'Driver').toString(),
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    cloud.planExpiresAt != null && !cloud.isPlanExpiredLocally && cloud.userPlan != 'free'
-                        ? '${user['email'] ?? ''} • $effectivePlan (${cloud.planRemainingDays}d left)'
-                        : '${user['email'] ?? ''} • Plan: $effectivePlan',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  if ((user['mobile'] ?? '').toString().isNotEmpty || (user['photo_status'] ?? '') != 'none')
-                    Text(
-                      '${(user['mobile'] ?? '').toString().isNotEmpty ? '📱 ${user['mobile']}  •  ' : ''}Photo: ${(user['photo_status'] ?? 'pending').toString().toUpperCase()}',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: (user['photo_status'] ?? '') == 'approved' ? greenActive : orangeAccent,
-                      ),
-                    ),
-                ],
-              ),
-              trailing: TextButton(
-                onPressed: () async {
-                  await cloud.signOut();
-                  if (mounted) setState(() {});
-                },
-                child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
-              ),
-            )
-          else
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: navyDark,
-                  side: const BorderSide(color: Color(0xFFD1D5DB)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                ),
-                onPressed: () async {
-                  final res = await cloud.signInWithGoogle();
-                  if (mounted) {
-                    setState(() {});
-                    if (res['ok'] != true) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: navyDark,
-                          behavior: SnackBarBehavior.floating,
-                          content: Text((res['error'] ?? 'Google login failed').toString()),
-                        ),
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.login_rounded, color: orangeAccent, size: 20),
-                label: const Text(
-                  'Sign in with Google',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-          if (!cloud.canUseAutoAccept) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark),
+      ),
+      subtitle: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+      ),
+      trailing: trailingText != null
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF3E0),
-                borderRadius: BorderRadius.circular(10),
+                color: bgCream,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2DFD7)),
               ),
               child: Text(
-                !cloud.isSignedIn
-                    ? 'Please sign in with Google and activate a plan to use auto-accept services.'
-                    : 'No active plan or plan expired — Upgrade with UPI or redeem an activation key.',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFFE65100),
-                ),
+                trailingText,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: navyDark),
               ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: orangeAccent,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-              onPressed: _showSubscriptionPlansSheet,
-              icon: const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 19),
-              label: Text(
-                (cloud.userPlan == 'free' || cloud.isPlanExpiredLocally)
-                    ? 'Upgrade Plan with UPI ⚡'
-                    : 'Manage / Extend $effectivePlan (${cloud.planRemainingDays}d left)',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.8),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              if (cloud.isSignedIn && cloud.referralCode.isNotEmpty)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: navyDark,
-                      side: const BorderSide(color: Color(0xFFD1D5DB)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: cloud.referralCode));
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            backgroundColor: greenActive,
-                            behavior: SnackBarBehavior.floating,
-                            content: Text('Referral Code copied: ${cloud.referralCode} (${cloud.referralCount} joined)'),
-                          ),
-                        );
-                    },
-                    icon: const Icon(Icons.share_rounded, color: orangeAccent, size: 17),
-                    label: Text(
-                      'Ref: ${cloud.referralCode}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
-                    ),
-                  ),
-                ),
-              if (cloud.isSignedIn && cloud.referralCode.isNotEmpty) const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: navyDark,
-                    side: const BorderSide(color: Color(0xFFD1D5DB)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: _showSupportTicketsSheet,
-                  icon: const Icon(Icons.support_agent_rounded, color: orangeAccent, size: 17),
-                  label: const Text(
-                    'Help & Support',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: navyDark,
-                    side: const BorderSide(color: Color(0xFFD1D5DB)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: () async {
-                    final ok = await cloud.refreshBootstrap();
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        SnackBar(
-                          backgroundColor: ok ? greenActive : navyDark,
-                          behavior: SnackBarBehavior.floating,
-                          content: Text(
-                            ok
-                                ? 'Cloud rules synced with RIDOVEXA server'
-                                : 'Using local settings (server unreachable)',
-                          ),
-                        ),
-                      );
-                  },
-                  icon: const Icon(Icons.sync_rounded, color: navyDark, size: 17),
-                  label: const Text(
-                    'Sync Cloud',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: cloud.hasUpdateAvailable ? orangeAccent : navyDark,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: () async {
-                    await cloud.refreshBootstrap();
-                    if (mounted) {
-                      _maybeShowUpdateDialog(manual: true);
-                    }
-                  },
-                  icon: Icon(
-                    Icons.system_update_rounded,
-                    color: cloud.hasUpdateAvailable ? Colors.white : orangeAccent,
-                    size: 17,
-                  ),
-                  label: Text(
-                    cloud.hasUpdateAvailable ? 'Update Now' : 'Check Update',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+            )
+          : const Icon(Icons.chevron_right_rounded, color: Color(0xFF9CA3AF)),
     );
   }
 
@@ -6022,11 +6316,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     msgCtrl.dispose();
   }
 
-  String _formatDateShort(DateTime dt) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}';
-  }
-
   Future<void> _showSubscriptionPlansSheet() async {
     final cloud = RidovexaCloudService.instance;
     final prefs = await SharedPreferences.getInstance();
@@ -6044,6 +6333,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     bool historyLoaded = false;
     String? creatingPlanCode;
     String? inlineError;
+    Timer? sheetTicker;
 
     if (!mounted) return;
     await showModalBottomSheet(
@@ -6053,6 +6343,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            sheetTicker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+              if (sheetCtx.mounted && cloud.canUseAutoAccept && cloud.planExpiresAt != null) {
+                setSheetState(() {});
+              }
+            });
             if (!historyLoaded && cloud.isSignedIn) {
               historyLoaded = true;
               cloud.fetchMyPayments().then((list) {
@@ -6231,12 +6526,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'CURRENT PLAN: $currentPlan',
+                                      exp != null && currentPlan != 'FREE'
+                                          ? 'CURRENT PLAN: $currentPlan • ⏳ ${cloud.formattedRemainingClock}'
+                                          : 'CURRENT PLAN: $currentPlan',
                                       style: const TextStyle(
                                         color: orangeAccent,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: 0.4,
+                                        fontFeatures: [FontFeature.tabularFigures()],
                                       ),
                                     ),
                                     const SizedBox(height: 3),
@@ -6244,13 +6542,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       !cloud.isSignedIn
                                           ? 'Sign in with Google to link your subscription'
                                           : exp != null && currentPlan != 'FREE'
-                                              ? 'Active until ${_formatDateShort(exp)} (${cloud.planRemainingDays} days left)'
+                                              ? '${cloud.planDisplayOrigin}\nValid till: ${cloud.formattedExpiryDateTime} • Unlimited Orders'
                                               : cloud.requireSubscription
-                                                  ? (cloud.freeDailyLimit > 0
-                                                      ? 'Today Free Usage: ${cloud.todayAcceptedCount}/${cloud.freeDailyLimit} orders'
-                                                      : 'Plan inactive/expired — Purchase below or redeem key')
-                                                  : 'All features active on ${cloud.remoteUser?['email'] ?? 'Account'}',
-                                      style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                                                  ? 'Plan inactive / expired — Activate an Unlimited plan or key below'
+                                                  : 'Unlimited orders active on ${cloud.remoteUser?['email'] ?? 'Account'}',
+                                      style: const TextStyle(color: Colors.white70, fontSize: 11.3, height: 1.3),
                                     ),
                                   ],
                                 ),
@@ -6600,6 +6896,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         );
       },
     );
+    sheetTicker?.cancel();
     mobileController.dispose();
     keyController.dispose();
   }

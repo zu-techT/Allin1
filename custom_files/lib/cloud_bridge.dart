@@ -51,28 +51,93 @@ class RidovexaCloudService {
 
   String get userPlan => (remoteUser?['plan'] ?? 'free').toString().trim().toLowerCase();
 
+  DateTime? get planStartedAt {
+    final raw = remoteUser?['plan_started_at']?.toString() ?? '';
+    if (raw.isEmpty) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
   DateTime? get planExpiresAt {
     final raw = remoteUser?['plan_expires_at']?.toString() ?? '';
     if (raw.isEmpty) return null;
     return DateTime.tryParse(raw)?.toLocal();
   }
 
-  int get planRemainingDays {
+  String get planSource => (remoteUser?['plan_source'] ?? '').toString().trim();
+
+  String get activeKeyCode => (remoteUser?['active_key_code'] ?? '').toString().trim();
+
+  String get planDisplayOrigin {
+    if (activeKeyCode.isNotEmpty) return 'Key: $activeKeyCode';
+    if (planSource.isNotEmpty) return planSource;
+    if (userPlan == 'vip') return 'VIP Membership';
+    if (userPlan == 'trial') return 'Trial Plan';
+    return 'Free Account';
+  }
+
+  Duration? get planRemainingDuration {
     final exp = planExpiresAt;
-    if (exp == null) return 0;
-    final diff = exp.difference(DateTime.now()).inHours;
-    if (diff <= 0) return 0;
-    return (diff / 24).ceil();
+    if (exp == null) return null;
+    final diff = exp.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  int get planRemainingDays {
+    final rem = planRemainingDuration;
+    if (rem == null || rem.inSeconds <= 0) return 0;
+    return (rem.inHours / 24).ceil().clamp(1, 9999);
+  }
+
+  bool get isNearExpiry {
+    final rem = planRemainingDuration;
+    if (rem == null || !canUseAutoAccept || userPlan == 'free') return false;
+    return rem.inSeconds > 0 && rem.inHours < 24;
+  }
+
+  String get formattedRemainingClock {
+    if (!canUseAutoAccept || userPlan == 'free' || isPlanExpiredLocally) {
+      return '00h : 00m : 00s';
+    }
+    final rem = planRemainingDuration;
+    if (rem == null) return 'UNLIMITED';
+    if (rem.inSeconds <= 0) return 'EXPIRED';
+    final d = rem.inDays;
+    final h = (rem.inHours % 24).toString().padLeft(2, '0');
+    final m = (rem.inMinutes % 60).toString().padLeft(2, '0');
+    final s = (rem.inSeconds % 60).toString().padLeft(2, '0');
+    return d > 0 ? '${d}d ${h}h ${m}m ${s}s' : '${h}h ${m}m ${s}s';
+  }
+
+  String get formattedExpiryDateTime {
+    final exp = planExpiresAt;
+    if (exp == null) return 'Lifetime / No Expiry';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hour12 = exp.hour % 12 == 0 ? 12 : exp.hour % 12;
+    final amPm = exp.hour >= 12 ? 'PM' : 'AM';
+    final mm = exp.minute.toString().padLeft(2, '0');
+    return '${exp.day.toString().padLeft(2, '0')} ${months[exp.month - 1]} ${exp.year}, $hour12:$mm $amPm';
+  }
+
+  double get planProgressFraction {
+    if (!canUseAutoAccept || userPlan == 'free' || isPlanExpiredLocally) return 0.0;
+    final exp = planExpiresAt;
+    if (exp == null) return 1.0;
+    final start = planStartedAt ?? exp.subtract(const Duration(days: 30));
+    final totalSec = exp.difference(start).inSeconds;
+    if (totalSec <= 0) return 0.0;
+    final remSec = exp.difference(DateTime.now()).inSeconds;
+    if (remSec <= 0) return 0.0;
+    return (remSec / totalSec).clamp(0.03, 1.0);
   }
 
   bool get requireSubscription =>
       remoteConfig == null ? true : remoteConfig?['require_subscription'] != false;
 
+  int get newUserTrialDays =>
+      int.tryParse((remoteConfig?['new_user_trial_days'] ?? '0').toString()) ?? 0;
+
   int get todayAcceptedCount =>
       int.tryParse((accessInfo?['todayCount'] ?? '0').toString()) ?? 0;
-
-  int get freeDailyLimit =>
-      int.tryParse((accessInfo?['freeDailyLimit'] ?? remoteConfig?['free_daily_limit'] ?? '0').toString()) ?? 0;
 
   bool get isMaintenanceMode => remoteConfig?['maintenance_mode'] == true;
 

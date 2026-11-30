@@ -209,21 +209,29 @@ async function fulfillSuccessfulPayment(
 
     const effectivePlan = ['trial', 'vip'].includes(payment.plan) ? payment.plan : 'vip';
     const days = Math.max(1, Number(payment.plan_days || 30));
+    const paySource = `${effectivePlan.toUpperCase()} UPI (${String(payment.gateway || 'UPI').toUpperCase()})`;
 
     const updatedUser = await client.query(
       `UPDATE users
        SET
          plan = $1,
+         plan_started_at = CASE
+           WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
+           THEN COALESCE(plan_started_at, NOW())
+           ELSE NOW()
+         END,
          plan_expires_at = (
            CASE
              WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
              THEN plan_expires_at
              ELSE NOW()
            END
-         ) + ($2::int * INTERVAL '1 day')
+         ) + ($2::int * INTERVAL '1 day'),
+         plan_source = $4,
+         active_key_code = ''
        WHERE id = $3
        RETURNING *`,
-      [effectivePlan, days, payment.user_id]
+      [effectivePlan, days, payment.user_id, paySource]
     );
 
     return {
@@ -913,37 +921,54 @@ router.post('/admin/grant', requireAdminAuth, async (req, res) => {
 
       if (targetPlan === 'free') {
         const uRes = await client.query(
-          `UPDATE users SET plan = 'free', plan_expires_at = NULL WHERE id = $1 RETURNING *`,
+          `UPDATE users
+           SET plan = 'free', plan_expires_at = NULL, plan_started_at = NULL, plan_source = '', active_key_code = ''
+           WHERE id = $1 RETURNING *`,
           [userRow.id]
         );
         return uRes.rows[0];
       }
+
+      const grantLabel = String(reason || '').trim()
+        ? String(reason).trim().slice(0, 80)
+        : `Admin Grant (${targetPlan.toUpperCase()})`;
 
       if (mode === 'extend') {
         const uRes = await client.query(
           `UPDATE users
            SET
              plan = $1,
+             plan_started_at = CASE
+               WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
+               THEN COALESCE(plan_started_at, NOW())
+               ELSE NOW()
+             END,
              plan_expires_at = (
                CASE
                  WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
                  THEN plan_expires_at
                  ELSE NOW()
                END
-             ) + ($2::int * INTERVAL '1 day')
+             ) + ($2::int * INTERVAL '1 day'),
+             plan_source = $4,
+             active_key_code = ''
            WHERE id = $3
            RETURNING *`,
-          [targetPlan, Math.floor(planDays), userRow.id]
+          [targetPlan, Math.floor(planDays), userRow.id, grantLabel]
         );
         return uRes.rows[0];
       }
 
       const uRes = await client.query(
         `UPDATE users
-         SET plan = $1, plan_expires_at = NOW() + ($2::int * INTERVAL '1 day')
+         SET plan = $1,
+             plan_started_at = NOW(),
+             plan_expires_at = NOW() + ($2::int * INTERVAL '1 day'),
+             plan_source = $4,
+             active_key_code = ''
          WHERE id = $3
          RETURNING *`,
-        [targetPlan, Math.floor(planDays), userRow.id]
+        [targetPlan, Math.floor(planDays), userRow.id, grantLabel]
       );
       return uRes.rows[0];
     });
@@ -1011,7 +1036,7 @@ router.get('/admin/plans', requireAdminAuth, async (_req, res) => {
       subscriberCounts,
       subscriptionGate: {
         require_subscription: Boolean(remoteConfig.require_subscription),
-        free_daily_limit: Number(remoteConfig.free_daily_limit || 0),
+        new_user_trial_days: Number(remoteConfig.new_user_trial_days || 0),
         payment_gateway: activeGateway,
       },
     });

@@ -166,7 +166,9 @@ router.get('/users', async (req, res) => {
               (photo_data <> '') AS has_selfie,
               onboarding_completed, photo_status, photo_reject_reason,
               referral_code, referred_by, referral_count,
-              role, status, plan, plan_expires_at, vehicle_id, selected_apps, lang,
+              role, status, plan, plan_expires_at, plan_started_at,
+              plan_source, active_key_code, welcome_trial_granted,
+              vehicle_id, selected_apps, lang,
               (fcm_token <> '') AS has_fcm, app_version, total_accepted, last_active_at, created_at
        FROM users ${where}
        ORDER BY last_active_at DESC
@@ -215,13 +217,22 @@ router.patch('/users/:id', async (req, res) => {
       updates.push(`plan = $${params.length}`);
       if (plan === 'free') {
         updates.push(`plan_expires_at = NULL`);
-      } else if (planExpiresDays !== undefined) {
-        const days = Number(planExpiresDays);
-        if (Number.isFinite(days) && days > 0) {
-          params.push(days);
-          updates.push(`plan_expires_at = NOW() + ($${params.length}::int * INTERVAL '1 day')`);
-        } else {
-          updates.push(`plan_expires_at = NULL`);
+        updates.push(`plan_started_at = NULL`);
+        updates.push(`plan_source = ''`);
+        updates.push(`active_key_code = ''`);
+      } else {
+        updates.push(`plan_started_at = NOW()`);
+        updates.push(`active_key_code = ''`);
+        params.push(`Admin Update (${plan.toUpperCase()})`);
+        updates.push(`plan_source = $${params.length}`);
+        if (planExpiresDays !== undefined) {
+          const days = Number(planExpiresDays);
+          if (Number.isFinite(days) && days > 0) {
+            params.push(days);
+            updates.push(`plan_expires_at = NOW() + ($${params.length}::int * INTERVAL '1 day')`);
+          } else {
+            updates.push(`plan_expires_at = NULL`);
+          }
         }
       }
     }
@@ -230,6 +241,8 @@ router.patch('/users/:id', async (req, res) => {
       if (Number.isFinite(delta) && delta !== 0) {
         if (!plan && delta > 0) {
           updates.push(`plan = CASE WHEN plan = 'free' THEN 'trial' ELSE plan END`);
+          updates.push(`plan_started_at = COALESCE(plan_started_at, NOW())`);
+          updates.push(`plan_source = CASE WHEN COALESCE(plan_source, '') = '' THEN 'Admin Grant' ELSE plan_source END`);
         }
         params.push(delta);
         updates.push(
@@ -341,12 +354,13 @@ router.put('/config', async (req, res) => {
         announcement_body = COALESCE($11, announcement_body),
         announcement_type = COALESCE($12, announcement_type),
         require_subscription = COALESCE($13, require_subscription),
-        free_daily_limit = COALESCE($14, free_daily_limit),
+        free_daily_limit = COALESCE($14, 0),
         payment_gateway = COALESCE($15, payment_gateway),
         referral_enabled = COALESCE($16, referral_enabled),
         referral_referrer_days = COALESCE($17, referral_referrer_days),
         referral_referee_days = COALESCE($18, referral_referee_days),
         referral_reward_on = COALESCE($19, referral_reward_on),
+        new_user_trial_days = COALESCE($20, new_user_trial_days),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -364,7 +378,7 @@ router.put('/config', async (req, res) => {
         body.announcement_body !== undefined ? String(body.announcement_body) : null,
         ['info', 'warning', 'promo'].includes(body.announcement_type) ? body.announcement_type : null,
         typeof body.require_subscription === 'boolean' ? body.require_subscription : null,
-        body.free_daily_limit != null ? Math.max(0, Number(body.free_daily_limit)) : null,
+        0,
         ['ekqr', 'eaglepay'].includes(String(body.payment_gateway || '').toLowerCase())
           ? String(body.payment_gateway).toLowerCase()
           : null,
@@ -373,6 +387,9 @@ router.put('/config', async (req, res) => {
         body.referral_referee_days != null ? Math.max(0, Number(body.referral_referee_days)) : null,
         ['onboarding', 'first_payment'].includes(String(body.referral_reward_on || ''))
           ? String(body.referral_reward_on)
+          : null,
+        body.new_user_trial_days != null
+          ? Math.max(0, Math.min(365, Math.trunc(Number(body.new_user_trial_days) || 0)))
           : null,
       ]
     );

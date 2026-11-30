@@ -30,21 +30,28 @@ function generateKeyCode() {
   return `RDX-${part()}-${part()}-${part()}`;
 }
 
-async function grantBonusDays(client, userId, planTier, days) {
+async function grantBonusDays(client, userId, planTier, days, sourceLabel = 'Bonus Days', keyCode = '') {
   if (!days || days <= 0) return;
   await client.query(
     `UPDATE users
      SET
        plan = CASE WHEN plan = 'vip' THEN 'vip' ELSE $1 END,
+       plan_started_at = CASE
+         WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
+         THEN COALESCE(plan_started_at, NOW())
+         ELSE NOW()
+       END,
        plan_expires_at = (
          CASE
            WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
            THEN plan_expires_at
            ELSE NOW()
          END
-       ) + ($2::int * INTERVAL '1 day')
+       ) + ($2::int * INTERVAL '1 day'),
+       plan_source = $4,
+       active_key_code = CASE WHEN $5 <> '' THEN $5 ELSE active_key_code END
      WHERE id = $3`,
-    [planTier, Math.floor(days), userId]
+    [planTier, Math.floor(days), userId, String(sourceLabel || 'Bonus Days'), String(keyCode || '')]
   );
 }
 
@@ -103,6 +110,37 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
       );
       let userRow = uRes.rows[0];
 
+      // Apply New User Welcome Free Trial (configured from Admin Panel)
+      const welcomeDays = Math.max(0, Math.trunc(Number(remoteConfig.new_user_trial_days || 0)));
+      if (welcomeDays > 0 && !userRow.welcome_trial_granted) {
+        await grantBonusDays(
+          client,
+          driver.id,
+          'trial',
+          welcomeDays,
+          `Welcome Free Trial (${welcomeDays}d)`
+        );
+        await client.query(
+          `INSERT INTO payments (
+            user_id, gateway, client_txn_id, ekqr_txn_id, amount, plan, plan_code, plan_days,
+            status, customer_name, customer_email, note
+          ) VALUES ($1, 'trial', $2, 'WELCOME_TRIAL', 0, 'trial', 'welcome_trial', $3, 'admin_grant', $4, $5, $6)`,
+          [
+            driver.id,
+            `TRIAL${driver.id}T${Date.now()}`,
+            welcomeDays,
+            displayName,
+            driver.email || '',
+            `New User Free Trial (${welcomeDays} days)`,
+          ]
+        );
+        const wtRes = await client.query(
+          `UPDATE users SET welcome_trial_granted = TRUE WHERE id = $1 RETURNING *`,
+          [driver.id]
+        );
+        if (wtRes.rows[0]) userRow = wtRes.rows[0];
+      }
+
       // Apply referral bonus if enabled & reward triggers on onboarding
       if (
         remoteConfig.referral_enabled !== false &&
@@ -114,14 +152,14 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
         const refereeDays = Math.max(0, Number(remoteConfig.referral_referee_days || 0));
 
         if (referrerDays > 0) {
-          await grantBonusDays(client, referrerId, 'trial', referrerDays);
+          await grantBonusDays(client, referrerId, 'trial', referrerDays, 'Referral Bonus');
         }
         await client.query(
           `UPDATE users SET referral_count = referral_count + 1 WHERE id = $1`,
           [referrerId]
         );
         if (refereeDays > 0) {
-          await grantBonusDays(client, driver.id, 'trial', refereeDays);
+          await grantBonusDays(client, driver.id, 'trial', refereeDays, 'Referral Bonus');
         }
         const finalRes = await client.query(
           `UPDATE users SET referral_rewarded = TRUE WHERE id = $1 RETURNING *`,
@@ -228,16 +266,23 @@ router.post('/driver/redeem-key', requireDriverAuth, async (req, res) => {
         `UPDATE users
          SET
            plan = $1,
+           plan_started_at = CASE
+             WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
+             THEN COALESCE(plan_started_at, NOW())
+             ELSE NOW()
+           END,
            plan_expires_at = (
              CASE
                WHEN plan IN ('trial', 'vip') AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
                THEN plan_expires_at
                ELSE NOW()
              END
-           ) + ($2::int * INTERVAL '1 day')
+           ) + ($2::int * INTERVAL '1 day'),
+           plan_source = $4,
+           active_key_code = $5
          WHERE id = $3
          RETURNING *`,
-        [planTier, days, req.driver.id]
+        [planTier, days, req.driver.id, `Key: ${keyRow.code}`, keyRow.code]
       );
 
       await client.query(

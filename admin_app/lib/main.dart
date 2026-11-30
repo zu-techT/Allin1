@@ -397,11 +397,23 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   String _driverSearch = '';
   String _driverFilter = 'all';
   String _paymentFilter = 'all';
+  Timer? _clockTimer;
 
   @override
   void initState() {
     super.initState();
     _loadAll();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _navIdx == 1 && _users.isNotEmpty) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
   }
 
   void _toast(String msg, {bool error = false}) {
@@ -494,6 +506,19 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} $hh:$mm';
+  }
+
+  String _fmtLiveCountdown(dynamic rawExp) {
+    if (rawExp == null) return '';
+    final dt = DateTime.tryParse(rawExp.toString())?.toLocal();
+    if (dt == null) return '';
+    final diff = dt.difference(DateTime.now());
+    if (diff.inSeconds <= 0) return 'EXPIRED';
+    final d = diff.inDays;
+    final h = (diff.inHours % 24).toString().padLeft(2, '0');
+    final m = (diff.inMinutes % 60).toString().padLeft(2, '0');
+    final s = (diff.inSeconds % 60).toString().padLeft(2, '0');
+    return d > 0 ? '⏳ ${d}d ${h}h ${m}m ${s}s' : '⚠️ ${h}h ${m}m ${s}s';
   }
 
   @override
@@ -962,7 +987,15 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                                   ? Colors.red
                                   : orangeAccent,
                         ),
+                        if (plan != 'FREE' && (u['active_key_code'] ?? '').toString().isNotEmpty)
+                          _miniChip('🔑 ${u['active_key_code']}', color: orangeAccent),
+                        if (plan != 'FREE' &&
+                            (u['active_key_code'] ?? '').toString().isEmpty &&
+                            (u['plan_source'] ?? '').toString().isNotEmpty)
+                          _miniChip('📌 ${u['plan_source']}', color: navyDark),
                         if (plan != 'FREE' && exp != null) _miniChip('Exp: ${_fmtDate(exp)}'),
+                        if (plan != 'FREE' && exp != null)
+                          _miniChip(_fmtLiveCountdown(exp), color: greenActive),
                         _miniChip(isBlocked ? 'BLOCKED' : 'ACTIVE', color: isBlocked ? Colors.red : greenActive),
                       ],
                     ),
@@ -1089,7 +1122,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
 
   Widget _buildPlanManagementView() {
     final reqSub = _config['require_subscription'] == true;
-    final freeLimit = (_config['free_daily_limit'] ?? 50).toString();
+    final trialDays = (_config['new_user_trial_days'] ?? 0).toString();
     final webhookUrl = '${AdminApi.instance.baseUrl}/api/payment/callback';
 
     return RefreshIndicator(
@@ -1098,20 +1131,20 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
         children: [
           _whiteCard(
-            title: 'Active Gateway & Paywall Gate',
+            title: 'Active Gateway, Unlimited Gate & Welcome Trial',
             icon: Icons.lock_open_rounded,
             child: _PlanGateEditor(
               initialGateway: _activeGateway,
               initialRequireSub: reqSub,
-              initialFreeLimit: freeLimit,
-              onSave: (nextGw, nextReq, nextLimit) async {
+              initialTrialDays: trialDays,
+              onSave: (nextGw, nextReq, nextTrialDays) async {
                 try {
                   await AdminApi.instance.updateConfig({
                     'payment_gateway': nextGw,
                     'require_subscription': nextReq,
-                    'free_daily_limit': nextLimit,
+                    'new_user_trial_days': nextTrialDays,
                   });
-                  _toast('Gateway (${nextGw.toUpperCase()}) & gate updated live!');
+                  _toast('Gateway (${nextGw.toUpperCase()}) & New User Trial (${nextTrialDays}d) saved!');
                   await _loadAll(silent: true);
                 } catch (e) {
                   _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -2529,13 +2562,13 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
 class _PlanGateEditor extends StatefulWidget {
   final String initialGateway;
   final bool initialRequireSub;
-  final String initialFreeLimit;
-  final Future<void> Function(String gateway, bool reqSub, int freeLimit) onSave;
+  final String initialTrialDays;
+  final Future<void> Function(String gateway, bool reqSub, int newUserTrialDays) onSave;
 
   const _PlanGateEditor({
     required this.initialGateway,
     required this.initialRequireSub,
-    required this.initialFreeLimit,
+    required this.initialTrialDays,
     required this.onSave,
   });
 
@@ -2546,7 +2579,7 @@ class _PlanGateEditor extends StatefulWidget {
 class _PlanGateEditorState extends State<_PlanGateEditor> {
   late String _gateway;
   late bool _reqSub;
-  late TextEditingController _limitCtrl;
+  late TextEditingController _trialDaysCtrl;
   bool _saving = false;
 
   @override
@@ -2554,7 +2587,7 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
     super.initState();
     _gateway = widget.initialGateway == 'ekqr' ? 'ekqr' : 'eaglepay';
     _reqSub = widget.initialRequireSub;
-    _limitCtrl = TextEditingController(text: widget.initialFreeLimit);
+    _trialDaysCtrl = TextEditingController(text: widget.initialTrialDays);
   }
 
   @override
@@ -2566,14 +2599,14 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
     if (oldWidget.initialRequireSub != widget.initialRequireSub) {
       _reqSub = widget.initialRequireSub;
     }
-    if (oldWidget.initialFreeLimit != widget.initialFreeLimit) {
-      _limitCtrl.text = widget.initialFreeLimit;
+    if (oldWidget.initialTrialDays != widget.initialTrialDays) {
+      _trialDaysCtrl.text = widget.initialTrialDays;
     }
   }
 
   @override
   void dispose() {
-    _limitCtrl.dispose();
+    _trialDaysCtrl.dispose();
     super.dispose();
   }
 
@@ -2597,16 +2630,17 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Require Subscription Plan', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-          subtitle: const Text('Enforce paywall / daily free quota in User App', style: TextStyle(fontSize: 11)),
+          title: const Text('Require Active Plan (Unlimited Mode)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+          subtitle: const Text('Unlimited orders with active plan/key; locked if free/expired', style: TextStyle(fontSize: 11)),
           value: _reqSub,
           onChanged: (v) => setState(() => _reqSub = v),
         ),
         TextField(
-          controller: _limitCtrl,
+          controller: _trialDaysCtrl,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
-            labelText: 'Free Daily Auto-Accept Limit (0 = block free users)',
+            labelText: 'New User Free Trial Days (0 = Off)',
+            helperText: 'Auto-grants Trial plan when a new driver completes registration',
             border: OutlineInputBorder(),
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           ),
@@ -2618,7 +2652,7 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
               ? null
               : () async {
                   setState(() => _saving = true);
-                  await widget.onSave(_gateway, _reqSub, int.tryParse(_limitCtrl.text.trim()) ?? 0);
+                  await widget.onSave(_gateway, _reqSub, int.tryParse(_trialDaysCtrl.text.trim()) ?? 0);
                   if (mounted) setState(() => _saving = false);
                 },
           child: Text(_saving ? 'Saving...' : 'Save Gateway & Gate Live', style: const TextStyle(fontWeight: FontWeight.w800)),

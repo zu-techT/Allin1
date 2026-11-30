@@ -262,17 +262,25 @@
                     <td><strong>${u.total_accepted}</strong></td>
                     <td>
                       <select data-plan-user="${u.id}" style="width:125px;padding:6px;">
-                        <option value="free" ${u.plan === 'free' ? 'selected' : ''}>Free</option>
+                        <option value="free" ${u.plan === 'free' ? 'selected' : ''}>No Plan (Locked)</option>
                         <option value="trial" ${u.plan === 'trial' ? 'selected' : ''}>Trial (30d)</option>
                         <option value="vip" ${u.plan === 'vip' ? 'selected' : ''}>VIP (90d)</option>
                       </select>
-                      <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">
+                      <div style="font-size:10.8px;margin-top:5px;line-height:1.4;">
                         ${
                           u.plan === 'free'
-                            ? 'Free tier'
-                            : u.plan_expires_at
-                            ? `Exp: ${new Date(u.plan_expires_at).toLocaleDateString()}`
-                            : 'No expiry'
+                            ? '<span style="color:var(--muted);">No active plan (Locked)</span>'
+                            : `${
+                                u.active_key_code
+                                  ? `<div style="color:#fb923c;font-weight:700;">🔑 ${esc(u.active_key_code)}</div>`
+                                  : u.plan_source
+                                  ? `<div style="color:#93c5fd;font-weight:700;">📌 ${esc(u.plan_source)}</div>`
+                                  : ''
+                              }${
+                                u.plan_expires_at
+                                  ? `<div style="color:#cbd5e1;">Exp: ${new Date(u.plan_expires_at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</div><div class="live-exp" data-exp="${esc(u.plan_expires_at)}" style="color:#22c55e;font-weight:800;font-variant-numeric:tabular-nums;"></div>`
+                                  : '<span style="color:#22c55e;">Unlimited (No expiry)</span>'
+                              }`
                         }
                       </div>
                     </td>
@@ -401,6 +409,7 @@
             loadAll();
           };
         });
+        updateAdminLiveCountdowns();
       };
       renderRows();
       document.getElementById('user-search').oninput = (e) => renderRows(e.target.value.trim().toLowerCase());
@@ -446,9 +455,9 @@
             <input type="text" id="cfg-ann-title" value="${esc(c.announcement_title)}" />
             <label class="field-lbl">Announcement Body</label>
             <textarea id="cfg-ann-body">${esc(c.announcement_body)}</textarea>
-            <div class="toggle-row"><span>Require Subscription Plan</span><input type="checkbox" id="cfg-req-sub" ${c.require_subscription ? 'checked' : ''} /></div>
-            <label class="field-lbl">Free Daily Auto-Accept Limit (0 = Unlimited)</label>
-            <input type="number" id="cfg-free-limit" value="${c.free_daily_limit ?? 50}" />
+            <div class="toggle-row"><span>Require Active Plan (Unlimited Plan Mode)</span><input type="checkbox" id="cfg-req-sub" ${c.require_subscription ? 'checked' : ''} /></div>
+            <label class="field-lbl">New User Free Trial Days (0 = Off, auto-grants Trial on signup)</label>
+            <input type="number" min="0" id="cfg-trial-days" value="${c.new_user_trial_days ?? 0}" />
             <button type="submit" class="btn btn-orange" style="width:100%;margin-top:16px;">Save & Push Live to All Apps</button>
           </div>
         </form>
@@ -472,7 +481,7 @@
             announcement_title: document.getElementById('cfg-ann-title').value,
             announcement_body: document.getElementById('cfg-ann-body').value,
             require_subscription: document.getElementById('cfg-req-sub').checked,
-            free_daily_limit: Number(document.getElementById('cfg-free-limit').value),
+            new_user_trial_days: Number(document.getElementById('cfg-trial-days').value || 0),
           }),
         });
         showToast('Live config updated for all apps!');
@@ -682,11 +691,11 @@
               <option value="ekqr" ${activeGw === 'ekqr' ? 'selected' : ''}>⚡ EkQR UPI (Direct Paytm QR)</option>
             </select>
             <div class="toggle-row">
-              <span>Require Subscription Plan (Paywall ON/OFF)</span>
+              <span>Require Active Plan (Unlimited Orders Mode)</span>
               <input type="checkbox" id="pm-req-sub" ${c.require_subscription ? 'checked' : ''} />
             </div>
-            <label class="field-lbl">Free Daily Auto-Accept Quota (0 = block free users completely)</label>
-            <input type="number" id="pm-free-limit" min="0" value="${c.free_daily_limit ?? 50}" />
+            <label class="field-lbl">New User Free Trial Days (0 = No free trial for new drivers)</label>
+            <input type="number" id="pm-trial-days" min="0" value="${c.new_user_trial_days ?? 0}" />
             <button type="submit" class="btn btn-orange" style="margin-top:14px;width:100%;">💾 Save Gateway & Gate Live</button>
           </form>
 
@@ -764,7 +773,7 @@
             body: JSON.stringify({
               payment_gateway: gw,
               require_subscription: document.getElementById('pm-req-sub').checked,
-              free_daily_limit: Number(document.getElementById('pm-free-limit').value || 0),
+              new_user_trial_days: Number(document.getElementById('pm-trial-days').value || 0),
             }),
           });
           showToast(`Active Gateway: ${gw.toUpperCase()} & gate settings saved!`);
@@ -1374,4 +1383,30 @@
       showToast(err.message);
     }
   });
+
+  function updateAdminLiveCountdowns() {
+    const now = Date.now();
+    document.querySelectorAll('.live-exp[data-exp]').forEach((el) => {
+      const ts = new Date(el.dataset.exp).getTime();
+      if (!Number.isFinite(ts)) return;
+      const diff = ts - now;
+      if (diff <= 0) {
+        el.textContent = 'EXPIRED';
+        el.style.color = '#ef4444';
+        return;
+      }
+      const totalSec = Math.floor(diff / 1000);
+      const d = Math.floor(totalSec / 86400);
+      const h = Math.floor((totalSec % 86400) / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      el.textContent = d > 0
+        ? `⏳ ${d}d ${pad(h)}h ${pad(m)}m ${pad(s)}s left`
+        : `⚠️ ${pad(h)}h ${pad(m)}m ${pad(s)}s left`;
+      el.style.color = d === 0 ? '#f59e0b' : '#22c55e';
+    });
+  }
+
+  setInterval(updateAdminLiveCountdowns, 1000);
 })();

@@ -19,6 +19,7 @@ const DEFAULT_REMOTE_CONFIG = {
   announcement_type: 'info',
   require_subscription: true,
   free_daily_limit: 0,
+  new_user_trial_days: 0,
   payment_gateway: 'eaglepay',
   referral_enabled: true,
   referral_referrer_days: 3,
@@ -271,6 +272,7 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_referrer_days INTEGER NOT NULL DEFAULT 3;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_referee_days INTEGER NOT NULL DEFAULT 2;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_reward_on TEXT NOT NULL DEFAULT 'onboarding';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS new_user_trial_days INTEGER NOT NULL DEFAULT 0;
 
       ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE;
@@ -281,6 +283,10 @@ async function initDb() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_trial_granted BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_source TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS active_key_code TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_started_at TIMESTAMPTZ NULL;
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL;
 
