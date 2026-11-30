@@ -47,6 +47,22 @@ router.post('/login', async (req, res) => {
   }
 });
 
+router.get('/version', async (_req, res) => {
+  try {
+    const c = await db.getRemoteConfig();
+    res.json({
+      ok: true,
+      min_admin_version_code: Number(c.min_admin_version_code || 1),
+      latest_admin_version_code: Number(c.latest_admin_version_code || 1),
+      latest_admin_version_name: String(c.latest_admin_version_name || '1.0.0'),
+      admin_force_update: c.admin_force_update === true,
+      admin_apk_download_url: String(c.admin_apk_download_url || ''),
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'ADMIN_VERSION_FAILED', message: err.message });
+  }
+});
+
 router.use(requireAdminAuth);
 
 router.get('/overview', async (_req, res) => {
@@ -443,6 +459,11 @@ router.put('/config', async (req, res) => {
         expiry_reminder_title = COALESCE($33, expiry_reminder_title),
         expiry_reminder_body = COALESCE($34, expiry_reminder_body),
         oem_guide_enabled = COALESCE($35, oem_guide_enabled),
+        min_admin_version_code = COALESCE($36, min_admin_version_code),
+        latest_admin_version_code = COALESCE($37, latest_admin_version_code),
+        latest_admin_version_name = COALESCE($38, latest_admin_version_name),
+        admin_force_update = COALESCE($39, admin_force_update),
+        admin_apk_download_url = COALESCE($40, admin_apk_download_url),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -498,6 +519,11 @@ router.put('/config', async (req, res) => {
           ? String(body.expiry_reminder_body).trim().slice(0, 400)
           : null,
         typeof body.oem_guide_enabled === 'boolean' ? body.oem_guide_enabled : null,
+        body.min_admin_version_code != null ? Math.max(1, Number(body.min_admin_version_code)) : null,
+        body.latest_admin_version_code != null ? Math.max(1, Number(body.latest_admin_version_code)) : null,
+        body.latest_admin_version_name !== undefined ? String(body.latest_admin_version_name).trim() : null,
+        typeof body.admin_force_update === 'boolean' ? body.admin_force_update : null,
+        body.admin_apk_download_url !== undefined ? String(body.admin_apk_download_url).trim() : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });

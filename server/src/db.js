@@ -48,6 +48,11 @@ const DEFAULT_REMOTE_CONFIG = {
   expiry_reminder_title: '⏳ Your RIDOVEXA {plan} Plan Expires Soon!',
   expiry_reminder_body: 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.',
   oem_guide_enabled: true,
+  min_admin_version_code: 1,
+  latest_admin_version_code: 1,
+  latest_admin_version_name: '1.0.0',
+  admin_force_update: false,
+  admin_apk_download_url: '',
   updated_at: new Date().toISOString(),
 };
 
@@ -329,6 +334,11 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS expiry_reminder_title TEXT DEFAULT '⏳ Your RIDOVEXA {plan} Plan Expires Soon!';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS expiry_reminder_body TEXT DEFAULT 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS oem_guide_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS min_admin_version_code INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS latest_admin_version_code INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS latest_admin_version_name TEXT NOT NULL DEFAULT '1.0.0';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_force_update BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_apk_download_url TEXT NOT NULL DEFAULT '';
 
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS pickup_address TEXT DEFAULT '';
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS drop_address TEXT DEFAULT '';

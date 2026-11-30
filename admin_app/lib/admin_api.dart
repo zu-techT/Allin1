@@ -195,4 +195,7 @@ class AdminApi {
       _req('GET', '/api/admin/reminders/status');
   Future<Map<String, dynamic>> runRemindersNow() =>
       _req('POST', '/api/admin/reminders/run-now');
+
+  Future<Map<String, dynamic>> getAdminVersion() =>
+      _req('GET', '/api/admin/version');
 }

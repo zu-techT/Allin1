@@ -6,6 +6,147 @@ import 'package:flutter/services.dart';
 import 'admin_api.dart';
 
 const MethodChannel _adminAlertChannel = MethodChannel('com.autoaccept.ridovexa_admin/alerts');
+final ValueNotifier<int> _adminApkProgress = ValueNotifier<int>(-1);
+bool _adminUpdateDialogOpen = false;
+
+Future<void> _maybeCheckAdminAppUpdate(BuildContext context, {bool manual = false}) async {
+  if (_adminUpdateDialogOpen || !context.mounted) return;
+  try {
+    final curCodeRaw = await _adminAlertChannel.invokeMethod<dynamic>('getAppVersionCode');
+    final curCode = curCodeRaw is int ? curCodeRaw : int.tryParse('$curCodeRaw') ?? 1;
+    final curName = (await _adminAlertChannel.invokeMethod<String>('getAppVersionName')) ?? '1.0.0';
+    final ver = await AdminApi.instance.getAdminVersion();
+    if (!context.mounted) return;
+    final latestCode = int.tryParse('${ver['latest_admin_version_code'] ?? 1}') ?? 1;
+    final minCode = int.tryParse('${ver['min_admin_version_code'] ?? 1}') ?? 1;
+    final latestName = (ver['latest_admin_version_name'] ?? '1.0.0').toString();
+    final apkUrl = (ver['admin_apk_download_url'] ?? '').toString().trim();
+    final forceUpdate = ver['admin_force_update'] == true || curCode < minCode;
+
+    if (latestCode <= curCode || apkUrl.isEmpty) {
+      if (manual && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('RIDOVEXA Admin v$curName ($curCode) is already up to date ✓')),
+        );
+      }
+      return;
+    }
+
+    _adminUpdateDialogOpen = true;
+    bool downloading = false;
+    String? errMsg;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !forceUpdate,
+      builder: (dCtx) {
+        return PopScope(
+          canPop: !forceUpdate,
+          child: StatefulBuilder(
+            builder: (ctx, setDlg) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                title: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: orangeAccent.withOpacity(0.14), borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.system_update_rounded, color: orangeAccent, size: 22),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        forceUpdate ? 'Mandatory Admin Update' : 'Admin Update Available',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                      ),
+                    ),
+                  ],
+                ),
+                content: ValueListenableBuilder<int>(
+                  valueListenable: _adminApkProgress,
+                  builder: (_, pct, __) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'New RIDOVEXA Admin v$latestName (Build $latestCode) is live.\nCurrent version: v$curName (Build $curCode)',
+                          style: const TextStyle(fontSize: 13, height: 1.4, color: navyDark),
+                        ),
+                        if (downloading) ...[
+                          const SizedBox(height: 14),
+                          LinearProgressIndicator(
+                            value: pct > 0 ? (pct / 100.0).clamp(0.0, 1.0) : null,
+                            color: orangeAccent,
+                            backgroundColor: const Color(0xFFE5E7EB),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            pct >= 0 ? 'Downloading Admin APK... $pct%' : 'Connecting to GitHub Release...',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
+                          ),
+                        ],
+                        if ((errMsg ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(errMsg!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                actions: [
+                  if (!forceUpdate && !downloading)
+                    TextButton(
+                      onPressed: () => Navigator.pop(dCtx),
+                      child: const Text('Later'),
+                    ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                    onPressed: downloading
+                        ? null
+                        : () async {
+                            setDlg(() {
+                              downloading = true;
+                              errMsg = null;
+                            });
+                            _adminApkProgress.value = 0;
+                            try {
+                              final res = await _adminAlertChannel.invokeMethod<String>(
+                                'downloadAndInstallApk',
+                                {'url': apkUrl},
+                              );
+                              if (!dCtx.mounted) return;
+                              setDlg(() => downloading = false);
+                              if (res == 'needs_permission') {
+                                setDlg(() => errMsg = 'Allow "Install unknown apps" in Settings, then tap Update Now again.');
+                              } else if (res != 'started') {
+                                setDlg(() => errMsg = (res ?? 'Update failed').replaceFirst('error:', ''));
+                              } else if (!forceUpdate && dCtx.mounted) {
+                                Navigator.pop(dCtx);
+                              }
+                            } catch (e) {
+                              if (dCtx.mounted) {
+                                setDlg(() {
+                                  downloading = false;
+                                  errMsg = e.toString();
+                                });
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: Text(downloading ? 'Installing...' : 'Update Now', style: const TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  } catch (_) {
+  } finally {
+    _adminUpdateDialogOpen = false;
+  }
+}
 
 const Color navyDark = Color(0xFF162B49);
 const Color orangeAccent = Color(0xFFF47B1E);
@@ -178,6 +319,21 @@ class _AdminLoginScreenState extends State<_AdminLoginScreen> {
   bool _obscure = true;
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
+  }
 
   @override
   void dispose() {
@@ -414,6 +570,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   void initState() {
     super.initState();
     _initNativeAlertListener();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
     _loadAll();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _navIdx == 1 && _users.isNotEmpty) {
@@ -426,6 +585,21 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
+  }
+
+  @override
   void dispose() {
     _clockTimer?.cancel();
     _alertPollTimer?.cancel();
@@ -434,7 +608,10 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
 
   void _initNativeAlertListener() {
     _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onAdminNotifTap' && call.arguments is String) {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      } else if (call.method == 'onAdminNotifTap' && call.arguments is String) {
         _handleNativeTapPayload(call.arguments as String);
       } else if (call.method == 'onAdminLiveAlert' && call.arguments is String) {
         try {
@@ -4270,6 +4447,21 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
+  }
+
+  @override
   void dispose() {
     _trialDaysCtrl.dispose();
     super.dispose();
@@ -4364,6 +4556,21 @@ class _ExpiryReminderEditorState extends State<_ExpiryReminderEditor> {
     _bodyCtrl = TextEditingController(
       text: (c['expiry_reminder_body'] ?? 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.').toString(),
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
   }
 
   @override
@@ -4515,6 +4722,11 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
   late bool _oemOn;
   late bool _devLockOn;
   late String _devLockMode;
+  late bool _adminForce;
+  late TextEditingController _adminMinVer;
+  late TextEditingController _adminLatVer;
+  late TextEditingController _adminLatName;
+  late TextEditingController _adminApkUrl;
   late String _annType;
   late TextEditingController _maintMsg;
   late TextEditingController _webUrl;
@@ -4543,6 +4755,11 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
     _devLockMode = (c['single_device_mode'] ?? 'kick_previous').toString() == 'strict'
         ? 'strict'
         : 'kick_previous';
+    _adminForce = c['admin_force_update'] == true;
+    _adminMinVer = TextEditingController(text: (c['min_admin_version_code'] ?? 1).toString());
+    _adminLatVer = TextEditingController(text: (c['latest_admin_version_code'] ?? 1).toString());
+    _adminLatName = TextEditingController(text: (c['latest_admin_version_name'] ?? '1.0.0').toString());
+    _adminApkUrl = TextEditingController(text: (c['admin_apk_download_url'] ?? '').toString());
     _annType = (c['announcement_type'] ?? 'info').toString();
     if (!['info', 'warning', 'promo'].contains(_annType)) _annType = 'info';
     _maintMsg = TextEditingController(text: (c['maintenance_message'] ?? '').toString());
@@ -4556,6 +4773,21 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
+  }
+
+  @override
   void dispose() {
     _maintMsg.dispose();
     _webUrl.dispose();
@@ -4563,6 +4795,10 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
     _latVer.dispose();
     _latName.dispose();
     _apkUrl.dispose();
+    _adminMinVer.dispose();
+    _adminLatVer.dispose();
+    _adminLatName.dispose();
+    _adminApkUrl.dispose();
     _annTitle.dispose();
     _annBody.dispose();
     super.dispose();
@@ -4666,6 +4902,26 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
                   ],
                   onChanged: (v) => setState(() => _devLockMode = v ?? 'kick_previous'),
                 ),
+              const Divider(),
+              const Text('Admin App OTA & Force Update', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: _adminMinVer, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Admin Min Code', border: OutlineInputBorder()))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: _adminLatVer, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Admin Latest Code', border: OutlineInputBorder()))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(controller: _adminLatName, decoration: const InputDecoration(labelText: 'Admin Latest Version Name', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _adminApkUrl, decoration: const InputDecoration(labelText: 'Admin Direct APK URL', border: OutlineInputBorder())),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Force Update Admin App', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                value: _adminForce,
+                onChanged: (v) => setState(() => _adminForce = v),
+              ),
               const SizedBox(height: 14),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -4694,6 +4950,11 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
                           'oem_guide_enabled': _oemOn,
                           'single_device_lock_enabled': _devLockOn,
                           'single_device_mode': _devLockMode,
+                          'min_admin_version_code': int.tryParse(_adminMinVer.text.trim()) ?? 1,
+                          'latest_admin_version_code': int.tryParse(_adminLatVer.text.trim()) ?? 1,
+                          'latest_admin_version_name': _adminLatName.text.trim(),
+                          'admin_apk_download_url': _adminApkUrl.text.trim(),
+                          'admin_force_update': _adminForce,
                         });
                         if (mounted) setState(() => _saving = false);
                       },
@@ -4740,6 +5001,21 @@ class _RuleCardEditorState extends State<_RuleCardEditor> {
     _altCtrl = TextEditingController(text: _joinArr(r['alt_packages']));
     _acceptCtrl = TextEditingController(text: _joinArr(r['accept_keywords']));
     _rejectCtrl = TextEditingController(text: _joinArr(r['reject_keywords']));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
   }
 
   @override
@@ -4849,6 +5125,21 @@ class _PushComposerState extends State<_PushComposer> {
   String _targetType = 'all';
   String _actionType = 'none';
   bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
+  }
 
   @override
   void dispose() {
@@ -4982,6 +5273,21 @@ class _SupportChannelsConfigCardState extends State<_SupportChannelsConfigCard> 
     _prefillCtrl = TextEditingController(
       text: (widget.config['whatsapp_prefill'] ?? 'Hello RIDOVEXA Support, I need help.').toString(),
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onApkDownloadProgress') {
+        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
+        _adminApkProgress.value = pct;
+      }
+      return null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckAdminAppUpdate(context);
+    });
   }
 
   @override

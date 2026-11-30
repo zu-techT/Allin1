@@ -534,6 +534,23 @@
               <option value="kick_previous" ${(c.single_device_mode || 'kick_previous') === 'kick_previous' ? 'selected' : ''}>Kick Previous Device Out (Recommended)</option>
               <option value="strict" ${c.single_device_mode === 'strict' ? 'selected' : ''}>Strict Block New Phone Login</option>
             </select>
+            <hr style="border-color:var(--border);margin:12px 0;" />
+            <div style="font-weight:800;font-size:13px;margin-bottom:6px;">Admin App OTA &amp; Force Update</div>
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-lbl">Admin Min Code</label>
+                <input type="number" id="cfg-adm-min" value="${c.min_admin_version_code || 1}" />
+              </div>
+              <div>
+                <label class="field-lbl">Admin Latest Code</label>
+                <input type="number" id="cfg-adm-lat" value="${c.latest_admin_version_code || 1}" />
+              </div>
+            </div>
+            <label class="field-lbl">Admin Latest Version Name</label>
+            <input type="text" id="cfg-adm-name" value="${esc(c.latest_admin_version_name || '1.0.0')}" />
+            <label class="field-lbl">Admin APK Download URL</label>
+            <input type="url" id="cfg-adm-url" value="${esc(c.admin_apk_download_url || '')}" />
+            <div class="toggle-row"><span>Force Update Admin App</span><input type="checkbox" id="cfg-adm-force" ${c.admin_force_update ? 'checked' : ''} /></div>
             <button type="submit" class="btn btn-orange" style="width:100%;margin-top:16px;">Save & Push Live to All Apps</button>
           </div>
         </form>
@@ -562,6 +579,11 @@
             oem_guide_enabled: document.getElementById('cfg-oem-on').checked,
             single_device_lock_enabled: document.getElementById('cfg-dev-lock-on').checked,
             single_device_mode: document.getElementById('cfg-dev-lock-mode').value,
+            min_admin_version_code: Number(document.getElementById('cfg-adm-min').value || 1),
+            latest_admin_version_code: Number(document.getElementById('cfg-adm-lat').value || 1),
+            latest_admin_version_name: document.getElementById('cfg-adm-name').value.trim(),
+            admin_apk_download_url: document.getElementById('cfg-adm-url').value.trim(),
+            admin_force_update: document.getElementById('cfg-adm-force').checked,
           }),
         });
         showToast('Live config updated for all apps!');
