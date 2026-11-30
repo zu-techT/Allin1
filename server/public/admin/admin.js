@@ -736,7 +736,7 @@
                           <div style="font-size:11px;color:var(--muted);">code: <code>${esc(pl.code)}</code> • tier: <strong style="text-transform:uppercase;">${esc(pl.grant_plan)}</strong></div>
                         </div>
                         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                          <span class="pill ${pl.is_active ? 'ok' : 'warn'}">${pl.is_active ? 'ACTIVE' : 'HIDDEN'}</span>
+                          <span class="pill ${pl.is_active ? 'ok' : 'warn'}">${pl.is_active ? 'ACTIVE' : 'DEACTIVATED'}</span>
                           ${pl.badge ? `<span class="pill info">${esc(pl.badge)}</span>` : ''}
                         </div>
                       </div>
@@ -752,8 +752,8 @@
                       }
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
                         <button class="btn btn-sm btn-dark" data-edit-plan="${pl.id}">✏️ Edit</button>
-                        <button class="btn btn-sm ${pl.is_active ? 'btn-dark' : 'btn-green'}" data-toggle-plan="${pl.id}" data-active="${pl.is_active ? '1' : '0'}">
-                          ${pl.is_active ? 'Hide' : 'Enable'}
+                        <button class="btn btn-sm ${pl.is_active ? 'btn-red' : 'btn-green'}" data-toggle-plan="${pl.id}" data-active="${pl.is_active ? '1' : '0'}">
+                          ${pl.is_active ? '⏸ Deactivate' : '▶️ Activate'}
                         </button>
                         <button class="btn btn-sm btn-red" data-del-plan="${pl.id}" data-name="${esc(pl.name)}">🗑</button>
                       </div>
@@ -1328,7 +1328,7 @@
     document.getElementById('pe-id').value = isEdit ? String(planObj.id) : '';
     const codeInput = document.getElementById('pe-code');
     codeInput.value = isEdit ? planObj.code : '';
-    codeInput.readOnly = isEdit;
+    codeInput.readOnly = false;
     document.getElementById('pe-name').value = isEdit ? planObj.name : '';
     document.getElementById('pe-price').value = isEdit ? String(planObj.price_inr) : '99';
     document.getElementById('pe-days').value = isEdit ? String(planObj.duration_days) : '30';

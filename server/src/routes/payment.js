@@ -1118,7 +1118,7 @@ router.post('/admin/plans', requireAdminAuth, async (req, res) => {
   }
 });
 
-// PUT /api/payment/admin/plans/:id — update plan pricing, duration, status, features
+// PUT /api/payment/admin/plans/:id — update plan code, pricing, duration, status, features
 router.put('/admin/plans/:id', requireAdminAuth, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
@@ -1126,6 +1126,17 @@ router.put('/admin/plans/:id', requireAdminAuth, async (req, res) => {
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'INVALID_ID' });
 
     const body = req.body || {};
+    const cleanCode =
+      body.code !== undefined
+        ? String(body.code)
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9_]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+        : null;
+    if (cleanCode !== null && !cleanCode) {
+      return res.status(400).json({ error: 'INVALID_CODE', message: 'Plan code cannot be empty.' });
+    }
     const features = body.features !== undefined ? JSON.stringify(parseFeaturesInput(body.features)) : null;
     const grantPlan =
       body.grant_plan !== undefined && ['trial', 'vip'].includes(String(body.grant_plan).toLowerCase())
@@ -1143,19 +1154,21 @@ router.put('/admin/plans/:id', requireAdminAuth, async (req, res) => {
 
     const result = await db.query(
       `UPDATE subscription_plans SET
-        name = COALESCE($1, name),
-        grant_plan = COALESCE($2, grant_plan),
-        price_inr = COALESCE($3, price_inr),
-        duration_days = COALESCE($4, duration_days),
-        badge = COALESCE($5, badge),
-        description = COALESCE($6, description),
-        features = COALESCE($7::jsonb, features),
-        is_active = COALESCE($8, is_active),
-        sort_order = COALESCE($9, sort_order),
+        code = COALESCE($1, code),
+        name = COALESCE($2, name),
+        grant_plan = COALESCE($3, grant_plan),
+        price_inr = COALESCE($4, price_inr),
+        duration_days = COALESCE($5, duration_days),
+        badge = COALESCE($6, badge),
+        description = COALESCE($7, description),
+        features = COALESCE($8::jsonb, features),
+        is_active = COALESCE($9, is_active),
+        sort_order = COALESCE($10, sort_order),
         updated_at = NOW()
-       WHERE id = $10
+       WHERE id = $11
        RETURNING *`,
       [
+        cleanCode,
         body.name !== undefined ? String(body.name).trim() : null,
         grantPlan,
         priceInr,
@@ -1174,6 +1187,9 @@ router.put('/admin/plans/:id', requireAdminAuth, async (req, res) => {
     if (!result.rows[0]) return res.status(404).json({ error: 'PLAN_NOT_FOUND' });
     res.json({ ok: true, plan: serializePlan(result.rows[0]) });
   } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'DUPLICATE_CODE', message: 'Another plan already uses this Plan Code.' });
+    }
     res.status(500).json({ error: 'PLAN_UPDATE_FAILED', message: err.message });
   }
 });

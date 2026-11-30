@@ -1209,10 +1209,10 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isActive ? Colors.white : const Color(0xFFF9FAFB),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: isActive ? orangeAccent.withOpacity(0.55) : const Color(0xFFE5E7EB),
+                  color: isActive ? orangeAccent.withOpacity(0.55) : const Color(0xFFD1D5DB),
                 ),
               ),
               child: Column(
@@ -1226,7 +1226,11 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                           children: [
                             Text(
                               (pl['name'] ?? '').toString(),
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: isActive ? navyDark : const Color(0xFF6B7280),
+                              ),
                             ),
                             Text(
                               'code: ${pl['code']} • tier: ${(pl['grant_plan'] ?? 'vip').toString().toUpperCase()}',
@@ -1235,13 +1239,58 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                           ],
                         ),
                       ),
-                      _badgePill(isActive ? 'ACTIVE' : 'HIDDEN', isActive ? greenActive : const Color(0xFF6B7280)),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          _badgePill(
+                            isActive ? 'ACTIVE' : 'DEACTIVATED',
+                            isActive ? greenActive : const Color(0xFF6B7280),
+                          ),
+                          Transform.scale(
+                            scale: 0.82,
+                            child: Switch(
+                              value: isActive,
+                              activeColor: greenActive,
+                              onChanged: (nextVal) async {
+                                try {
+                                  await AdminApi.instance.updatePlan(id, {'is_active': nextVal});
+                                  _toast(nextVal
+                                      ? 'Plan activated — visible to drivers'
+                                      : 'Plan deactivated — details preserved safely');
+                                  await _loadAll(silent: true);
+                                } catch (e) {
+                                  _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
+                  if (!isActive) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F4F6),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        '⏸ Deactivated — Hidden from drivers (all details kept safe)',
+                        style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Text(
                     '₹${price % 1 == 0 ? price.toInt() : price} / ${pl['duration_days']} days',
-                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: orangeAccent),
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      color: isActive ? orangeAccent : const Color(0xFF9CA3AF),
+                    ),
                   ),
                   if ((pl['description'] ?? '').toString().isNotEmpty) ...[
                     const SizedBox(height: 3),
@@ -1258,38 +1307,75 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () => _openPlanEditorModal(pl),
                           icon: const Icon(Icons.edit_rounded, size: 15),
-                          label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          label: const Text('Edit Details', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                         ),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: ElevatedButton(
+                        child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: isActive ? navyDark : greenActive,
+                            backgroundColor: isActive ? const Color(0xFF475569) : greenActive,
                             foregroundColor: Colors.white,
                           ),
                           onPressed: () async {
                             try {
                               await AdminApi.instance.updatePlan(id, {'is_active': !isActive});
-                              _toast(!isActive ? 'Plan enabled in app' : 'Plan hidden from app');
+                              _toast(!isActive
+                                  ? 'Plan activated in app'
+                                  : 'Plan deactivated (hidden from users, details kept)');
                               await _loadAll(silent: true);
                             } catch (e) {
                               _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
                             }
                           },
-                          child: Text(isActive ? 'Hide' : 'Enable', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          icon: Icon(isActive ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded, size: 15),
+                          label: Text(
+                            isActive ? 'Deactivate' : 'Activate',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
                       IconButton(
+                        tooltip: 'Delete Permanently',
                         style: IconButton.styleFrom(backgroundColor: const Color(0xFFFEE2E2)),
                         onPressed: () async {
-                          try {
-                            await AdminApi.instance.deletePlan(id);
-                            _toast('Plan deleted');
+                          final action = await showDialog<String>(
+                            context: context,
+                            builder: (dCtx) => AlertDialog(
+                              title: Text('Delete "${pl['name']}"?', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+                              content: const Text(
+                                'If you want to keep details safe and only hide it from drivers, choose "Deactivate" instead.',
+                                style: TextStyle(fontSize: 12.5),
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dCtx, 'cancel'), child: const Text('Cancel')),
+                                if (isActive)
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+                                    onPressed: () => Navigator.pop(dCtx, 'deactivate'),
+                                    child: const Text('Deactivate Instead'),
+                                  ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                  onPressed: () => Navigator.pop(dCtx, 'delete'),
+                                  child: const Text('Delete'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (action == 'deactivate') {
+                            await AdminApi.instance.updatePlan(id, {'is_active': false});
+                            _toast('Plan deactivated — details kept safe');
                             await _loadAll(silent: true);
-                          } catch (e) {
-                            _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                          } else if (action == 'delete') {
+                            try {
+                              await AdminApi.instance.deletePlan(id);
+                              _toast('Plan deleted');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
                           }
                         },
                         icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
@@ -2077,14 +2163,17 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Container(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
+        builder: (ctx, setS) => SafeArea(
+          top: false,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2181,6 +2270,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
           ),
         ),
       ),
+    ),
     );
     userCtrl.dispose();
     daysCtrl.dispose();
@@ -2206,158 +2296,219 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Container(
-          height: MediaQuery.of(ctx).size.height * 0.86,
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                isEdit ? '✏️ Edit Plan: ${existing['name']}' : '➕ Create New Plan',
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: navyDark),
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: ListView(
-                  children: [
-                    TextField(
-                      controller: codeCtrl,
-                      readOnly: isEdit,
-                      decoration: const InputDecoration(labelText: 'Plan Code (e.g. vip_monthly)', border: OutlineInputBorder()),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(labelText: 'Display Name', border: OutlineInputBorder()),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
+        builder: (ctx, setS) => AnimatedPadding(
+          duration: const Duration(milliseconds: 120),
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.84,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+                    child: Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: priceCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Price (₹ INR)', border: OutlineInputBorder()),
+                          child: Text(
+                            isEdit ? '✏️ Edit Plan: ${existing['name']}' : '➕ Create New Plan',
+                            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: navyDark),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: daysCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Days', border: OutlineInputBorder()),
-                          ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close_rounded, color: navyDark),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            value: grantPlan,
-                            decoration: const InputDecoration(labelText: 'Tier', border: OutlineInputBorder()),
-                            items: const [
-                              DropdownMenuItem(value: 'trial', child: Text('Trial')),
-                              DropdownMenuItem(value: 'vip', child: Text('VIP')),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: codeCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Plan Code (e.g. trial_7d, vip_monthly)',
+                              helperText: 'Unique code for this plan (editable)',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: nameCtrl,
+                            decoration: const InputDecoration(labelText: 'Display Name', border: OutlineInputBorder()),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: priceCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(labelText: 'Price (₹ INR)', border: OutlineInputBorder()),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: daysCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(labelText: 'Days', border: OutlineInputBorder()),
+                                ),
+                              ),
                             ],
-                            onChanged: (v) => setS(() => grantPlan = v ?? 'vip'),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: badgeCtrl,
-                            decoration: const InputDecoration(labelText: 'Badge (POPULAR)', border: OutlineInputBorder()),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  value: grantPlan,
+                                  decoration: const InputDecoration(labelText: 'Tier', border: OutlineInputBorder()),
+                                  items: const [
+                                    DropdownMenuItem(value: 'trial', child: Text('Trial')),
+                                    DropdownMenuItem(value: 'vip', child: Text('VIP')),
+                                  ],
+                                  onChanged: (v) => setS(() => grantPlan = v ?? 'vip'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: badgeCtrl,
+                                  decoration: const InputDecoration(labelText: 'Badge (POPULAR)', border: OutlineInputBorder()),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: sortCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(labelText: 'Sort Order', border: OutlineInputBorder()),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    isActive ? 'Active' : 'Deactivated',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: isActive ? greenActive : Colors.red,
+                                    ),
+                                  ),
+                                  activeColor: greenActive,
+                                  value: isActive,
+                                  onChanged: (v) => setS(() => isActive = v),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: descCtrl,
+                            decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: featCtrl,
+                            maxLines: 4,
+                            decoration: const InputDecoration(labelText: 'Features (one per line)', border: OutlineInputBorder()),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    child: Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: sortCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Sort Order', border: OutlineInputBorder()),
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: navyDark,
+                              side: const BorderSide(color: Color(0xFFD1D5DB)),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: saving ? null : () => Navigator.pop(ctx),
+                            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w800)),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Active', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                            value: isActive,
-                            onChanged: (v) => setS(() => isActive = v),
+                          flex: 2,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: orangeAccent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: saving
+                                ? null
+                                : () async {
+                                    setS(() => saving = true);
+                                    try {
+                                      final payload = {
+                                        'code': codeCtrl.text.trim(),
+                                        'name': nameCtrl.text.trim(),
+                                        'price_inr': num.tryParse(priceCtrl.text.trim()) ?? 0,
+                                        'duration_days': int.tryParse(daysCtrl.text.trim()) ?? 30,
+                                        'grant_plan': grantPlan,
+                                        'badge': badgeCtrl.text.trim(),
+                                        'sort_order': int.tryParse(sortCtrl.text.trim()) ?? 1,
+                                        'is_active': isActive,
+                                        'description': descCtrl.text.trim(),
+                                        'features': featCtrl.text
+                                            .split('\n')
+                                            .map((e) => e.trim())
+                                            .where((e) => e.isNotEmpty)
+                                            .toList(),
+                                      };
+                                      if (isEdit) {
+                                        final id = int.tryParse((existing['id'] ?? '').toString()) ?? 0;
+                                        await AdminApi.instance.updatePlan(id, payload);
+                                        _toast('Plan updated!');
+                                      } else {
+                                        await AdminApi.instance.createPlan(payload);
+                                        _toast('Plan created!');
+                                      }
+                                      if (ctx.mounted) Navigator.pop(ctx);
+                                      await _loadAll(silent: true);
+                                    } catch (e) {
+                                      setS(() => saving = false);
+                                      _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                                    }
+                                  },
+                            child: Text(saving ? 'Saving...' : '💾 Save Plan', style: const TextStyle(fontWeight: FontWeight.w900)),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: descCtrl,
-                      decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: featCtrl,
-                      maxLines: 4,
-                      decoration: const InputDecoration(labelText: 'Features (one per line)', border: OutlineInputBorder()),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: orangeAccent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                ),
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setS(() => saving = true);
-                        try {
-                          final payload = {
-                            'code': codeCtrl.text.trim(),
-                            'name': nameCtrl.text.trim(),
-                            'price_inr': num.tryParse(priceCtrl.text.trim()) ?? 0,
-                            'duration_days': int.tryParse(daysCtrl.text.trim()) ?? 30,
-                            'grant_plan': grantPlan,
-                            'badge': badgeCtrl.text.trim(),
-                            'sort_order': int.tryParse(sortCtrl.text.trim()) ?? 1,
-                            'is_active': isActive,
-                            'description': descCtrl.text.trim(),
-                            'features': featCtrl.text
-                                .split('\n')
-                                .map((e) => e.trim())
-                                .where((e) => e.isNotEmpty)
-                                .toList(),
-                          };
-                          if (isEdit) {
-                            final id = int.tryParse((existing['id'] ?? '').toString()) ?? 0;
-                            await AdminApi.instance.updatePlan(id, payload);
-                            _toast('Plan updated!');
-                          } else {
-                            await AdminApi.instance.createPlan(payload);
-                            _toast('Plan created!');
-                          }
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          await _loadAll(silent: true);
-                        } catch (e) {
-                          setS(() => saving = false);
-                          _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
-                        }
-                      },
-                child: Text(saving ? 'Saving...' : '💾 Save Plan', style: const TextStyle(fontWeight: FontWeight.w900)),
-              ),
-            ],
+            ),
           ),
         ),
       ),
