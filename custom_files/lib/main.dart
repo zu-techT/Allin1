@@ -3102,7 +3102,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 Text(
                   _hudRunning
                       ? 'Tap HUD pill to pause/resume over driver app'
-                      : 'Quick pause/launch overlay over ${activePlatform.displayName}',
+                      : 'Quick pause/launch overlay over ${activePlatform.keyName.toUpperCase()}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 9.8, color: Color(0xFF6B7280)),
