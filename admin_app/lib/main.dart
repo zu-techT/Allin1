@@ -585,21 +585,6 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
-  }
-
-  @override
   void dispose() {
     _clockTimer?.cancel();
     _alertPollTimer?.cancel();
@@ -4447,21 +4432,6 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
-  }
-
-  @override
   void dispose() {
     _trialDaysCtrl.dispose();
     super.dispose();
@@ -4556,21 +4526,6 @@ class _ExpiryReminderEditorState extends State<_ExpiryReminderEditor> {
     _bodyCtrl = TextEditingController(
       text: (c['expiry_reminder_body'] ?? 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.').toString(),
     );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
   }
 
   @override
@@ -4770,21 +4725,6 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
     _apkUrl = TextEditingController(text: (c['apk_download_url'] ?? '').toString());
     _annTitle = TextEditingController(text: (c['announcement_title'] ?? '').toString());
     _annBody = TextEditingController(text: (c['announcement_body'] ?? '').toString());
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
   }
 
   @override
@@ -5004,21 +4944,6 @@ class _RuleCardEditorState extends State<_RuleCardEditor> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
-  }
-
-  @override
   void dispose() {
     _cooldownCtrl.dispose();
     _pkgCtrl.dispose();
@@ -5125,21 +5050,6 @@ class _PushComposerState extends State<_PushComposer> {
   String _targetType = 'all';
   String _actionType = 'none';
   bool _sending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
-  }
 
   @override
   void dispose() {
@@ -5273,21 +5183,6 @@ class _SupportChannelsConfigCardState extends State<_SupportChannelsConfigCard> 
     _prefillCtrl = TextEditingController(
       text: (widget.config['whatsapp_prefill'] ?? 'Hello RIDOVEXA Support, I need help.').toString(),
     );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _adminAlertChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onApkDownloadProgress') {
-        final pct = call.arguments is int ? call.arguments as int : int.tryParse('${call.arguments}') ?? -1;
-        _adminApkProgress.value = pct;
-      }
-      return null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeCheckAdminAppUpdate(context);
-    });
   }
 
   @override
