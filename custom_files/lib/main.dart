@@ -4515,7 +4515,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               margin: EdgeInsets.only(right: index < visible.length - 1 ? 7 : 0),
-              constraints: const BoxConstraints(minHeight: 56),
+              height: 58,
               decoration: BoxDecoration(
                 color: isSelected ? navyDark : Colors.white,
                 borderRadius: BorderRadius.circular(13),
@@ -4548,8 +4548,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                     Center(
+                      heightFactor: 1.0,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -8114,8 +8115,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Container(
-      constraints: BoxConstraints(minHeight: 68 + bottomInset),
-      padding: EdgeInsets.fromLTRB(4, 4, 4, bottomInset + 2),
+      height: 68 + bottomInset,
+      padding: EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
@@ -8133,15 +8134,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         children: [
           Row(
             children: [
-              Expanded(child: Center(child: _buildNavItem(0, Icons.home_rounded, AppLang.tr(_lang, 'nav_home')))),
-              Expanded(child: Center(child: _buildNavItem(1, Icons.assignment_outlined, AppLang.tr(_lang, 'nav_orders')))),
+              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(0, Icons.home_rounded, AppLang.tr(_lang, 'nav_home')))),
+              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(1, Icons.assignment_outlined, AppLang.tr(_lang, 'nav_orders')))),
               const SizedBox(width: 62),
-              Expanded(child: Center(child: _buildNavItem(2, Icons.bar_chart_rounded, AppLang.tr(_lang, 'nav_logs')))),
-              Expanded(child: Center(child: _buildNavItem(3, Icons.person_outline_rounded, AppLang.tr(_lang, 'nav_profile')))),
+              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(2, Icons.bar_chart_rounded, AppLang.tr(_lang, 'nav_logs')))),
+              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(3, Icons.person_outline_rounded, AppLang.tr(_lang, 'nav_profile')))),
             ],
           ),
           Positioned(
-            top: -19,
+            top: -15,
             child: GestureDetector(
               onTap: _openQuickMasterSheet,
               child: Container(
