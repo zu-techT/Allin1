@@ -5,8 +5,9 @@ const db = require('./db');
 const OSM_USER_AGENT = 'RIDOVEXA-App/1.4 (support@zutech.online)';
 
 const OVERPASS_ENDPOINTS = [
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ];
 
@@ -172,7 +173,7 @@ async function fetchJson(url, options = {}, timeoutMs = 8000) {
     ...options,
     headers: {
       'User-Agent': OSM_USER_AGENT,
-      Accept: 'application/json',
+      Accept: 'application/json, text/plain, */*',
       ...(options.headers || {}),
     },
     signal: AbortSignal.timeout(timeoutMs),
@@ -252,7 +253,7 @@ async function expandNearbyLocations({ lat, lng, radiusKm, centerName = '', maxA
   const cleanMax = Math.max(5, Math.min(50, Number.parseInt(maxAreas || 20, 10) || 20));
   const radiusMeters = Math.round(cleanRadius * 1000);
 
-  const cacheKey = `${cleanLat.toFixed(3)},${cleanLng.toFixed(3)}|${cleanRadius}|${String(centerName || '').trim().toLowerCase()}`;
+  const cacheKey = `v3|${cleanLat.toFixed(3)},${cleanLng.toFixed(3)}|${cleanRadius}|${String(centerName || '').trim().toLowerCase()}`;
 
   if (db.isDbReady()) {
     try {
@@ -272,19 +273,16 @@ async function expandNearbyLocations({ lat, lng, radiusKm, centerName = '', maxA
     } catch (_) {}
   }
 
-  const overpassQuery = `[out:json][timeout:8];
+  // Run lightweight Overpass mirror race + 5-point Photon radial sampler IN PARALLEL (<= 3.8s worst case)
+  const overpassQuery = `[out:json][timeout:3];
 (
   node["place"~"^(suburb|neighbourhood|quarter|city_district|locality|town|village|residential|industrial|commercial)$"](around:${radiusMeters},${cleanLat},${cleanLng});
-  way["place"~"^(suburb|neighbourhood|quarter|locality|town|industrial)$"](around:${radiusMeters},${cleanLat},${cleanLng});
   node["railway"="station"](around:${radiusMeters},${cleanLat},${cleanLng});
 );
-out center tags 140;`;
+out 120;`;
 
-  let elements = null;
-  let usedSource = 'overpass';
-
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
+  const overpassPromise = Promise.any(
+    OVERPASS_ENDPOINTS.map(async (endpoint) => {
       const data = await fetchJson(
         endpoint,
         {
@@ -292,60 +290,116 @@ out center tags 140;`;
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: `data=${encodeURIComponent(overpassQuery)}`,
         },
-        8500
+        3800
       );
-      if (Array.isArray(data?.elements)) {
-        elements = data.elements;
-        usedSource = endpoint.includes('mail.ru') ? 'osm-overpass-fast' : 'osm-overpass';
-        break;
+      if (!Array.isArray(data?.elements) || data.elements.length === 0) {
+        throw new Error('Empty elements');
       }
-    } catch (_) {}
+      return { endpoint, elements: data.elements };
+    })
+  );
+
+  const degLat = cleanRadius / 111.0;
+  const degLng = cleanRadius / (111.0 * Math.max(0.3, Math.cos((cleanLat * Math.PI) / 180)));
+  const radialPoints = [
+    [cleanLat, cleanLng],
+    [cleanLat + degLat * 0.6, cleanLng],
+    [cleanLat - degLat * 0.6, cleanLng],
+    [cleanLat, cleanLng + degLng * 0.6],
+    [cleanLat, cleanLng - degLng * 0.6],
+  ];
+  const photonRadialPromise = (async () => {
+    const elems = [];
+    const seenNames = new Set();
+    await Promise.all(
+      radialPoints.map(async ([pLat, pLng]) => {
+        try {
+          const d = await fetchJson(
+            `https://photon.komoot.io/reverse?lat=${pLat.toFixed(5)}&lon=${pLng.toFixed(5)}&radius=2.5&limit=8&lang=en`,
+            {},
+            3000
+          );
+          for (const f of d?.features || []) {
+            const pr = f?.properties || {};
+            const c = f?.geometry?.coordinates || [];
+            const pCity = String(pr.city || '').trim().toLowerCase();
+            for (const cand of [
+              { val: pr.locality, type: 'locality' },
+              { val: pr.neighbourhood, type: 'neighbourhood' },
+              { val: pr.suburb, type: 'suburb' },
+              { val: pr.quarter, type: 'quarter' },
+              { val: pr.district, type: 'suburb' },
+            ]) {
+              const nm = String(cand.val || '').trim();
+              const lower = nm.toLowerCase();
+              if (nm.length < 3 || lower === pCity || lower === 'india') continue;
+              if (seenNames.has(lower)) continue;
+              seenNames.add(lower);
+              elems.push({
+                lat: c.length >= 2 ? Number(c[1]) : pLat,
+                lon: c.length >= 2 ? Number(c[0]) : pLng,
+                tags: { name: nm, place: cand.type },
+              });
+            }
+          }
+        } catch (_) {}
+      })
+    );
+    return elems;
+  })();
+
+  const [overpassRes, photonRes] = await Promise.allSettled([overpassPromise, photonRadialPromise]);
+
+  let usedSource = 'osm';
+  let combinedElements = [];
+  if (overpassRes.status === 'fulfilled' && Array.isArray(overpassRes.value?.elements)) {
+    combinedElements = combinedElements.concat(overpassRes.value.elements);
+    usedSource = overpassRes.value.endpoint.includes('mail.ru') ? 'osm-overpass-fast' : 'osm-overpass';
+  }
+  if (photonRes.status === 'fulfilled' && Array.isArray(photonRes.value) && photonRes.value.length > 0) {
+    combinedElements = combinedElements.concat(photonRes.value);
+    if (usedSource === 'osm') usedSource = 'osm-photon-radial';
   }
 
-  let areas = normalizeNearbyOsmElements(elements || [], cleanLat, cleanLng, centerName, cleanMax);
+  let areas = normalizeNearbyOsmElements(combinedElements, cleanLat, cleanLng, centerName, cleanMax);
 
-  // Secondary fallback: sample ring points with Photon reverse if Overpass mirrors were unreachable
-  if (areas.length <= 1) {
+  // Clean geo-index supplement if OSM nodes returned < 8 areas
+  if (areas.length < 8) {
     try {
-      const degLat = cleanRadius / 111.0;
-      const degLng = cleanRadius / (111.0 * Math.max(0.3, Math.cos((cleanLat * Math.PI) / 180)));
-      const samplePoints = [
-        [cleanLat, cleanLng],
-        [cleanLat + degLat * 0.65, cleanLng],
-        [cleanLat - degLat * 0.65, cleanLng],
-        [cleanLat, cleanLng + degLng * 0.65],
-        [cleanLat, cleanLng - degLng * 0.65],
-        [cleanLat + degLat * 0.45, cleanLng + degLng * 0.45],
-        [cleanLat - degLat * 0.45, cleanLng - degLng * 0.45],
-      ];
-      const reverseElems = [];
-      await Promise.all(
-        samplePoints.map(async ([pLat, pLng]) => {
-          try {
-            const d = await fetchJson(
-              `https://photon.komoot.io/reverse?lat=${pLat}&lon=${pLng}&lang=en`,
-              {},
-              5000
-            );
-            for (const f of d?.features || []) {
-              const pr = f?.properties || {};
-              const c = f?.geometry?.coordinates || [];
-              const nm = String(pr.district || pr.suburb || pr.locality || pr.name || '').trim();
-              if (nm && c.length >= 2) {
-                reverseElems.push({
-                  lat: Number(c[1]),
-                  lon: Number(c[0]),
-                  tags: { name: nm, place: pr.osm_value || 'locality' },
-                });
-              }
-            }
-          } catch (_) {}
-        })
+      const gsRadius = Math.min(10000, radiusMeters);
+      const wiki = await fetchJson(
+        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${cleanLat}|${cleanLng}&gsradius=${gsRadius}&gslimit=35&format=json`,
+        {},
+        2600
       );
-      if (reverseElems.length > 0) {
-        areas = normalizeNearbyOsmElements(reverseElems, cleanLat, cleanLng, centerName, cleanMax);
-        usedSource = 'photon-reverse-fallback';
+      const wikiNoiseRe =
+        /(^\d{4}\b|\b(temple|church|mosque|math|ashram|school|college|university|institute|hospital|clinic|mall|marketcity|vr bengaluru|hotel|resort|palace|park|lake|constituency|inscriptions|road|street|group|club|academy|museum|complex|exhibition|convention|centre|center|terminal|halt|junction|depot|bombing|attack|incident|isro|beml|bengaluru|bangalore)\b)/i;
+      const fuzzyKey = (s) =>
+        s
+          .toLowerCase()
+          .replace(/([a-z])\1+/g, '$1')
+          .replace(/[^a-z0-9]/g, '');
+      const seenFuzzy = new Set(areas.map((a) => fuzzyKey(a.name)));
+      for (const item of wiki?.query?.geosearch || []) {
+        if (areas.length >= cleanMax) break;
+        let nm = String(item?.title || '')
+          .replace(/,\s*(Bengaluru|Bangalore|Mumbai|Delhi|Chennai|Hyderabad|Pune|Kolkata|India).*$/i, '')
+          .replace(/\s*\([^)]*\)\s*/g, ' ')
+          .replace(/\s+(metro|railway)\s+station$/i, '')
+          .trim();
+        if (nm.length < 3 || nm.length > 40 || wikiNoiseRe.test(nm)) continue;
+        const fk = fuzzyKey(nm);
+        if (!fk || seenFuzzy.has(fk)) continue;
+        seenFuzzy.add(fk);
+        areas.push({
+          name: nm,
+          distanceKm: Math.round((Number(item.dist || 0) / 1000) * 100) / 100,
+          type: 'locality',
+          lat: Number(item.lat),
+          lng: Number(item.lon),
+        });
       }
+      if (usedSource === 'osm') usedSource = 'osm-hybrid';
     } catch (_) {}
   }
 
