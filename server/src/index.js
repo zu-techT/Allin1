@@ -11,6 +11,7 @@ const firebase = require('./firebase');
 const publicRoutes = require('./routes/public');
 const adminRoutes = require('./routes/admin');
 const paymentRoutes = require('./routes/payment');
+const featuresRoutes = require('./routes/features');
 
 const app = express();
 
@@ -33,6 +34,7 @@ app.use('/admin', express.static(path.join(publicDir, 'admin')));
 
 // API routes
 app.use('/api', publicRoutes);
+app.use('/api', featuresRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/payment', paymentRoutes);
 

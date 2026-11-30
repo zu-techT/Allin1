@@ -143,4 +143,21 @@ class AdminApi {
       _req('DELETE', '/api/payment/admin/payments/$id');
   Future<Map<String, dynamic>> grantPlan(Map<String, dynamic> payload) =>
       _req('POST', '/api/payment/admin/grant', body: payload);
+
+  Future<Map<String, dynamic>> getKeys() => _req('GET', '/api/admin/keys');
+  Future<Map<String, dynamic>> createKeys(Map<String, dynamic> payload) =>
+      _req('POST', '/api/admin/keys', body: payload);
+  Future<Map<String, dynamic>> updateKeyStatus(int id, String status) =>
+      _req('PATCH', '/api/admin/keys/$id', body: {'status': status});
+  Future<Map<String, dynamic>> deleteKey(int id) =>
+      _req('DELETE', '/api/admin/keys/$id');
+
+  Future<Map<String, dynamic>> getReferrals() => _req('GET', '/api/admin/referrals');
+
+  Future<Map<String, dynamic>> getTickets({String status = ''}) =>
+      _req('GET', '/api/admin/tickets${status.isNotEmpty ? '?status=$status' : ''}');
+  Future<Map<String, dynamic>> replyTicket(int id, String message) =>
+      _req('POST', '/api/admin/tickets/$id/reply', body: {'message': message});
+  Future<Map<String, dynamic>> updateTicketStatus(int id, String status) =>
+      _req('PATCH', '/api/admin/tickets/$id', body: {'status': status});
 }

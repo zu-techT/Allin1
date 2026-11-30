@@ -158,15 +158,25 @@ router.get('/users', async (req, res) => {
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const result = await db.query(
-      `SELECT id, firebase_uid, email, display_name, photo_url, role, status, plan,
-              plan_expires_at, vehicle_id, selected_apps, lang,
+      `SELECT id, firebase_uid, email, display_name, mobile, photo_url,
+              (photo_data <> '') AS has_selfie,
+              onboarding_completed, photo_status, photo_reject_reason,
+              referral_code, referred_by, referral_count,
+              role, status, plan, plan_expires_at, vehicle_id, selected_apps, lang,
               (fcm_token <> '') AS has_fcm, app_version, total_accepted, last_active_at, created_at
        FROM users ${where}
        ORDER BY last_active_at DESC
        LIMIT 200`,
       params
     );
-    res.json({ users: result.rows });
+    const users = result.rows.map((u) => {
+      if (u.has_selfie && !String(u.photo_url || '').includes('/api/media/user-photo/')) {
+        const ver = u.last_active_at ? new Date(u.last_active_at).getTime() : Date.now();
+        return { ...u, photo_url: `${config.publicBaseUrl}/api/media/user-photo/${u.id}?v=${ver}` };
+      }
+      return u;
+    });
+    res.json({ users });
   } catch (err) {
     res.status(500).json({ error: 'USERS_FETCH_FAILED', message: err.message });
   }
@@ -180,7 +190,15 @@ router.patch('/users/:id', async (req, res) => {
       return res.status(400).json({ error: 'INVALID_ID' });
     }
 
-    const { status, plan, planExpiresDays, resetAccepted } = req.body || {};
+    const {
+      status,
+      plan,
+      planExpiresDays,
+      planExpiresDeltaDays,
+      resetAccepted,
+      photoStatus,
+      photoRejectReason,
+    } = req.body || {};
     const updates = [];
     const params = [];
 
@@ -203,6 +221,28 @@ router.patch('/users/:id', async (req, res) => {
         }
       }
     }
+    if (planExpiresDeltaDays !== undefined) {
+      const delta = Math.trunc(Number(planExpiresDeltaDays));
+      if (Number.isFinite(delta) && delta !== 0) {
+        params.push(delta);
+        updates.push(
+          `plan_expires_at = COALESCE(plan_expires_at, NOW()) + ($${params.length}::int * INTERVAL '1 day')`
+        );
+      }
+    }
+    if (photoStatus && ['pending', 'approved', 'rejected'].includes(photoStatus)) {
+      params.push(photoStatus);
+      updates.push(`photo_status = $${params.length}`);
+      if (photoStatus === 'rejected') {
+        const reason = String(
+          photoRejectReason || 'Please upload a real human selfie photo to continue using RIDOVEXA.'
+        ).trim();
+        params.push(reason);
+        updates.push(`photo_reject_reason = $${params.length}`);
+      } else {
+        updates.push(`photo_reject_reason = ''`);
+      }
+    }
     if (resetAccepted === true) {
       updates.push(`total_accepted = 0`);
     }
@@ -216,10 +256,24 @@ router.patch('/users/:id', async (req, res) => {
       `UPDATE users SET ${updates.join(', ')} WHERE id = $${params.length} RETURNING *`,
       params
     );
-    if (!result.rows[0]) {
+    const updatedUser = result.rows[0];
+    if (!updatedUser) {
       return res.status(404).json({ error: 'USER_NOT_FOUND' });
     }
-    res.json({ ok: true, user: result.rows[0] });
+
+    // Notify driver via FCM if photo was rejected
+    if (photoStatus === 'rejected' && updatedUser.fcm_token && firebase.isFirebaseReady()) {
+      firebase
+        .sendPush({
+          tokens: [updatedUser.fcm_token],
+          title: 'Real Human Photo Required',
+          body: updatedUser.photo_reject_reason || 'Please upload a real human selfie to unlock your account.',
+          data: { type: 'photo_rejected' },
+        })
+        .catch(() => {});
+    }
+
+    res.json({ ok: true, user: db.sanitizeUser(updatedUser) });
   } catch (err) {
     res.status(500).json({ error: 'USER_UPDATE_FAILED', message: err.message });
   }
@@ -256,6 +310,10 @@ router.put('/config', async (req, res) => {
         require_subscription = COALESCE($13, require_subscription),
         free_daily_limit = COALESCE($14, free_daily_limit),
         payment_gateway = COALESCE($15, payment_gateway),
+        referral_enabled = COALESCE($16, referral_enabled),
+        referral_referrer_days = COALESCE($17, referral_referrer_days),
+        referral_referee_days = COALESCE($18, referral_referee_days),
+        referral_reward_on = COALESCE($19, referral_reward_on),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -276,6 +334,12 @@ router.put('/config', async (req, res) => {
         body.free_daily_limit != null ? Math.max(0, Number(body.free_daily_limit)) : null,
         ['ekqr', 'eaglepay'].includes(String(body.payment_gateway || '').toLowerCase())
           ? String(body.payment_gateway).toLowerCase()
+          : null,
+        typeof body.referral_enabled === 'boolean' ? body.referral_enabled : null,
+        body.referral_referrer_days != null ? Math.max(0, Number(body.referral_referrer_days)) : null,
+        body.referral_referee_days != null ? Math.max(0, Number(body.referral_referee_days)) : null,
+        ['onboarding', 'first_payment'].includes(String(body.referral_reward_on || ''))
+          ? String(body.referral_reward_on)
           : null,
       ]
     );

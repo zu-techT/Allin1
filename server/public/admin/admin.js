@@ -16,6 +16,10 @@
     plans: [],
     planSubscriberCounts: {},
     ekqrConfigured: false,
+    keys: [],
+    referrals: { topReferrers: [], recentReferrals: [], settings: {} },
+    tickets: [],
+    ticketFilter: 'all',
   };
 
   function showToast(msg) {
@@ -100,7 +104,7 @@
 
   async function loadAll(toast = false) {
     try {
-      const [ov, usr, cfg, rls, ntf, ord, pay, pln] = await Promise.all([
+      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt] = await Promise.all([
         api('/api/admin/overview'),
         api('/api/admin/users'),
         api('/api/admin/config'),
@@ -109,6 +113,9 @@
         api('/api/admin/orders'),
         api('/api/payment/admin/payments').catch(() => ({ payments: [], stats: {} })),
         api('/api/payment/admin/plans').catch(() => ({ plans: [], subscriberCounts: {}, ekqrConfigured: false })),
+        api('/api/admin/keys').catch(() => ({ keys: [] })),
+        api('/api/admin/referrals').catch(() => ({ topReferrers: [], recentReferrals: [], settings: {} })),
+        api('/api/admin/tickets').catch(() => ({ tickets: [] })),
       ]);
       state.overview = ov;
       state.users = usr.users || [];
@@ -123,6 +130,9 @@
       state.ekqrConfigured = Boolean(pln.ekqrConfigured);
       state.eaglePayConfigured = Boolean(pln.eaglePayConfigured);
       state.activeGateway = pln.activeGateway || state.config?.payment_gateway || 'eaglepay';
+      state.keys = kys.keys || [];
+      state.referrals = rfs || { topReferrers: [], recentReferrals: [], settings: {} };
+      state.tickets = tkt.tickets || [];
 
       const dbPill = document.getElementById('pill-db');
       dbPill.textContent = ov.dbReady ? 'DB: PostgreSQL OK' : 'DB: Not Configured';
@@ -214,21 +224,40 @@
       `;
       const renderRows = (q = '') => {
         const filtered = state.users.filter(
-          (u) => !q || u.email.toLowerCase().includes(q) || (u.display_name || '').toLowerCase().includes(q)
+          (u) =>
+            !q ||
+            (u.email || '').toLowerCase().includes(q) ||
+            (u.display_name || '').toLowerCase().includes(q) ||
+            (u.mobile || '').toLowerCase().includes(q) ||
+            (u.referral_code || '').toLowerCase().includes(q)
         );
         document.getElementById('users-tbody').innerHTML =
           filtered.length === 0
             ? '<tr><td colspan="6" style="color:var(--muted);text-align:center;">No drivers found</td></tr>'
             : filtered
-                .map(
-                  (u) => `<tr>
+                .map((u) => {
+                  const pStat = u.photo_status || 'none';
+                  const pCls = pStat === 'approved' ? 'ok' : pStat === 'rejected' ? 'err' : 'warn';
+                  return `<tr>
                     <td>
-                      <div style="font-weight:800;">${esc(u.display_name || 'Driver')}</div>
-                      <div style="font-size:11.5px;color:var(--muted);">${esc(u.email)}</div>
+                      <div style="display:flex;gap:10px;align-items:center;">
+                        ${
+                          u.photo_url
+                            ? `<a href="${esc(u.photo_url)}" target="_blank" title="Open full photo"><img src="${esc(u.photo_url)}" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid var(--orange);" /></a>`
+                            : `<div style="width:42px;height:42px;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-weight:900;">${esc((u.display_name || 'D')[0].toUpperCase())}</div>`
+                        }
+                        <div>
+                          <div style="font-weight:800;">${esc(u.display_name || 'Driver')}</div>
+                          <div style="font-size:11.5px;color:var(--muted);">${esc(u.email)}</div>
+                          <div style="font-size:11px;color:#93c5fd;">
+                            ${u.mobile ? `📱 ${esc(u.mobile)}` : 'No mobile'} ${u.referral_code ? `• Ref: <code>${esc(u.referral_code)}</code> (${u.referral_count || 0})` : ''}
+                          </div>
+                        </div>
+                      </div>
                     </td>
                     <td>
-                      <div>${esc(u.vehicle_id)}</div>
-                      <div style="font-size:11px;color:var(--muted);">${esc(u.selected_apps)}</div>
+                      <div>${esc(u.vehicle_id)} • <span class="pill ${pCls}">Photo: ${esc(pStat)}</span></div>
+                      <div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(u.selected_apps)}</div>
                     </td>
                     <td><strong>${u.total_accepted}</strong></td>
                     <td>
@@ -251,7 +280,10 @@
                       <span class="pill ${u.status === 'active' ? 'ok' : 'warn'}">${esc(u.status)}</span>
                     </td>
                     <td>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn btn-sm btn-green" data-approve-photo="${u.id}">📷 Approve</button>
+                        <button class="btn btn-sm btn-red" data-reject-photo="${u.id}">⚠️ Real Photo</button>
+                        <button class="btn btn-sm btn-dark" data-delta-days="${u.id}">⏱ ±Days</button>
                         <button class="btn btn-sm ${u.status === 'active' ? 'btn-red' : 'btn-green'}" data-toggle-block="${u.id}" data-cur="${u.status}">
                           ${u.status === 'active' ? 'Block' : 'Unblock'}
                         </button>
@@ -260,11 +292,11 @@
                             ? `<button class="btn btn-sm btn-dark" data-quick-push="${u.id}" data-name="${esc(u.display_name || u.email)}">🔔 Push</button>`
                             : ''
                         }
-                        <button class="btn btn-sm btn-orange" data-grant-user="${esc(u.id)}">🎁 Grant Plan</button>
+                        <button class="btn btn-sm btn-orange" data-grant-user="${esc(u.id)}">🎁 Grant</button>
                       </div>
                     </td>
-                  </tr>`
-                )
+                  </tr>`;
+                })
                 .join('');
 
         document.querySelectorAll('[data-plan-user]').forEach((sel) => {
@@ -309,6 +341,48 @@
 
         document.querySelectorAll('[data-grant-user]').forEach((btn) => {
           btn.onclick = () => openGrantModal(btn.dataset.grantUser);
+        });
+
+        document.querySelectorAll('[data-approve-photo]').forEach((btn) => {
+          btn.onclick = async () => {
+            await api(`/api/admin/users/${btn.dataset.approvePhoto}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ photoStatus: 'approved' }),
+            });
+            showToast('Human selfie approved!');
+            loadAll();
+          };
+        });
+
+        document.querySelectorAll('[data-reject-photo]').forEach((btn) => {
+          btn.onclick = async () => {
+            const reason = prompt(
+              'Reason / Message for driver (account will stay locked until real human photo is uploaded):',
+              'Please upload a real human selfie photo to unlock your account.'
+            );
+            if (reason === null) return;
+            await api(`/api/admin/users/${btn.dataset.rejectPhoto}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ photoStatus: 'rejected', photoRejectReason: reason }),
+            });
+            showToast('User locked until real human photo uploaded!');
+            loadAll();
+          };
+        });
+
+        document.querySelectorAll('[data-delta-days]').forEach((btn) => {
+          btn.onclick = async () => {
+            const val = prompt('Adjust validity days (+7 to add 7 days, -5 to reduce 5 days):', '7');
+            if (!val) return;
+            const delta = Number(val);
+            if (!Number.isFinite(delta) || delta === 0) return showToast('Enter non-zero days');
+            await api(`/api/admin/users/${btn.dataset.deltaDays}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ planExpiresDeltaDays: delta }),
+            });
+            showToast(`Validity adjusted by ${delta > 0 ? '+' : ''}${delta} days!`);
+            loadAll();
+          };
         });
       };
       renderRows();
@@ -866,6 +940,289 @@
           } catch (err) {
             showToast(err.message);
           }
+        };
+      });
+    } else if (state.section === 'keys') {
+      titleEl.textContent = 'Activation Keys (Key-Based Access)';
+      const activeKeys = state.keys.filter(k => k.status === 'active' && k.used_count < k.max_uses).length;
+      const redeemedCount = state.keys.reduce((s, k) => s + Number(k.used_count || 0), 0);
+
+      body.innerHTML = `
+        <div class="grid-4">
+          <div class="card"><div class="kpi-lbl">Total Keys</div><div class="kpi-val">${state.keys.length}</div></div>
+          <div class="card"><div class="kpi-lbl">Available Keys</div><div class="kpi-val" style="color:#86efac;">${activeKeys}</div></div>
+          <div class="card"><div class="kpi-lbl">Total Redemptions</div><div class="kpi-val" style="color:var(--orange);">${redeemedCount}</div></div>
+          <div class="card"><div class="kpi-lbl">Revoked Keys</div><div class="kpi-val" style="color:#fca5a5;">${state.keys.filter(k => k.status !== 'active').length}</div></div>
+        </div>
+
+        <form id="key-gen-form" class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">➕ Generate Activation Keys</h3>
+          <div class="grid-4" style="gap:10px;">
+            <div>
+              <label class="field-lbl">Plan Tier</label>
+              <select id="kg-plan">
+                <option value="vip">VIP</option>
+                <option value="trial">Trial</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-lbl">Duration (Days)</label>
+              <input type="number" id="kg-days" value="30" min="1" required />
+            </div>
+            <div>
+              <label class="field-lbl">How Many Keys</label>
+              <input type="number" id="kg-count" value="1" min="1" max="50" required />
+            </div>
+            <div>
+              <label class="field-lbl">Max Uses per Key</label>
+              <input type="number" id="kg-uses" value="1" min="1" required />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px;margin-top:4px;">
+            <div>
+              <label class="field-lbl">Custom Code (optional, only if 1 key)</label>
+              <input type="text" id="kg-code" placeholder="Auto-generated e.g. RDX-A1B2-C3D4" />
+            </div>
+            <div>
+              <label class="field-lbl">Note / Label</label>
+              <input type="text" id="kg-note" placeholder="e.g. Reseller batch, Promo..." />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-orange" style="margin-top:12px;">🔑 Generate Key(s)</button>
+        </form>
+
+        <div class="card" style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Key Code</th>
+                <th>Plan / Days</th>
+                <th>Uses</th>
+                <th>Status</th>
+                <th>Redeemed By</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                state.keys.length === 0
+                  ? '<tr><td colspan="6" style="color:var(--muted);text-align:center;">No activation keys yet</td></tr>'
+                  : state.keys.map(k => {
+                      const reds = Array.isArray(k.redemptions) ? k.redemptions : [];
+                      const isDone = k.used_count >= k.max_uses;
+                      const stCls = k.status !== 'active' ? 'err' : isDone ? 'info' : 'ok';
+                      const stLbl = k.status !== 'active' ? 'REVOKED' : isDone ? 'REDEEMED' : 'AVAILABLE';
+                      return `<tr>
+                        <td>
+                          <code style="font-size:13px;font-weight:900;color:var(--orange);">${esc(k.code)}</code>
+                          ${k.note ? `<div style="font-size:11px;color:var(--muted);">${esc(k.note)}</div>` : ''}
+                        </td>
+                        <td><strong style="text-transform:uppercase;">${esc(k.plan)}</strong> • ${k.duration_days}d</td>
+                        <td>${k.used_count} / ${k.max_uses}</td>
+                        <td><span class="pill ${stCls}">${stLbl}</span></td>
+                        <td style="font-size:11px;">${reds.length ? reds.map(r => esc(r.email || r.name)).join(', ') : '—'}</td>
+                        <td>
+                          <div style="display:flex;gap:6px;">
+                            <button class="btn btn-sm btn-dark" data-copy-key="${esc(k.code)}">📋</button>
+                            <button class="btn btn-sm ${k.status === 'active' ? 'btn-red' : 'btn-green'}" data-toggle-key="${k.id}" data-status="${k.status}">
+                              ${k.status === 'active' ? 'Revoke' : 'Activate'}
+                            </button>
+                            <button class="btn btn-sm btn-red" data-del-key="${k.id}">🗑</button>
+                          </div>
+                        </td>
+                      </tr>`;
+                    }).join('')
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById('key-gen-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const res = await api('/api/admin/keys', {
+            method: 'POST',
+            body: JSON.stringify({
+              plan: document.getElementById('kg-plan').value,
+              duration_days: Number(document.getElementById('kg-days').value),
+              count: Number(document.getElementById('kg-count').value),
+              max_uses: Number(document.getElementById('kg-uses').value),
+              code: document.getElementById('kg-code').value.trim(),
+              note: document.getElementById('kg-note').value.trim(),
+            }),
+          });
+          showToast(`Generated ${res.keys?.length || 1} key(s)!`);
+          loadAll();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
+      document.querySelectorAll('[data-copy-key]').forEach(b => {
+        b.onclick = () => {
+          navigator.clipboard?.writeText(b.dataset.copyKey);
+          showToast(`Copied ${b.dataset.copyKey}`);
+        };
+      });
+      document.querySelectorAll('[data-toggle-key]').forEach(b => {
+        b.onclick = async () => {
+          const next = b.dataset.status === 'active' ? 'revoked' : 'active';
+          await api(`/api/admin/keys/${b.dataset.toggleKey}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+          showToast(`Key ${next}`);
+          loadAll();
+        };
+      });
+      document.querySelectorAll('[data-del-key]').forEach(b => {
+        b.onclick = async () => {
+          if (!confirm('Delete this key?')) return;
+          await api(`/api/admin/keys/${b.dataset.delKey}`, { method: 'DELETE' });
+          showToast('Key deleted');
+          loadAll();
+        };
+      });
+    } else if (state.section === 'referrals') {
+      titleEl.textContent = 'Referral System & Bonus Settings';
+      const rs = state.referrals.settings || {};
+      const top = state.referrals.topReferrers || [];
+      const rec = state.referrals.recentReferrals || [];
+
+      body.innerHTML = `
+        <form id="ref-cfg-form" class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">⚙️ Referral Program Settings</h3>
+          <div class="toggle-row">
+            <span>Enable Referral System in User App</span>
+            <input type="checkbox" id="rf-enabled" ${rs.referral_enabled !== false ? 'checked' : ''} />
+          </div>
+          <div class="grid-3" style="gap:10px;margin-top:8px;">
+            <div>
+              <label class="field-lbl">Referrer Bonus (Days)</label>
+              <input type="number" id="rf-ref-days" min="0" value="${rs.referral_referrer_days ?? 3}" />
+            </div>
+            <div>
+              <label class="field-lbl">New User Bonus (Days)</label>
+              <input type="number" id="rf-new-days" min="0" value="${rs.referral_referee_days ?? 2}" />
+            </div>
+            <div>
+              <label class="field-lbl">Reward Trigger</label>
+              <select id="rf-trigger">
+                <option value="onboarding" ${rs.referral_reward_on !== 'first_payment' ? 'selected' : ''}>On Signup / Onboarding</option>
+                <option value="first_payment" ${rs.referral_reward_on === 'first_payment' ? 'selected' : ''}>On First Paid Plan</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-orange" style="margin-top:12px;">💾 Save Referral Settings</button>
+        </form>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">🏆 Top Referrers</h3>
+            ${
+              top.length === 0
+                ? '<div style="color:var(--muted);">No referrals yet.</div>'
+                : top.map(u => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);">
+                    <div><strong>${esc(u.display_name || u.email)}</strong><div style="font-size:11px;color:var(--muted);"><code>${esc(u.referral_code)}</code></div></div>
+                    <span class="pill ok">${u.referral_count} joined</span>
+                  </div>`).join('')
+            }
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0;">🆕 Recent Referrals</h3>
+            ${
+              rec.length === 0
+                ? '<div style="color:var(--muted);">No referred users yet.</div>'
+                : rec.map(r => `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
+                    <div><strong>${esc(r.display_name || r.email)}</strong> joined via <code>${esc(r.referrer_code)}</code></div>
+                    <div style="font-size:11px;color:var(--muted);">Referrer: ${esc(r.referrer_name || r.referrer_email)} • ${r.referral_rewarded ? 'Rewarded ✓' : 'Pending'}</div>
+                  </div>`).join('')
+            }
+          </div>
+        </div>
+      `;
+
+      document.getElementById('ref-cfg-form').onsubmit = async (e) => {
+        e.preventDefault();
+        await api('/api/admin/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            referral_enabled: document.getElementById('rf-enabled').checked,
+            referral_referrer_days: Number(document.getElementById('rf-ref-days').value || 0),
+            referral_referee_days: Number(document.getElementById('rf-new-days').value || 0),
+            referral_reward_on: document.getElementById('rf-trigger').value,
+          }),
+        });
+        showToast('Referral settings saved!');
+        loadAll();
+      };
+    } else if (state.section === 'support') {
+      titleEl.textContent = 'Driver Support Tickets';
+      const list = state.ticketFilter === 'all' ? state.tickets : state.tickets.filter(t => t.status === state.ticketFilter);
+
+      body.innerHTML = `
+        <div class="card" style="margin-bottom:14px;">
+          <div class="filter-tabs">
+            <button class="filter-tab ${state.ticketFilter === 'all' ? 'active' : ''}" data-tf="all">All (${state.tickets.length})</button>
+            <button class="filter-tab ${state.ticketFilter === 'open' ? 'active' : ''}" data-tf="open">Open (${state.tickets.filter(t => t.status === 'open').length})</button>
+            <button class="filter-tab ${state.ticketFilter === 'replied' ? 'active' : ''}" data-tf="replied">Replied</button>
+            <button class="filter-tab ${state.ticketFilter === 'closed' ? 'active' : ''}" data-tf="closed">Closed</button>
+          </div>
+        </div>
+        ${
+          list.length === 0
+            ? '<div class="card" style="color:var(--muted);text-align:center;">No support tickets found.</div>'
+            : list.map(t => {
+                const msgs = Array.isArray(t.messages) ? t.messages : [];
+                const stCls = t.status === 'open' ? 'warn' : t.status === 'replied' ? 'ok' : 'info';
+                return `<div class="card" style="margin-bottom:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                    <div>
+                      <div style="font-weight:900;font-size:15px;">#${t.id} • ${esc(t.subject)}</div>
+                      <div style="font-size:11.5px;color:var(--muted);">
+                        ${esc(t.display_name || 'Driver')} (${esc(t.email || '')}) ${t.mobile ? `• 📱 ${esc(t.mobile)}` : ''} • Category: ${esc(t.category)}
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                      <span class="pill ${stCls}">${esc(t.status.toUpperCase())}</span>
+                      <button class="btn btn-sm btn-dark" data-tkt-status="${t.id}" data-next="${t.status === 'closed' ? 'open' : 'closed'}">
+                        ${t.status === 'closed' ? 'Reopen' : 'Close'}
+                      </button>
+                    </div>
+                  </div>
+                  <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+                    ${msgs.map(m => `<div style="padding:8px 10px;border-radius:10px;background:${m.sender_role === 'admin' ? 'rgba(244,123,30,0.14)' : 'var(--bg)'};border:1px solid var(--border);">
+                      <div style="font-size:10.5px;font-weight:800;color:${m.sender_role === 'admin' ? 'var(--orange)' : '#93c5fd'};">
+                        ${esc(m.sender_role.toUpperCase())} • ${esc(m.sender_name)} • ${new Date(m.created_at).toLocaleString()}
+                      </div>
+                      <div style="font-size:12.5px;margin-top:2px;">${esc(m.message)}</div>
+                    </div>`).join('')}
+                  </div>
+                  <div style="display:flex;gap:8px;margin-top:10px;">
+                    <input type="text" id="tkt-reply-${t.id}" placeholder="Write reply to driver (auto-sends push alert)..." />
+                    <button class="btn btn-orange btn-sm" data-tkt-reply="${t.id}">Send Reply</button>
+                  </div>
+                </div>`;
+              }).join('')
+        }
+      `;
+
+      document.querySelectorAll('.filter-tab[data-tf]').forEach(b => {
+        b.onclick = () => { state.ticketFilter = b.dataset.tf; renderSection(); };
+      });
+      document.querySelectorAll('[data-tkt-reply]').forEach(b => {
+        b.onclick = async () => {
+          const id = b.dataset.tktReply;
+          const msg = document.getElementById(`tkt-reply-${id}`).value.trim();
+          if (!msg) return;
+          await api(`/api/admin/tickets/${id}/reply`, { method: 'POST', body: JSON.stringify({ message: msg }) });
+          showToast('Reply sent & driver notified!');
+          loadAll();
+        };
+      });
+      document.querySelectorAll('[data-tkt-status]').forEach(b => {
+        b.onclick = async () => {
+          await api(`/api/admin/tickets/${b.dataset.tktStatus}`, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.next }) });
+          showToast(`Ticket ${b.dataset.next}`);
+          loadAll();
         };
       });
     }

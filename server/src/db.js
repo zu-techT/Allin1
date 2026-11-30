@@ -17,9 +17,13 @@ const DEFAULT_REMOTE_CONFIG = {
   announcement_title: 'Welcome to RIDOVEXA Live',
   announcement_body: 'Automatic Accept is synced live with cloud rules & instant alerts.',
   announcement_type: 'info',
-  require_subscription: false,
-  free_daily_limit: 50,
+  require_subscription: true,
+  free_daily_limit: 0,
   payment_gateway: 'eaglepay',
+  referral_enabled: true,
+  referral_referrer_days: 3,
+  referral_referee_days: 2,
+  referral_reward_on: 'onboarding',
   updated_at: new Date().toISOString(),
 };
 
@@ -263,6 +267,66 @@ async function initDb() {
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS note TEXT DEFAULT '';
 
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS payment_gateway TEXT NOT NULL DEFAULT 'eaglepay';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_referrer_days INTEGER NOT NULL DEFAULT 3;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_referee_days INTEGER NOT NULL DEFAULT 2;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_reward_on TEXT NOT NULL DEFAULT 'onboarding';
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_data TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_status TEXT NOT NULL DEFAULT 'none';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_reject_reason TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(24);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS activation_keys (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) UNIQUE NOT NULL,
+        plan VARCHAR(20) NOT NULL DEFAULT 'vip',
+        duration_days INTEGER NOT NULL DEFAULT 30,
+        max_uses INTEGER NOT NULL DEFAULT 1,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        status VARCHAR(20) NOT NULL DEFAULT 'active',
+        note TEXT DEFAULT '',
+        created_by TEXT DEFAULT 'admin',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS key_redemptions (
+        id SERIAL PRIMARY KEY,
+        key_id INTEGER REFERENCES activation_keys(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (key_id, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS support_tickets (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        category VARCHAR(40) NOT NULL DEFAULT 'general',
+        subject TEXT NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'open',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS support_messages (
+        id SERIAL PRIMARY KEY,
+        ticket_id INTEGER REFERENCES support_tickets(id) ON DELETE CASCADE,
+        sender_role VARCHAR(16) NOT NULL DEFAULT 'user',
+        sender_name TEXT DEFAULT '',
+        message TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tickets_user ON support_tickets(user_id);
+      CREATE INDEX IF NOT EXISTS idx_tickets_status ON support_tickets(status);
+      CREATE INDEX IF NOT EXISTS idx_ticket_msgs_ticket ON support_messages(ticket_id, created_at ASC);
 
       CREATE TABLE IF NOT EXISTS subscription_plans (
         id SERIAL PRIMARY KEY,
@@ -304,6 +368,13 @@ async function initDb() {
         ]
       );
     }
+
+    // Backfill referral_code for any existing users
+    await pool.query(
+      `UPDATE users
+       SET referral_code = 'RDX' || id || UPPER(SUBSTRING(MD5(id::text || COALESCE(email, '')) FROM 1 FOR 3))
+       WHERE referral_code IS NULL OR referral_code = ''`
+    );
 
     await pool.query(
       `INSERT INTO remote_config (
@@ -426,10 +497,26 @@ async function withTransaction(fn) {
   }
 }
 
+function sanitizeUser(u) {
+  if (!u) return null;
+  const copy = { ...u };
+  const hasSelfie = Boolean(copy.photo_data && String(copy.photo_data).length > 30);
+  delete copy.photo_data;
+  copy.has_selfie = hasSelfie;
+  if (hasSelfie && copy.id) {
+    const ver = copy.last_active_at ? new Date(copy.last_active_at).getTime() : Date.now();
+    if (!String(copy.photo_url || '').includes('/api/media/user-photo/')) {
+      copy.photo_url = `${config.publicBaseUrl}/api/media/user-photo/${copy.id}?v=${ver}`;
+    }
+  }
+  return copy;
+}
+
 module.exports = {
   initDb,
   query,
   withTransaction,
+  sanitizeUser,
   isDbReady: () => dbReady,
   getDbError: () => dbError,
   getRemoteConfig,

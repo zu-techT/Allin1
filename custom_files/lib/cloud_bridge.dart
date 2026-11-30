@@ -85,6 +85,30 @@ class RidovexaCloudService {
 
   String get blockedReason => 'Your RIDOVEXA account has been suspended by admin.';
 
+  bool get needsOnboarding =>
+      isSignedIn && remoteUser?['onboarding_completed'] != true;
+
+  bool get isPhotoRejected =>
+      isSignedIn && (remoteUser?['photo_status'] ?? '') == 'rejected';
+
+  String get photoRejectReason => (remoteUser?['photo_reject_reason'] ??
+          'Please capture and upload a real human selfie photo to use RIDOVEXA.')
+      .toString();
+
+  String get referralCode => (remoteUser?['referral_code'] ?? '').toString();
+
+  int get referralCount =>
+      int.tryParse((remoteUser?['referral_count'] ?? '0').toString()) ?? 0;
+
+  bool get canUseAutoAccept {
+    if (isUserBlocked || isPhotoRejected || needsOnboarding) return false;
+    if (requireSubscription) {
+      if (!isSignedIn) return false;
+      return userPlan != 'free' && !isSubscriptionLocked;
+    }
+    return !isSubscriptionLocked;
+  }
+
   bool get isSubscriptionLocked =>
       accessInfo != null && accessInfo?['hasAccess'] == false && !isUserBlocked;
 
@@ -694,5 +718,183 @@ class RidovexaCloudService {
       }
     } catch (_) {}
     return [];
+  }
+
+  Future<Map<String, dynamic>> submitOnboarding({
+    required String displayName,
+    required String mobile,
+    required String photoBase64,
+    String? referralCode,
+  }) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Please sign in first.'};
+    }
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/onboarding'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+            body: jsonEncode({
+              'displayName': displayName.trim(),
+              'mobile': mobile.trim(),
+              'photoBase64': photoBase64,
+              if ((referralCode ?? '').trim().isNotEmpty) 'referralCode': referralCode!.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        await applyRemoteBundle(data);
+        await refreshBootstrap();
+        onStateChanged?.call();
+        return {'ok': true};
+      }
+      return {'ok': false, 'error': (data['message'] ?? data['error'] ?? 'Save failed').toString()};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> reuploadSelfiePhoto(String photoBase64) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Not signed in'};
+    }
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/reupload-photo'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+            body: jsonEncode({'photoBase64': photoBase64}),
+          )
+          .timeout(const Duration(seconds: 25));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        await applyRemoteBundle(data);
+        await refreshBootstrap();
+        onStateChanged?.call();
+        return {'ok': true};
+      }
+      return {'ok': false, 'error': (data['message'] ?? 'Upload failed').toString()};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> redeemActivationKey(String code) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Please sign in with Google first.'};
+    }
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/redeem-key'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+            body: jsonEncode({'code': code.trim().toUpperCase()}),
+          )
+          .timeout(const Duration(seconds: 12));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        await applyRemoteBundle(data);
+        await refreshBootstrap();
+        onStateChanged?.call();
+        return data;
+      }
+      return {'ok': false, 'error': (data['message'] ?? data['error'] ?? 'Invalid key').toString()};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchReferralInfo() async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return {};
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('$backendUrl/api/driver/referral'),
+            headers: {'Authorization': 'Bearer $backendJwt'},
+          )
+          .timeout(const Duration(seconds: 8));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        return Map<String, dynamic>.from(jsonDecode(resp.body));
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMyTickets() async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return [];
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('$backendUrl/api/driver/tickets'),
+            headers: {'Authorization': 'Bearer $backendJwt'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['tickets'];
+        if (list is List) {
+          return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>> createSupportTicket({
+    required String category,
+    required String subject,
+    required String message,
+  }) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Please sign in with Google first.'};
+    }
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/tickets'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+            body: jsonEncode({'category': category, 'subject': subject, 'message': message}),
+          )
+          .timeout(const Duration(seconds: 12));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        return data;
+      }
+      return {'ok': false, 'error': (data['message'] ?? 'Failed to submit ticket').toString()};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<bool> replySupportTicket(int ticketId, String message) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return false;
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/tickets/$ticketId/reply'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $backendJwt',
+            },
+            body: jsonEncode({'message': message}),
+          )
+          .timeout(const Duration(seconds: 10));
+      return resp.statusCode >= 200 && resp.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
   }
 }

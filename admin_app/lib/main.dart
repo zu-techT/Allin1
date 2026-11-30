@@ -389,6 +389,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   String _activeGateway = 'eaglepay';
   List<Map<String, dynamic>> _payments = [];
   Map<String, dynamic> _paymentStats = {};
+  List<Map<String, dynamic>> _keys = [];
+  Map<String, dynamic> _referralsData = {};
+  List<Map<String, dynamic>> _tickets = [];
 
   // Filters
   String _driverSearch = '';
@@ -437,6 +440,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         api.getOrders(limit: 100),
         api.getAdminPlans().catchError((_) => <String, dynamic>{}),
         api.getAdminPayments().catchError((_) => <String, dynamic>{}),
+        api.getKeys().catchError((_) => <String, dynamic>{}),
+        api.getReferrals().catchError((_) => <String, dynamic>{}),
+        api.getTickets().catchError((_) => <String, dynamic>{}),
       ]);
 
       if (!mounted) return;
@@ -460,6 +466,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         _paymentStats = results[7]['stats'] is Map
             ? Map<String, dynamic>.from(results[7]['stats'])
             : <String, dynamic>{};
+        _keys = _toMapList(results[8]['keys']);
+        _referralsData = results[9];
+        _tickets = _toMapList(results[10]['tickets']);
         _loading = false;
       });
     } catch (e) {
@@ -872,15 +881,39 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                   children: [
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 20,
-                          backgroundColor: const Color(0xFFE3F0FF),
-                          child: Text(
-                            ((u['display_name'] ?? 'D').toString().isNotEmpty
-                                    ? (u['display_name'] ?? 'D').toString()[0]
-                                    : 'D')
-                                .toUpperCase(),
-                            style: const TextStyle(fontWeight: FontWeight.w900, color: navyDark),
+                        GestureDetector(
+                          onTap: () {
+                            final pUrl = (u['photo_url'] ?? '').toString();
+                            if (pUrl.isNotEmpty) {
+                              showDialog<void>(
+                                context: context,
+                                builder: (dCtx) => Dialog(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Image.network(pUrl, fit: BoxFit.contain),
+                                      TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Close')),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          child: CircleAvatar(
+                            radius: 22,
+                            backgroundColor: const Color(0xFFE3F0FF),
+                            backgroundImage: (u['photo_url'] ?? '').toString().isNotEmpty
+                                ? NetworkImage(u['photo_url'].toString())
+                                : null,
+                            child: (u['photo_url'] ?? '').toString().isEmpty
+                                ? Text(
+                                    ((u['display_name'] ?? 'D').toString().isNotEmpty
+                                            ? (u['display_name'] ?? 'D').toString()[0]
+                                            : 'D')
+                                        .toUpperCase(),
+                                    style: const TextStyle(fontWeight: FontWeight.w900, color: navyDark),
+                                  )
+                                : null,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -896,6 +929,11 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                                 (u['email'] ?? '').toString(),
                                 style: const TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
                               ),
+                              if ((u['mobile'] ?? '').toString().isNotEmpty)
+                                Text(
+                                  '📱 ${u['mobile']}  •  Ref: ${u['referral_code'] ?? ''} (${u['referral_count'] ?? 0})',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: navyDark),
+                                ),
                             ],
                           ),
                         ),
@@ -916,9 +954,42 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                       children: [
                         _miniChip('ID: #$id'),
                         _miniChip('Orders: ${u['total_accepted'] ?? 0}'),
-                        _miniChip('Vehicle: ${u['vehicle_id'] ?? '2w'}'),
+                        _miniChip(
+                          'Photo: ${(u['photo_status'] ?? 'none').toString().toUpperCase()}',
+                          color: u['photo_status'] == 'approved'
+                              ? greenActive
+                              : u['photo_status'] == 'rejected'
+                                  ? Colors.red
+                                  : orangeAccent,
+                        ),
                         if (plan != 'FREE' && exp != null) _miniChip('Exp: ${_fmtDate(exp)}'),
                         _miniChip(isBlocked ? 'BLOCKED' : 'ACTIVE', color: isBlocked ? Colors.red : greenActive),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          avatar: const Icon(Icons.verified_user_rounded, size: 15, color: greenActive),
+                          label: const Text('Approve Photo', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          onPressed: () async {
+                            await AdminApi.instance.updateUser(id, {'photoStatus': 'approved'});
+                            _toast('Photo approved!');
+                            await _loadAll(silent: true);
+                          },
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.no_photography_rounded, size: 15, color: Colors.red),
+                          label: const Text('Require Real Photo', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.red)),
+                          onPressed: () => _openRejectPhotoDialog(id),
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.more_time_rounded, size: 15, color: navyDark),
+                          label: const Text('±Days', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          onPressed: () => _openDeltaDaysDialog(id),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -1355,6 +1426,12 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 const SizedBox(width: 6),
                 _subTabBtn('⚙️ Rules', _controlSubTab == 1, () => setState(() => _controlSubTab = 1)),
                 const SizedBox(width: 6),
+                _subTabBtn('🔑 Keys (${_keys.length})', _controlSubTab == 4, () => setState(() => _controlSubTab = 4)),
+                const SizedBox(width: 6),
+                _subTabBtn('🤝 Referrals', _controlSubTab == 5, () => setState(() => _controlSubTab = 5)),
+                const SizedBox(width: 6),
+                _subTabBtn('💬 Support (${_tickets.length})', _controlSubTab == 6, () => setState(() => _controlSubTab = 6)),
+                const SizedBox(width: 6),
                 _subTabBtn('🔔 Push', _controlSubTab == 2, () => setState(() => _controlSubTab = 2)),
                 const SizedBox(width: 6),
                 _subTabBtn('📋 Orders', _controlSubTab == 3, () => setState(() => _controlSubTab = 3)),
@@ -1380,7 +1457,13 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                   ? _buildRulesView()
                   : _controlSubTab == 2
                       ? _buildPushView()
-                      : _buildOrdersFeedView(),
+                      : _controlSubTab == 3
+                          ? _buildOrdersFeedView()
+                          : _controlSubTab == 4
+                              ? _buildKeysView()
+                              : _controlSubTab == 5
+                                  ? _buildReferralsView()
+                                  : _buildSupportTicketsView(),
         ),
       ],
     );
@@ -1559,6 +1642,341 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   }
 
   // ── Modals ─────────────────────────────────────────────────────────────────
+
+  Future<void> _openRejectPhotoDialog(int userId) async {
+    final ctrl = TextEditingController(text: 'Please upload a real human selfie photo to unlock your account.');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Require Real Human Photo', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Reason / Message to Driver', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () async {
+              await AdminApi.instance.updateUser(userId, {
+                'photoStatus': 'rejected',
+                'photoRejectReason': ctrl.text.trim(),
+              });
+              if (ctx.mounted) Navigator.pop(ctx);
+              _toast('Driver locked until real photo uploaded');
+              await _loadAll(silent: true);
+            },
+            child: const Text('Reject & Lock'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  Future<void> _openDeltaDaysDialog(int userId) async {
+    final ctrl = TextEditingController(text: '7');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Adjust Validity Days', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: const TextInputType.numberWithOptions(signed: true),
+          decoration: const InputDecoration(
+            labelText: 'Days (+7 to add, -5 to reduce)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+            onPressed: () async {
+              final delta = int.tryParse(ctrl.text.trim()) ?? 0;
+              if (delta == 0) return;
+              await AdminApi.instance.updateUser(userId, {'planExpiresDeltaDays': delta});
+              if (ctx.mounted) Navigator.pop(ctx);
+              _toast('Validity adjusted by ${delta > 0 ? '+' : ''}$delta days');
+              await _loadAll(silent: true);
+            },
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  Widget _buildKeysView() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+          onPressed: _openGenerateKeysDialog,
+          icon: const Icon(Icons.vpn_key_rounded),
+          label: const Text('Generate Activation Keys', style: TextStyle(fontWeight: FontWeight.w900)),
+        ),
+        const SizedBox(height: 10),
+        if (_keys.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('No activation keys yet.', style: TextStyle(color: Color(0xFF6B7280)))),
+          )
+        else
+          ..._keys.map((k) {
+            final id = int.tryParse((k['id'] ?? '').toString()) ?? 0;
+            final isRevoked = k['status'] != 'active';
+            final used = int.tryParse((k['used_count'] ?? '0').toString()) ?? 0;
+            final maxUses = int.tryParse((k['max_uses'] ?? '1').toString()) ?? 1;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFE7E5DF))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text((k['code'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: orangeAccent)),
+                      ),
+                      _badgePill(isRevoked ? 'REVOKED' : (used >= maxUses ? 'USED' : 'ACTIVE'), isRevoked ? Colors.red : greenActive),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('${(k['plan'] ?? '').toString().toUpperCase()} • ${k['duration_days']}d • Uses: $used/$maxUses', style: const TextStyle(fontSize: 12, color: navyDark, fontWeight: FontWeight.w700)),
+                  if ((k['note'] ?? '').toString().isNotEmpty)
+                    Text(k['note'].toString(), style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: (k['code'] ?? '').toString()));
+                          _toast('Copied ${k['code']}');
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 14),
+                        label: const Text('Copy', style: TextStyle(fontSize: 11.5)),
+                      ),
+                      const SizedBox(width: 6),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await AdminApi.instance.updateKeyStatus(id, isRevoked ? 'active' : 'revoked');
+                          _toast(isRevoked ? 'Key activated' : 'Key revoked');
+                          await _loadAll(silent: true);
+                        },
+                        child: Text(isRevoked ? 'Activate' : 'Revoke', style: const TextStyle(fontSize: 11.5)),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () async {
+                          await AdminApi.instance.deleteKey(id);
+                          _toast('Key deleted');
+                          await _loadAll(silent: true);
+                        },
+                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Future<void> _openGenerateKeysDialog() async {
+    final daysCtrl = TextEditingController(text: '30');
+    final countCtrl = TextEditingController(text: '1');
+    final usesCtrl = TextEditingController(text: '1');
+    final noteCtrl = TextEditingController();
+    String plan = 'vip';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Generate Keys', style: TextStyle(fontWeight: FontWeight.w900, color: navyDark)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: plan,
+                  decoration: const InputDecoration(labelText: 'Plan Tier'),
+                  items: const [
+                    DropdownMenuItem(value: 'vip', child: Text('VIP')),
+                    DropdownMenuItem(value: 'trial', child: Text('Trial')),
+                  ],
+                  onChanged: (v) => setS(() => plan = v ?? 'vip'),
+                ),
+                TextField(controller: daysCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Days')),
+                TextField(controller: countCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Count (1-50)')),
+                TextField(controller: usesCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Max Uses')),
+                TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Note (optional)')),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+              onPressed: () async {
+                await AdminApi.instance.createKeys({
+                  'plan': plan,
+                  'duration_days': int.tryParse(daysCtrl.text.trim()) ?? 30,
+                  'count': int.tryParse(countCtrl.text.trim()) ?? 1,
+                  'max_uses': int.tryParse(usesCtrl.text.trim()) ?? 1,
+                  'note': noteCtrl.text.trim(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                _toast('Keys generated!');
+                await _loadAll(silent: true);
+              },
+              child: const Text('Generate'),
+            ),
+          ],
+        ),
+      ),
+    );
+    daysCtrl.dispose();
+    countCtrl.dispose();
+    usesCtrl.dispose();
+    noteCtrl.dispose();
+  }
+
+  Widget _buildReferralsView() {
+    final settings = _referralsData['settings'] is Map ? Map<String, dynamic>.from(_referralsData['settings']) : <String, dynamic>{};
+    final top = _toMapList(_referralsData['topReferrers']);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        _whiteCard(
+          title: 'Referral Settings',
+          icon: Icons.share_rounded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _kvRow('Enabled', settings['referral_enabled'] != false ? 'YES' : 'NO'),
+              _kvRow('Referrer Bonus', '${settings['referral_referrer_days'] ?? 3} days'),
+              _kvRow('New User Bonus', '${settings['referral_referee_days'] ?? 2} days'),
+              _kvRow('Reward Trigger', (settings['referral_reward_on'] ?? 'onboarding').toString()),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        _whiteCard(
+          title: 'Top Referrers',
+          icon: Icons.emoji_events_rounded,
+          child: top.isEmpty
+              ? const Text('No referrals yet.', style: TextStyle(color: Color(0xFF6B7280), fontSize: 12))
+              : Column(
+                  children: top.map((u) => _kvRow('${u['display_name'] ?? u['email']} (${u['referral_code']})', '${u['referral_count']} joined')).toList(),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSupportTicketsView() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: _tickets.isEmpty
+          ? [
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('No support tickets yet.', style: TextStyle(color: Color(0xFF6B7280)))),
+              ),
+            ]
+          : _tickets.map((t) {
+              final id = int.tryParse((t['id'] ?? '').toString()) ?? 0;
+              final msgs = _toMapList(t['messages']);
+              final status = (t['status'] ?? 'open').toString();
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFE7E5DF))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('#$id • ${t['subject']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark)),
+                        ),
+                        _badgePill(status.toUpperCase(), status == 'open' ? orangeAccent : greenActive),
+                      ],
+                    ),
+                    Text('${t['display_name'] ?? 'Driver'} (${t['email'] ?? ''}) • ${t['mobile'] ?? ''}', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                    const SizedBox(height: 8),
+                    ...msgs.map((m) => Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: m['sender_role'] == 'admin' ? const Color(0xFFFFF3E0) : bgCream,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text('${m['sender_role'].toString().toUpperCase()}: ${m['message']}', style: const TextStyle(fontSize: 12)),
+                        )),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                            onPressed: () => _openTicketReplyDialog(id, (t['subject'] ?? '').toString()),
+                            icon: const Icon(Icons.reply_rounded, size: 16),
+                            label: const Text('Reply', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: () async {
+                            final next = status == 'closed' ? 'open' : 'closed';
+                            await AdminApi.instance.updateTicketStatus(id, next);
+                            _toast('Ticket $next');
+                            await _loadAll(silent: true);
+                          },
+                          child: Text(status == 'closed' ? 'Reopen' : 'Close', style: const TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+    );
+  }
+
+  Future<void> _openTicketReplyDialog(int ticketId, String subject) async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reply: $subject', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: navyDark)),
+        content: TextField(controller: ctrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Reply message', border: OutlineInputBorder())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+            onPressed: () async {
+              if (ctrl.text.trim().isEmpty) return;
+              await AdminApi.instance.replyTicket(ticketId, ctrl.text.trim());
+              if (ctx.mounted) Navigator.pop(ctx);
+              _toast('Reply sent & user notified!');
+              await _loadAll(silent: true);
+            },
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
 
   Future<void> _openQuickPushDialog(int userId, String userName) async {
     final titleCtrl = TextEditingController();

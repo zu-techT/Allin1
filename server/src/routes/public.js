@@ -55,6 +55,12 @@ function buildAccessStatus(user, remoteConfig, todayCount = 0) {
   if (user.status === 'blocked') {
     return { hasAccess: false, reason: 'blocked', todayCount, freeDailyLimit: limit };
   }
+  if (user.photo_status === 'rejected') {
+    return { hasAccess: false, reason: 'photo_rejected', todayCount, freeDailyLimit: limit };
+  }
+  if (!user.onboarding_completed) {
+    return { hasAccess: false, reason: 'onboarding_required', todayCount, freeDailyLimit: limit };
+  }
   if (!remoteConfig.require_subscription) {
     return { hasAccess: true, reason: 'free_global', todayCount, freeDailyLimit: limit };
   }
@@ -72,6 +78,24 @@ function buildAccessStatus(user, remoteConfig, todayCount = 0) {
   }
   return { hasAccess: false, reason: 'upgrade_required', todayCount, freeDailyLimit: limit };
 }
+
+router.get('/media/user-photo/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(404).end();
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).end();
+    const r = await db.query('SELECT photo_data FROM users WHERE id = $1', [userId]);
+    const raw = String(r.rows[0]?.photo_data || '').trim();
+    if (!raw) return res.status(404).end();
+    const cleanB64 = raw.includes(',') ? raw.split(',').pop() : raw;
+    const buf = Buffer.from(cleanB64, 'base64');
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return res.send(buf);
+  } catch (_) {
+    return res.status(404).end();
+  }
+});
 
 router.get('/health', async (_req, res) => {
   res.json({
@@ -125,7 +149,7 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
       remoteConfig,
       platformRules,
       subscriptionPlans,
-      user,
+      user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       notifications,
     });
@@ -191,6 +215,15 @@ router.post('/auth/google', async (req, res) => {
     );
 
     let user = await evaluateUserPlan(upsert.rows[0]);
+    if (user && !user.referral_code) {
+      const crypto = require('crypto');
+      const code = `RDX${user.id}${crypto.randomBytes(2).toString('hex').toUpperCase().slice(0, 3)}`;
+      const rcUpd = await db.query(
+        'UPDATE users SET referral_code = $1 WHERE id = $2 RETURNING *',
+        [code, user.id]
+      );
+      if (rcUpd.rows[0]) user = rcUpd.rows[0];
+    }
     if (user.status === 'blocked') {
       return res.status(403).json({
         error: 'ACCOUNT_BLOCKED',
@@ -213,7 +246,7 @@ router.post('/auth/google', async (req, res) => {
 
     res.json({
       token,
-      user,
+      user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       remoteConfig,
       platformRules,
@@ -312,7 +345,7 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
     res.json({
       ok: true,
       insertedEvents: inserted,
-      user,
+      user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       remoteConfig,
       platformRules,
@@ -331,7 +364,7 @@ router.get('/driver/me', requireDriverAuth, async (req, res) => {
       getTodayOrderCount(user.id),
     ]);
     res.json({
-      user,
+      user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       remoteConfig,
       platformRules,

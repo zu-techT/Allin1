@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_bridge.dart';
 
@@ -3223,12 +3224,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             ),
                           ),
                           _CustomPillSwitch(
-                            value: p.enabled,
-                            onChanged: (val) {
-                              setState(() => p.enabled = val);
-                              setModalState(() {});
-                              _savePlatform(p);
-                            },
+                            value: RidovexaCloudService.instance.canUseAutoAccept && p.enabled,
+                            onChanged: (val) => _handlePlatformToggle(
+                              p,
+                              val,
+                              onModalRefresh: () => setModalState(() {}),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           GestureDetector(
@@ -3582,11 +3583,31 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             icon: const Icon(Icons.refresh_rounded, color: orangeAccent, size: 18),
             label: const Text('Refresh Status', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
+          OutlinedButton.icon(
+            onPressed: _showSupportTicketsSheet,
+            icon: const Icon(Icons.support_agent_rounded, size: 18),
+            label: const Text('Contact Support'),
+          ),
           OutlinedButton(
             onPressed: () => cloud.signOut(),
             child: const Text('Sign Out'),
           ),
         ],
+      );
+    }
+
+    if (cloud.isPhotoRejected) {
+      return _PhotoRejectedScreen(
+        reason: cloud.photoRejectReason,
+        onSupport: _showSupportTicketsSheet,
+        onUploaded: () => setState(() {}),
+      );
+    }
+
+    if (cloud.needsOnboarding) {
+      return _OnboardingKycScreen(
+        initialName: (cloud.remoteUser?['display_name'] ?? '').toString(),
+        onCompleted: () => setState(() {}),
       );
     }
 
@@ -4398,11 +4419,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                   ),
                   _CustomPillSwitch(
-                    value: p.enabled,
-                    onChanged: (val) {
-                      setState(() => p.enabled = val);
-                      _savePlatform(p);
-                    },
+                    value: RidovexaCloudService.instance.canUseAutoAccept && p.enabled,
+                    onChanged: (val) => _handlePlatformToggle(p, val),
                   ),
                 ],
               ),
@@ -5495,11 +5513,25 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 (user['display_name'] ?? 'Driver').toString(),
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
               ),
-              subtitle: Text(
-                cloud.planExpiresAt != null && cloud.userPlan != 'free'
-                    ? '${user['email'] ?? ''} • $plan (${cloud.planRemainingDays}d left)'
-                    : '${user['email'] ?? ''} • Plan: $plan',
-                style: const TextStyle(fontSize: 11),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    cloud.planExpiresAt != null && cloud.userPlan != 'free'
+                        ? '${user['email'] ?? ''} • $plan (${cloud.planRemainingDays}d left)'
+                        : '${user['email'] ?? ''} • Plan: $plan',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  if ((user['mobile'] ?? '').toString().isNotEmpty || (user['photo_status'] ?? '') != 'none')
+                    Text(
+                      '${(user['mobile'] ?? '').toString().isNotEmpty ? '📱 ${user['mobile']}  •  ' : ''}Photo: ${(user['photo_status'] ?? 'pending').toString().toUpperCase()}',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: (user['photo_status'] ?? '') == 'approved' ? greenActive : orangeAccent,
+                      ),
+                    ),
+                ],
               ),
               trailing: TextButton(
                 onPressed: () async {
@@ -5583,6 +5615,58 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           const SizedBox(height: 8),
           Row(
             children: [
+              if (cloud.isSignedIn && cloud.referralCode.isNotEmpty)
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: navyDark,
+                      side: const BorderSide(color: Color(0xFFD1D5DB)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: cloud.referralCode));
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            backgroundColor: greenActive,
+                            behavior: SnackBarBehavior.floating,
+                            content: Text('Referral Code copied: ${cloud.referralCode} (${cloud.referralCount} joined)'),
+                          ),
+                        );
+                    },
+                    icon: const Icon(Icons.share_rounded, color: orangeAccent, size: 17),
+                    label: Text(
+                      'Ref: ${cloud.referralCode}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+                    ),
+                  ),
+                ),
+              if (cloud.isSignedIn && cloud.referralCode.isNotEmpty) const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: navyDark,
+                    side: const BorderSide(color: Color(0xFFD1D5DB)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onPressed: _showSupportTicketsSheet,
+                  icon: const Icon(Icons.support_agent_rounded, color: orangeAccent, size: 17),
+                  label: const Text(
+                    'Help & Support',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
               Expanded(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
@@ -5648,6 +5732,236 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
+  void _handlePlatformToggle(
+    PlatformConfig p,
+    bool val, {
+    VoidCallback? onModalRefresh,
+  }) {
+    final cloud = RidovexaCloudService.instance;
+    if (val && !cloud.canUseAutoAccept) {
+      if (!cloud.isSignedIn) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              backgroundColor: navyDark,
+              behavior: SnackBarBehavior.floating,
+              content: Text('Please sign in with Google & activate a plan to use Auto Accept.'),
+            ),
+          );
+        setState(() => _bottomNavIdx = 3);
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            backgroundColor: navyDark,
+            behavior: SnackBarBehavior.floating,
+            content: Text('Active subscription plan or activation key required to turn ON services.'),
+          ),
+        );
+      _showSubscriptionPlansSheet();
+      return;
+    }
+    setState(() => p.enabled = val);
+    onModalRefresh?.call();
+    _savePlatform(p);
+  }
+
+  Future<void> _showSupportTicketsSheet() async {
+    final cloud = RidovexaCloudService.instance;
+    if (!cloud.isSignedIn) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            backgroundColor: navyDark,
+            behavior: SnackBarBehavior.floating,
+            content: Text('Please sign in with Google first to open a support ticket.'),
+          ),
+        );
+      return;
+    }
+
+    final subjectCtrl = TextEditingController();
+    final msgCtrl = TextEditingController();
+    String category = 'payment';
+    List<Map<String, dynamic>> tickets = [];
+    bool loaded = false;
+    bool submitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          if (!loaded) {
+            loaded = true;
+            cloud.fetchMyTickets().then((list) {
+              if (sheetCtx.mounted) setS(() => tickets = list);
+            });
+          }
+          return Container(
+            height: MediaQuery.of(ctx).size.height * 0.85,
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            decoration: const BoxDecoration(
+              color: bgCream,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.support_agent_rounded, color: orangeAccent, size: 24),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Help & Support Tickets',
+                        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: navyDark),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.pop(sheetCtx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text('Create New Ticket', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark)),
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              value: category,
+                              decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
+                              items: const [
+                                DropdownMenuItem(value: 'payment', child: Text('Payment / Plan')),
+                                DropdownMenuItem(value: 'photo', child: Text('Photo Verification')),
+                                DropdownMenuItem(value: 'app', child: Text('App / Auto-Accept')),
+                                DropdownMenuItem(value: 'general', child: Text('Other')),
+                              ],
+                              onChanged: (v) => setS(() => category = v ?? 'payment'),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: subjectCtrl,
+                              decoration: const InputDecoration(labelText: 'Subject', border: OutlineInputBorder()),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: msgCtrl,
+                              maxLines: 3,
+                              decoration: const InputDecoration(labelText: 'Describe your issue', border: OutlineInputBorder()),
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                              onPressed: submitting
+                                  ? null
+                                  : () async {
+                                      if (subjectCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) return;
+                                      setS(() => submitting = true);
+                                      final res = await cloud.createSupportTicket(
+                                        category: category,
+                                        subject: subjectCtrl.text.trim(),
+                                        message: msgCtrl.text.trim(),
+                                      );
+                                      if (!sheetCtx.mounted) return;
+                                      if (res['ok'] == true) {
+                                        subjectCtrl.clear();
+                                        msgCtrl.clear();
+                                        final updated = await cloud.fetchMyTickets();
+                                        if (sheetCtx.mounted) {
+                                          setS(() {
+                                            tickets = updated;
+                                            submitting = false;
+                                          });
+                                        }
+                                      } else {
+                                        setS(() => submitting = false);
+                                      }
+                                    },
+                              child: Text(submitting ? 'Submitting...' : 'Submit Support Ticket', style: const TextStyle(fontWeight: FontWeight.w900)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('My Tickets', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark)),
+                      const SizedBox(height: 6),
+                      if (tickets.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: Text('No support tickets yet.', style: TextStyle(color: Color(0xFF6B7280)))),
+                        )
+                      else
+                        ...tickets.map((t) {
+                          final msgs = (t['messages'] is List) ? t['messages'] as List : [];
+                          final st = (t['status'] ?? 'open').toString().toUpperCase();
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFE5E7EB)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text('#${t['id']} • ${t['subject']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: navyDark)),
+                                    ),
+                                    Text(st, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: st == 'REPLIED' ? greenActive : orangeAccent)),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                ...msgs.map((m) => Container(
+                                      width: double.infinity,
+                                      margin: const EdgeInsets.only(bottom: 4),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: m['sender_role'] == 'admin' ? const Color(0xFFFFF3E0) : bgCream,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '${m['sender_role'] == 'admin' ? 'Admin' : 'You'}: ${m['message']}',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    )),
+                              ],
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    subjectCtrl.dispose();
+    msgCtrl.dispose();
+  }
+
   String _formatDateShort(DateTime dt) {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}';
@@ -5657,6 +5971,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final cloud = RidovexaCloudService.instance;
     final prefs = await SharedPreferences.getInstance();
     final mobileController = TextEditingController(text: prefs.getString('payment_mobile') ?? '');
+    final keyController = TextEditingController();
+    bool redeemingKey = false;
 
     if (cloud.subscriptionPlans.isEmpty) {
       await cloud.fetchSubscriptionPlans();
@@ -5895,6 +6211,68 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   },
                                   child: const Text('Sign In', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                                 ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(11),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: keyController,
+                                  textCapitalization: TextCapitalization.characters,
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    prefixIcon: Icon(Icons.vpn_key_rounded, color: orangeAccent, size: 19),
+                                    hintText: 'Activation Key (e.g. RDX-XXXX-XXXX)',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: navyDark,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: redeemingKey
+                                    ? null
+                                    : () async {
+                                        final code = keyController.text.trim();
+                                        if (code.isEmpty) return;
+                                        setSheetState(() {
+                                          inlineError = null;
+                                          redeemingKey = true;
+                                        });
+                                        final r = await cloud.redeemActivationKey(code);
+                                        if (!sheetCtx.mounted) return;
+                                        setSheetState(() => redeemingKey = false);
+                                        if (r['ok'] == true) {
+                                          keyController.clear();
+                                          if (mounted) setState(() {});
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              backgroundColor: greenActive,
+                                              behavior: SnackBarBehavior.floating,
+                                              content: Text((r['message'] ?? 'Key activated!').toString()),
+                                            ),
+                                          );
+                                          Navigator.pop(sheetCtx);
+                                        } else {
+                                          setSheetState(() {
+                                            inlineError = (r['error'] ?? 'Invalid key').toString();
+                                          });
+                                        }
+                                      },
+                                child: Text(redeemingKey ? '...' : 'Redeem', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                              ),
                             ],
                           ),
                         ),
@@ -6159,6 +6537,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       },
     );
     mobileController.dispose();
+    keyController.dispose();
   }
 
   Future<void> _showUpiCheckoutDialog(
@@ -7259,6 +7638,350 @@ class _RangeSliderWithBubble extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _OnboardingKycScreen extends StatefulWidget {
+  final String initialName;
+  final VoidCallback onCompleted;
+
+  const _OnboardingKycScreen({
+    required this.initialName,
+    required this.onCompleted,
+  });
+
+  @override
+  State<_OnboardingKycScreen> createState() => _OnboardingKycScreenState();
+}
+
+class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
+  late TextEditingController _nameCtrl;
+  final _mobileCtrl = TextEditingController();
+  final _refCtrl = TextEditingController();
+  Uint8List? _photoBytes;
+  String _photoBase64 = '';
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _mobileCtrl.dispose();
+    _refCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _captureSelfie() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 720,
+        imageQuality: 78,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      setState(() {
+        _photoBytes = bytes;
+        _photoBase64 = base64Encode(bytes);
+        _error = null;
+      });
+    } catch (e) {
+      setState(() => _error = 'Camera error: $e');
+    }
+  }
+
+  Future<void> _submit() async {
+    final name = _nameCtrl.text.trim();
+    final mobile = _mobileCtrl.text.replaceAll(RegExp(r'\D'), '');
+    if (name.length < 2) {
+      setState(() => _error = 'Please enter your full name.');
+      return;
+    }
+    if (mobile.length != 10) {
+      setState(() => _error = 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (_photoBase64.isEmpty) {
+      setState(() => _error = 'Please capture a real-time human selfie using camera.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final res = await RidovexaCloudService.instance.submitOnboarding(
+      displayName: name,
+      mobile: mobile,
+      photoBase64: _photoBase64,
+      referralCode: _refCtrl.text.trim(),
+    );
+
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    if (res['ok'] == true) {
+      widget.onCompleted();
+    } else {
+      setState(() => _error = (res['error'] ?? 'Could not save profile').toString());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF162B49),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 420),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Complete Driver Profile',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF162B49)),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Enter your real name, mobile number, and capture a live human selfie photo.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF5E6D82)),
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: GestureDetector(
+                      onTap: _captureSelfie,
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFFF6F5F0),
+                          border: Border.all(color: const Color(0xFFF47B1E), width: 2.5),
+                        ),
+                        child: _photoBytes != null
+                            ? ClipOval(child: Image.memory(_photoBytes!, fit: BoxFit.cover))
+                            : const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.camera_alt_rounded, color: Color(0xFFF47B1E), size: 32),
+                                  SizedBox(height: 4),
+                                  Text('Take Selfie', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF162B49))),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _captureSelfie,
+                      icon: const Icon(Icons.camera_front_rounded, size: 17),
+                      label: Text(
+                        _photoBytes == null ? 'Open Front Camera (Human Photo Only)' : 'Retake Live Selfie',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Full Name *',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _mobileCtrl,
+                    keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    decoration: const InputDecoration(
+                      counterText: '',
+                      labelText: '10-Digit Mobile Number *',
+                      prefixIcon: Icon(Icons.phone_android_rounded),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _refCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      labelText: 'Referral Code (Optional)',
+                      prefixIcon: Icon(Icons.card_giftcard_rounded),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ],
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF47B1E),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _submitting ? null : _submit,
+                    child: Text(
+                      _submitting ? 'Saving Profile...' : 'Save & Continue',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await RidovexaCloudService.instance.signOut();
+                      widget.onCompleted();
+                    },
+                    child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoRejectedScreen extends StatefulWidget {
+  final String reason;
+  final VoidCallback onSupport;
+  final VoidCallback onUploaded;
+
+  const _PhotoRejectedScreen({
+    required this.reason,
+    required this.onSupport,
+    required this.onUploaded,
+  });
+
+  @override
+  State<_PhotoRejectedScreen> createState() => _PhotoRejectedScreenState();
+}
+
+class _PhotoRejectedScreenState extends State<_PhotoRejectedScreen> {
+  bool _uploading = false;
+  String? _error;
+
+  Future<void> _captureAndUpload() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 720,
+        imageQuality: 78,
+      );
+      if (picked == null) return;
+      setState(() {
+        _uploading = true;
+        _error = null;
+      });
+      final bytes = await picked.readAsBytes();
+      final res = await RidovexaCloudService.instance.reuploadSelfiePhoto(base64Encode(bytes));
+      if (!mounted) return;
+      setState(() => _uploading = false);
+      if (res['ok'] == true) {
+        widget.onUploaded();
+      } else {
+        setState(() => _error = (res['error'] ?? 'Upload failed').toString());
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          _error = e.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF162B49),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 400),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.no_photography_rounded, color: Colors.red, size: 52),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Real Human Photo Required',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF162B49)),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.reason,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF4B5563), height: 1.4),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFF47B1E),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: _uploading ? null : _captureAndUpload,
+                      icon: const Icon(Icons.camera_front_rounded),
+                      label: Text(_uploading ? 'Uploading...' : 'Capture Real Human Selfie 📸', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton(onPressed: widget.onSupport, child: const Text('Contact Support')),
+                      TextButton(
+                        onPressed: () async {
+                          await RidovexaCloudService.instance.signOut();
+                          widget.onUploaded();
+                        },
+                        child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
