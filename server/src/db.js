@@ -64,6 +64,11 @@ const DEFAULT_REMOTE_CONFIG = {
     ola: true,
     uber: true,
   },
+  go_home_enabled: true,
+  pincode_alias_enabled: true,
+  hub_presets_enabled: true,
+  hotspot_finder_enabled: true,
+  city_packs_enabled: true,
   updated_at: new Date().toISOString(),
 };
 
@@ -356,6 +361,11 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS location_radius_presets TEXT NOT NULL DEFAULT '2,5,6,10';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS location_max_areas INTEGER NOT NULL DEFAULT 20;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS smart_location_platforms JSONB NOT NULL DEFAULT '{"porter":true,"rapido":true,"ola":true,"uber":true}'::jsonb;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS go_home_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS pincode_alias_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS hub_presets_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS hotspot_finder_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS city_packs_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS pickup_address TEXT DEFAULT '';
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS drop_address TEXT DEFAULT '';
@@ -517,7 +527,98 @@ async function initDb() {
         areas JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS location_search_logs (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        city TEXT DEFAULT '',
+        query_text TEXT DEFAULT '',
+        selected_name TEXT DEFAULT '',
+        lat DOUBLE PRECISION NOT NULL DEFAULT 0,
+        lng DOUBLE PRECISION NOT NULL DEFAULT 0,
+        radius_km NUMERIC(5,1) NOT NULL DEFAULT 5,
+        action_type TEXT DEFAULT 'expand',
+        platform TEXT DEFAULT '',
+        areas_count INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_loc_logs_created ON location_search_logs(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_loc_logs_city ON location_search_logs(city);
+
+      CREATE TABLE IF NOT EXISTS city_preset_packs (
+        id SERIAL PRIMARY KEY,
+        city TEXT NOT NULL DEFAULT 'Bengaluru',
+        pack_name TEXT NOT NULL,
+        badge TEXT DEFAULT '⭐ Popular',
+        description TEXT DEFAULT '',
+        center_name TEXT DEFAULT '',
+        radius_km NUMERIC(5,1) NOT NULL DEFAULT 5,
+        areas JSONB NOT NULL DEFAULT '[]'::jsonb,
+        pincodes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        platform_scope TEXT NOT NULL DEFAULT 'all',
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
     `);
+
+    const packCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM city_preset_packs`);
+    if ((packCountRes.rows[0]?.cnt || 0) === 0) {
+      const starterPacks = [
+        {
+          city: 'Bengaluru',
+          pack_name: 'IT & East Corridor (Whitefield - Indiranagar)',
+          badge: '🔥 High Demand',
+          description: 'Whitefield, Hoodi, Mahadevapura, Brookefield, Marathahalli, Kundalahalli, Bellandur, Indiranagar',
+          center_name: 'Hoodi',
+          radius_km: 6,
+          areas: ['Whitefield', 'Hoodi', 'Mahadevapura', 'Brookefield', 'Marathahalli', 'Kundalahalli', 'Doddanekundi', 'Garudacharpalya', 'Indiranagar', 'KR Puram', 'Bellandur'],
+          pincodes: ['560048', '560066', '560037', '560038', '560103'],
+          sort_order: 1,
+        },
+        {
+          city: 'Bengaluru',
+          pack_name: 'South & Central Prime Hubs',
+          badge: '⭐ Popular',
+          description: 'Koramangala, HSR Layout, BTM Layout, Indiranagar, Jayanagar, JP Nagar, Domlur, Ulsoor',
+          center_name: 'Koramangala',
+          radius_km: 5,
+          areas: ['Koramangala', 'HSR Layout', 'BTM Layout', 'Indiranagar', 'Domlur', 'Ulsoor', 'Jayanagar', 'JP Nagar', 'Ejipura', 'Madiwala'],
+          pincodes: ['560034', '560095', '560102', '560076', '560068'],
+          sort_order: 2,
+        },
+        {
+          city: 'Mumbai',
+          pack_name: 'Western & BKC Express Belt',
+          badge: '🚀 Fast Orders',
+          description: 'Andheri East, Andheri West, Bandra, BKC, Goregaon, Malad, Powai, Kurla, Dadar',
+          center_name: 'Andheri',
+          radius_km: 6,
+          areas: ['Andheri East', 'Andheri West', 'Bandra', 'BKC', 'Powai', 'Goregaon', 'Malad', 'Kurla', 'Dadar', 'Vile Parle'],
+          pincodes: ['400069', '400053', '400050', '400051', '400076'],
+          sort_order: 3,
+        },
+        {
+          city: 'Delhi',
+          pack_name: 'Central & South NCR Hubs',
+          badge: '⭐ Popular',
+          description: 'Connaught Place, Karol Bagh, Lajpat Nagar, Saket, Hauz Khas, Okhla, Nehru Place, Dwarka',
+          center_name: 'Connaught Place',
+          radius_km: 6,
+          areas: ['Connaught Place', 'Karol Bagh', 'Lajpat Nagar', 'Saket', 'Hauz Khas', 'Okhla', 'Nehru Place', 'South Extension'],
+          pincodes: ['110001', '110024', '110017', '110020', '110019'],
+          sort_order: 4,
+        },
+      ];
+      for (const sp of starterPacks) {
+        await pool.query(
+          `INSERT INTO city_preset_packs (city, pack_name, badge, description, center_name, radius_km, areas, pincodes, sort_order)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)`,
+          [sp.city, sp.pack_name, sp.badge, sp.description, sp.center_name, sp.radius_km, JSON.stringify(sp.areas), JSON.stringify(sp.pincodes), sp.sort_order]
+        );
+      }
+    }
 
     const cityCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM cities`);
     if ((cityCountRes.rows[0]?.cnt || 0) === 0) {

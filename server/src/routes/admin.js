@@ -7,7 +7,7 @@ const firebase = require('../firebase');
 const { notifyDriver, alertEmitter } = require('../notify');
 const { expireStalePlans, evaluateUserPlan } = require('../access');
 const { runExpiryReminderJob, getReminderStatus, parseReminderStagesAsc } = require('../reminders');
-const { parseRadiusPresets } = require('../locations');
+const { parseRadiusPresets, suggestLocations, expandNearbyLocations } = require('../locations');
 const {
   signSessionToken,
   safeEqual,
@@ -471,6 +471,11 @@ router.put('/config', async (req, res) => {
         location_radius_presets = COALESCE($44, location_radius_presets),
         location_max_areas = COALESCE($45, location_max_areas),
         smart_location_platforms = COALESCE($46::jsonb, smart_location_platforms),
+        go_home_enabled = COALESCE($47, go_home_enabled),
+        pincode_alias_enabled = COALESCE($48, pincode_alias_enabled),
+        hub_presets_enabled = COALESCE($49, hub_presets_enabled),
+        hotspot_finder_enabled = COALESCE($50, hotspot_finder_enabled),
+        city_packs_enabled = COALESCE($51, city_packs_enabled),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -550,6 +555,11 @@ router.put('/config', async (req, res) => {
               uber: body.smart_location_platforms.uber !== false,
             })
           : null,
+        typeof body.go_home_enabled === 'boolean' ? body.go_home_enabled : null,
+        typeof body.pincode_alias_enabled === 'boolean' ? body.pincode_alias_enabled : null,
+        typeof body.hub_presets_enabled === 'boolean' ? body.hub_presets_enabled : null,
+        typeof body.hotspot_finder_enabled === 'boolean' ? body.hotspot_finder_enabled : null,
+        typeof body.city_packs_enabled === 'boolean' ? body.city_packs_enabled : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });
@@ -1185,6 +1195,228 @@ router.post('/reminders/run-now', async (_req, res) => {
     res.json({ ok: true, result });
   } catch (err) {
     res.status(500).json({ error: 'REMINDER_RUN_FAILED', message: err.message });
+  }
+});
+
+// ── Feature 8: Smart OSM Analytics & City Preset Packs ───────────────────────
+
+router.get('/location-analytics', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) {
+      return res.json({
+        ok: true,
+        totalSearches: 0,
+        topAreas: [],
+        radiusBreakdown: [],
+        cityBreakdown: [],
+        platformBreakdown: [],
+        actionBreakdown: [],
+        recentLogs: [],
+      });
+    }
+
+    const [totR, areasR, radR, cityR, platR, actR, recR] = await Promise.all([
+      db.query(`SELECT COUNT(*)::int AS total FROM location_search_logs`),
+      db.query(
+        `SELECT LOWER(selected_name) AS key_name, MAX(selected_name) AS name, MAX(city) AS city,
+                COUNT(*)::int AS count, ROUND(AVG(radius_km), 1) AS avg_radius
+         FROM location_search_logs
+         WHERE selected_name <> ''
+         GROUP BY LOWER(selected_name)
+         ORDER BY count DESC
+         LIMIT 15`
+      ),
+      db.query(
+        `SELECT radius_km, COUNT(*)::int AS count
+         FROM location_search_logs
+         GROUP BY radius_km
+         ORDER BY count DESC
+         LIMIT 8`
+      ),
+      db.query(
+        `SELECT CASE WHEN city = '' THEN 'All/Auto' ELSE city END AS city, COUNT(*)::int AS count
+         FROM location_search_logs
+         GROUP BY 1
+         ORDER BY count DESC
+         LIMIT 10`
+      ),
+      db.query(
+        `SELECT CASE WHEN platform = '' THEN 'all' ELSE platform END AS platform, COUNT(*)::int AS count
+         FROM location_search_logs
+         GROUP BY 1
+         ORDER BY count DESC`
+      ),
+      db.query(
+        `SELECT action_type, COUNT(*)::int AS count
+         FROM location_search_logs
+         GROUP BY action_type
+         ORDER BY count DESC`
+      ),
+      db.query(
+        `SELECT l.id, l.city, l.selected_name, l.radius_km, l.action_type, l.platform, l.areas_count, l.created_at,
+                u.display_name, u.email
+         FROM location_search_logs l
+         LEFT JOIN users u ON u.id = l.user_id
+         ORDER BY l.id DESC
+         LIMIT 25`
+      ),
+    ]);
+
+    res.json({
+      ok: true,
+      totalSearches: totR.rows[0]?.total || 0,
+      topAreas: areasR.rows || [],
+      radiusBreakdown: radR.rows || [],
+      cityBreakdown: cityR.rows || [],
+      platformBreakdown: platR.rows || [],
+      actionBreakdown: actR.rows || [],
+      recentLogs: recR.rows || [],
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'LOC_ANALYTICS_FAILED', message: err.message });
+  }
+});
+
+router.get('/location-packs', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, packs: [] });
+    const result = await db.query(
+      `SELECT * FROM city_preset_packs ORDER BY sort_order ASC, id DESC`
+    );
+    res.json({ ok: true, packs: result.rows || [] });
+  } catch (err) {
+    res.status(500).json({ error: 'PACKS_LIST_FAILED', message: err.message });
+  }
+});
+
+router.post('/location-packs', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const b = req.body || {};
+    const city = String(b.city || 'Bengaluru').trim().slice(0, 80);
+    const packName = String(b.pack_name || '').trim().slice(0, 120);
+    if (!packName) {
+      return res.status(400).json({ error: 'INVALID_PACK', message: 'Pack name is required.' });
+    }
+    const radiusKm = Math.max(1, Math.min(25, Number(b.radius_km || 5)));
+    let centerName = String(b.center_name || '').trim().slice(0, 80);
+    let areas = Array.isArray(b.areas)
+      ? b.areas.map((e) => String(e).trim()).filter(Boolean)
+      : String(b.areas_text || b.areas || '')
+          .split(',')
+          .map((e) => e.trim())
+          .filter(Boolean);
+    let pincodes = Array.isArray(b.pincodes)
+      ? b.pincodes.map((e) => String(e).trim()).filter(Boolean)
+      : String(b.pincodes_text || b.pincodes || '')
+          .split(',')
+          .map((e) => e.trim())
+          .filter(Boolean);
+
+    // Optional Admin magic: auto-build areas & pincodes straight from OpenStreetMap center!
+    if (b.autoExpandFromOsm === true && (centerName || packName)) {
+      const targetQuery = centerName || packName;
+      const hits = await suggestLocations(targetQuery, city);
+      if (hits.length > 0) {
+        const exp = await expandNearbyLocations({
+          lat: hits[0].lat,
+          lng: hits[0].lng,
+          radiusKm,
+          centerName: hits[0].name,
+          maxAreas: 25,
+        });
+        centerName = hits[0].name;
+        if (exp.areas.length > 0) {
+          areas = Array.from(new Set([...areas, ...exp.areas.map((a) => a.name)]));
+        }
+        if (exp.pincodes.length > 0) {
+          pincodes = Array.from(new Set([...pincodes, ...exp.pincodes]));
+        }
+      }
+    }
+
+    const description =
+      String(b.description || '').trim() || areas.slice(0, 8).join(', ');
+    const badge = String(b.badge || '⭐ Admin Pack').trim().slice(0, 40);
+    const platformScope = ['all', 'porter', 'rapido', 'ola', 'uber'].includes(String(b.platform_scope || '').toLowerCase())
+      ? String(b.platform_scope).toLowerCase()
+      : 'all';
+    const isActive = b.is_active !== false;
+    const sortOrder = Number.parseInt(b.sort_order ?? 10, 10) || 10;
+
+    const inserted = await db.query(
+      `INSERT INTO city_preset_packs (city, pack_name, badge, description, center_name, radius_km, areas, pincodes, platform_scope, is_active, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11)
+       RETURNING *`,
+      [
+        city,
+        packName,
+        badge,
+        description,
+        centerName,
+        radiusKm,
+        JSON.stringify(areas),
+        JSON.stringify(pincodes),
+        platformScope,
+        isActive,
+        sortOrder,
+      ]
+    );
+    res.json({ ok: true, pack: inserted.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'PACK_CREATE_FAILED', message: err.message });
+  }
+});
+
+router.put('/location-packs/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const areas = b.areas !== undefined
+      ? (Array.isArray(b.areas) ? b.areas : String(b.areas).split(',').map((e) => e.trim()).filter(Boolean))
+      : null;
+    const pincodes = b.pincodes !== undefined
+      ? (Array.isArray(b.pincodes) ? b.pincodes : String(b.pincodes).split(',').map((e) => e.trim()).filter(Boolean))
+      : null;
+    const updated = await db.query(
+      `UPDATE city_preset_packs SET
+        city = COALESCE($1, city),
+        pack_name = COALESCE($2, pack_name),
+        badge = COALESCE($3, badge),
+        description = COALESCE($4, description),
+        areas = COALESCE($5::jsonb, areas),
+        pincodes = COALESCE($6::jsonb, pincodes),
+        platform_scope = COALESCE($7, platform_scope),
+        is_active = COALESCE($8, is_active),
+        updated_at = NOW()
+       WHERE id = $9
+       RETURNING *`,
+      [
+        b.city !== undefined ? String(b.city).trim() : null,
+        b.pack_name !== undefined ? String(b.pack_name).trim() : null,
+        b.badge !== undefined ? String(b.badge).trim() : null,
+        b.description !== undefined ? String(b.description).trim() : null,
+        areas ? JSON.stringify(areas) : null,
+        pincodes ? JSON.stringify(pincodes) : null,
+        b.platform_scope !== undefined ? String(b.platform_scope).toLowerCase() : null,
+        typeof b.is_active === 'boolean' ? b.is_active : null,
+        id,
+      ]
+    );
+    res.json({ ok: true, pack: updated.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'PACK_UPDATE_FAILED', message: err.message });
+  }
+});
+
+router.delete('/location-packs/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    await db.query(`DELETE FROM city_preset_packs WHERE id = $1`, [Number(req.params.id)]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'PACK_DELETE_FAILED', message: err.message });
   }
 });
 

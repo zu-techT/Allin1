@@ -253,7 +253,7 @@ async function expandNearbyLocations({ lat, lng, radiusKm, centerName = '', maxA
   const cleanMax = Math.max(5, Math.min(50, Number.parseInt(maxAreas || 20, 10) || 20));
   const radiusMeters = Math.round(cleanRadius * 1000);
 
-  const cacheKey = `v3|${cleanLat.toFixed(3)},${cleanLng.toFixed(3)}|${cleanRadius}|${String(centerName || '').trim().toLowerCase()}`;
+  const cacheKey = `v4|${cleanLat.toFixed(3)},${cleanLng.toFixed(3)}|${cleanRadius}|${String(centerName || '').trim().toLowerCase()}`;
 
   if (db.isDbReady()) {
     try {
@@ -263,9 +263,22 @@ async function expandNearbyLocations({ lat, lng, radiusKm, centerName = '', maxA
          LIMIT 1`,
         [cacheKey]
       );
-      if (cached.rows[0] && Array.isArray(cached.rows[0].areas) && cached.rows[0].areas.length > 0) {
+      const rawCached = cached.rows[0]?.areas;
+      if (Array.isArray(rawCached) && rawCached.length > 0) {
         return {
-          areas: cached.rows[0].areas.slice(0, cleanMax),
+          areas: rawCached.slice(0, cleanMax),
+          pincodes: [],
+          aliases: extractAliasesForAreas(rawCached.slice(0, cleanMax), []),
+          cached: true,
+          source: 'cache',
+        };
+      }
+      if (rawCached && typeof rawCached === 'object' && Array.isArray(rawCached.areas) && rawCached.areas.length > 0) {
+        const slicedAreas = rawCached.areas.slice(0, cleanMax);
+        return {
+          areas: slicedAreas,
+          pincodes: Array.isArray(rawCached.pincodes) ? rawCached.pincodes : [],
+          aliases: Array.isArray(rawCached.aliases) ? rawCached.aliases : extractAliasesForAreas(slicedAreas, []),
           cached: true,
           source: 'cache',
         };
@@ -338,7 +351,19 @@ out 120;`;
               elems.push({
                 lat: c.length >= 2 ? Number(c[1]) : pLat,
                 lon: c.length >= 2 ? Number(c[0]) : pLng,
-                tags: { name: nm, place: cand.type },
+                tags: {
+                  name: nm,
+                  place: cand.type,
+                  'addr:postcode': String(pr.postcode || '').trim(),
+                },
+              });
+            }
+            const rawPin = String(pr.postcode || '').trim();
+            if (/^\d{6}$/.test(rawPin)) {
+              elems.push({
+                lat: c.length >= 2 ? Number(c[1]) : pLat,
+                lon: c.length >= 2 ? Number(c[0]) : pLng,
+                tags: { 'addr:postcode': rawPin },
               });
             }
           }
@@ -403,6 +428,27 @@ out 120;`;
     } catch (_) {}
   }
 
+  if (extractPincodesFromElements(combinedElements).length === 0) {
+    try {
+      const nom = await fetchJson(
+        `https://nominatim.openstreetmap.org/reverse?lat=${cleanLat}&lon=${cleanLng}&format=jsonv2&addressdetails=1`,
+        {},
+        2600
+      );
+      const pin = String(nom?.address?.postcode || '').trim();
+      if (/^[1-8]\d{5}$/.test(pin)) {
+        combinedElements.push({ lat: cleanLat, lon: cleanLng, tags: { 'addr:postcode': pin } });
+      }
+      const sub = String(nom?.address?.suburb || nom?.address?.neighbourhood || '').trim();
+      if (sub.length >= 3) {
+        combinedElements.push({ lat: cleanLat, lon: cleanLng, tags: { alt_name: sub } });
+      }
+    } catch (_) {}
+  }
+
+  const pincodes = extractPincodesFromElements(combinedElements);
+  const aliases = extractAliasesForAreas(areas, combinedElements);
+
   if (db.isDbReady() && areas.length > 1) {
     db.query(
       `INSERT INTO location_radius_cache (cache_key, center_name, lat, lng, radius_km, areas, created_at)
@@ -410,15 +456,418 @@ out 120;`;
        ON CONFLICT (cache_key) DO UPDATE SET
          areas = EXCLUDED.areas,
          created_at = NOW()`,
-      [cacheKey, String(centerName || ''), cleanLat, cleanLng, cleanRadius, JSON.stringify(areas)]
+      [
+        cacheKey,
+        String(centerName || ''),
+        cleanLat,
+        cleanLng,
+        cleanRadius,
+        JSON.stringify({ areas, pincodes, aliases }),
+      ]
     ).catch(() => {});
   }
 
   return {
     areas,
+    pincodes,
+    aliases,
     cached: false,
     source: usedSource,
   };
+}
+
+const CITY_CENTER_COORDS = {
+  bengaluru: { lat: 12.9716, lng: 77.5946, name: 'Bengaluru' },
+  bangalore: { lat: 12.9716, lng: 77.5946, name: 'Bengaluru' },
+  mumbai: { lat: 19.076, lng: 72.8777, name: 'Mumbai' },
+  delhi: { lat: 28.6139, lng: 77.209, name: 'Delhi' },
+  hyderabad: { lat: 17.385, lng: 78.4867, name: 'Hyderabad' },
+  chennai: { lat: 13.0827, lng: 80.2707, name: 'Chennai' },
+  pune: { lat: 18.5204, lng: 73.8567, name: 'Pune' },
+  kolkata: { lat: 22.5726, lng: 88.3639, name: 'Kolkata' },
+  ahmedabad: { lat: 23.0225, lng: 72.5714, name: 'Ahmedabad' },
+  jaipur: { lat: 26.9124, lng: 75.7873, name: 'Jaipur' },
+};
+
+const INDIAN_AREA_ALIAS_MAP = {
+  halasuru: ['Ulsoor'],
+  ulsoor: ['Halasuru'],
+  krishnarajapuram: ['KR Puram', 'K R Puram'],
+  'kr puram': ['Krishnarajapuram'],
+  indiranagar: ['Indira Nagar'],
+  'indira nagar': ['Indiranagar'],
+  koramangala: ['Kormangala'],
+  jayanagar: ['Jaya Nagar'],
+  'cv raman nagar': ['C V Raman Nagar'],
+  'hsr layout': ['HSR', 'H S R Layout'],
+  'btm layout': ['BTM', 'B T M Layout'],
+  'jp nagar': ['J P Nagar'],
+  mahadevapura: ['Mahadevpura'],
+  yeshwanthpur: ['Yeshwantpur'],
+  majestic: ['Kempegowda', 'KSR Bengaluru'],
+  whitefield: ['ITPL', 'Kadugodi'],
+  'mg road': ['Mahatma Gandhi Road'],
+  'bandra kurla complex': ['BKC'],
+  'chhatrapati shivaji': ['CSMT', 'VT'],
+  'connaught place': ['CP', 'Rajiv Chowk'],
+  'hitec city': ['Hi-Tech City', 'Madhapur'],
+  madhapur: ['HITEC City'],
+  gachibowli: ['Financial District'],
+  't nagar': ['Thyagaraya Nagar'],
+};
+
+function extractPincodesFromElements(elements) {
+  const seen = new Set();
+  for (const el of Array.isArray(elements) ? elements : []) {
+    const t = el?.tags || {};
+    const raw = String(t['addr:postcode'] || t.postal_code || t.postcode || '').trim();
+    const matches = raw.match(/\b[1-8]\d{5}\b/g);
+    if (matches) {
+      for (const pin of matches) seen.add(pin);
+    }
+  }
+  return Array.from(seen).sort().slice(0, 18);
+}
+
+function extractAliasesForAreas(areas, elements) {
+  const areaLowerSet = new Set((areas || []).map((a) => String(a?.name || a || '').trim().toLowerCase()));
+  const seen = new Set();
+  const out = [];
+  const pushAlias = (val) => {
+    const clean = String(val || '').trim();
+    const low = clean.toLowerCase();
+    if (clean.length < 2 || clean.length > 42 || areaLowerSet.has(low) || seen.has(low)) return;
+    seen.add(low);
+    out.push(clean);
+  };
+
+  for (const a of areas || []) {
+    const nm = String(a?.name || a || '').trim();
+    const low = nm.toLowerCase();
+    if (INDIAN_AREA_ALIAS_MAP[low]) {
+      for (const al of INDIAN_AREA_ALIAS_MAP[low]) pushAlias(al);
+    }
+    for (const [k, list] of Object.entries(INDIAN_AREA_ALIAS_MAP)) {
+      if (low.includes(k)) {
+        for (const al of list) pushAlias(al);
+      }
+    }
+    if (nm.includes(' ') && /nagar$/i.test(nm) && !/(station|park|road|layout|mall|hospital)/i.test(nm)) {
+      pushAlias(nm.replace(/nagar/i, 'Nagar').replace(/\s+/g, ''));
+    }
+  }
+
+  for (const el of Array.isArray(elements) ? elements : []) {
+    const t = el?.tags || {};
+    for (const key of ['alt_name', 'old_name', 'short_name']) {
+      if (t[key]) {
+        for (const part of String(t[key]).split(';')) pushAlias(part);
+      }
+    }
+  }
+  return out.slice(0, 24);
+}
+
+async function resolveCoords({ lat, lng, city = '' }) {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  if (Number.isFinite(nLat) && Number.isFinite(nLng) && (Math.abs(nLat) > 0.1 || Math.abs(nLng) > 0.1)) {
+    return { lat: nLat, lng: nLng, label: city || 'Area' };
+  }
+  const cLow = String(city || '').trim().toLowerCase();
+  for (const [k, coords] of Object.entries(CITY_CENTER_COORDS)) {
+    if (cLow.includes(k)) return coords;
+  }
+  if (cLow.length >= 2) {
+    const first = await suggestLocations(city);
+    if (first.length > 0) {
+      return { lat: first[0].lat, lng: first[0].lng, label: first[0].name };
+    }
+  }
+  return CITY_CENTER_COORDS.bengaluru;
+}
+
+const HUB_CATEGORY_META = {
+  tech_parks: {
+    label: 'IT & Tech Parks',
+    photonQueries: ['Tech Park', 'IT Park', 'Business Park'],
+    overpassFilter:
+      'node["name"~"Tech Park|IT Park|ITPL|SEZ|Business Park|Cyber",i](around:R,LAT,LNG);way["landuse"="industrial"](around:R,LAT,LNG);node["office"~"it|company"](around:R,LAT,LNG);',
+    badge: '🏢 Tech Park',
+  },
+  metro: {
+    label: 'Metro Stations',
+    photonQueries: ['Metro Station'],
+    overpassFilter:
+      'node["station"="subway"](around:R,LAT,LNG);node["railway"="station"]["name"~"Metro",i](around:R,LAT,LNG);',
+    badge: '🚇 Metro',
+  },
+  railway: {
+    label: 'Railway & Bus Hubs',
+    photonQueries: ['Railway Station', 'Bus Stand'],
+    overpassFilter:
+      'node["railway"~"station|halt"](around:R,LAT,LNG);node["amenity"="bus_station"](around:R,LAT,LNG);',
+    badge: '🚆 Transit Hub',
+  },
+  hospitals: {
+    label: 'Major Hospitals',
+    photonQueries: ['Hospital'],
+    overpassFilter:
+      'node["amenity"="hospital"](around:R,LAT,LNG);way["amenity"="hospital"](around:R,LAT,LNG);',
+    badge: '🏥 Hospital',
+  },
+  malls: {
+    label: 'Shopping Malls',
+    photonQueries: ['Mall', 'Marketcity'],
+    overpassFilter:
+      'node["shop"="mall"](around:R,LAT,LNG);way["shop"="mall"](around:R,LAT,LNG);',
+    badge: '🛍️ Mall',
+  },
+};
+
+async function getOsmHubs({ lat, lng, city = '', category = 'tech_parks', radiusKm = 12, maxItems = 25 }) {
+  const catKey = HUB_CATEGORY_META[category] ? category : 'tech_parks';
+  const meta = HUB_CATEGORY_META[catKey];
+  const center = await resolveCoords({ lat, lng, city });
+  const cleanRadius = Math.max(2, Math.min(25, Number(radiusKm || 12)));
+  const cleanMax = Math.max(5, Math.min(40, Number(maxItems || 25)));
+  const radiusMeters = Math.round(cleanRadius * 1000);
+  const cacheKey = `hub1|${catKey}|${center.lat.toFixed(2)},${center.lng.toFixed(2)}|${cleanRadius}|${String(city || '').toLowerCase()}`;
+
+  if (db.isDbReady()) {
+    try {
+      const c = await db.query(
+        `SELECT areas FROM location_radius_cache WHERE cache_key = $1 AND created_at > NOW() - INTERVAL '14 days' LIMIT 1`,
+        [cacheKey]
+      );
+      if (Array.isArray(c.rows[0]?.areas) && c.rows[0].areas.length > 0) {
+        return { category: catKey, label: meta.label, center, hubs: c.rows[0].areas.slice(0, cleanMax), cached: true };
+      }
+    } catch (_) {}
+  }
+
+  const ovFilter = meta.overpassFilter
+    .replace(/around:R,LAT,LNG/g, `around:${radiusMeters},${center.lat},${center.lng}`);
+  const ovQuery = `[out:json][timeout:4];(${ovFilter});out center 80;`;
+
+  const ovPromise = Promise.any(
+    OVERPASS_ENDPOINTS.map(async (endpoint) => {
+      const d = await fetchJson(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(ovQuery)}`,
+        },
+        3800
+      );
+      if (!Array.isArray(d?.elements) || d.elements.length === 0) throw new Error('empty');
+      return d.elements;
+    })
+  );
+
+  const cityPrefix = city && city.trim() ? `${city.trim()} ` : '';
+  const photonPromise = (async () => {
+    const items = [];
+    for (const pq of meta.photonQueries.slice(0, 2)) {
+      try {
+        const params = new URLSearchParams({
+          q: `${cityPrefix}${pq} India`,
+          lat: center.lat.toFixed(4),
+          lon: center.lng.toFixed(4),
+          limit: '15',
+          lang: 'en',
+        });
+        const d = await fetchJson(`https://photon.komoot.io/api/?${params.toString()}`, {}, 3200);
+        for (const f of d?.features || []) {
+          const p = f?.properties || {};
+          const coords = f?.geometry?.coordinates || [];
+          const nm = String(p.name || '').trim();
+          if (nm.length < 3 || coords.length < 2) continue;
+          const dist = haversineKm(center.lat, center.lng, Number(coords[1]), Number(coords[0]));
+          if (dist <= cleanRadius * 1.6) {
+            items.push({
+              lat: Number(coords[1]),
+              lon: Number(coords[0]),
+              tags: { name: nm, 'addr:postcode': p.postcode || '' },
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    return items;
+  })();
+
+  const [ovRes, phRes] = await Promise.allSettled([ovPromise, photonPromise]);
+  const allElems = []
+    .concat(ovRes.status === 'fulfilled' ? ovRes.value : [])
+    .concat(phRes.status === 'fulfilled' ? phRes.value : []);
+
+  // Nominatim viewbox + Wikimedia GeoSearch category fallback when Overpass/Photon return < 4
+  if (allElems.length < 4) {
+    const degLat = cleanRadius / 111.0;
+    const degLng = cleanRadius / (111.0 * Math.max(0.3, Math.cos((center.lat * Math.PI) / 180)));
+    const viewbox = `${(center.lng - degLng).toFixed(4)},${(center.lat + degLat).toFixed(4)},${(center.lng + degLng).toFixed(4)},${(center.lat - degLat).toFixed(4)}`;
+    const nomTagQuery = {
+      tech_parks: '[office=company]',
+      metro: '[station=subway]',
+      railway: '[railway=station]',
+      hospitals: '[amenity=hospital]',
+      malls: '[shop=mall]',
+    }[catKey] || meta.photonQueries[0];
+    const wikiCatRe = {
+      tech_parks: /(tech park|it park|itpl|bagmane|manyata|ecospace|embassy|rmz|sez|business park|cyber|prestige)/i,
+      metro: /(metro station|metro)\b/i,
+      railway: /(railway station|terminal|bus station|junction)/i,
+      hospitals: /(hospital|medical|clinic|manipal|apollo|fortis|narayana|nimhans|aiims)/i,
+      malls: /(mall|marketcity|orion|forum|nexus|mantri|garuda|phoenix|ub city)/i,
+    }[catKey];
+
+    const [nomRes, wikiRes] = await Promise.allSettled([
+      fetchJson(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomTagQuery)}&format=jsonv2&addressdetails=1&countrycodes=in&viewbox=${viewbox}&bounded=1&limit=15&accept-language=en`,
+        {},
+        3200
+      ),
+      fetchJson(
+        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${center.lat}|${center.lng}&gsradius=${Math.min(10000, radiusMeters)}&gslimit=50&format=json`,
+        {},
+        2800
+      ),
+    ]);
+
+    if (nomRes.status === 'fulfilled' && Array.isArray(nomRes.value)) {
+      for (const r of nomRes.value) {
+        const nm = String(r.name || r.display_name?.split(',')[0] || '').trim();
+        if (nm.length >= 3) {
+          allElems.push({
+            lat: Number(r.lat),
+            lon: Number(r.lon),
+            tags: { name: nm, 'addr:postcode': r.address?.postcode || '' },
+          });
+        }
+      }
+    }
+    if (wikiRes.status === 'fulfilled' && wikiCatRe) {
+      for (const item of wikiRes.value?.query?.geosearch || []) {
+        const title = String(item?.title || '')
+          .replace(/,\s*(Bengaluru|Bangalore|Mumbai|Delhi|Chennai|Hyderabad|Pune|Kolkata|India).*$/i, '')
+          .replace(/\s*\([^)]*\)\s*/g, ' ')
+          .trim();
+        if (title.length >= 3 && wikiCatRe.test(title)) {
+          allElems.push({ lat: Number(item.lat), lon: Number(item.lon), tags: { name: title } });
+        }
+      }
+    }
+  }
+
+  const seen = new Set();
+  const hubs = [];
+  for (const el of allElems) {
+    const t = el?.tags || {};
+    const nm = String(t['name:en'] || t.name || '').trim();
+    if (nm.length < 3 || nm.length > 65 || /^\d+$/.test(nm)) continue;
+    const low = nm.toLowerCase();
+    if (seen.has(low)) continue;
+    const hLat = Number(el.lat ?? el.center?.lat);
+    const hLng = Number(el.lon ?? el.center?.lon);
+    if (!Number.isFinite(hLat) || !Number.isFinite(hLng)) continue;
+    seen.add(low);
+    const distanceKm = haversineKm(center.lat, center.lng, hLat, hLng);
+    hubs.push({
+      name: nm,
+      category: catKey,
+      badge: meta.badge,
+      postcode: String(t['addr:postcode'] || '').trim(),
+      distanceKm,
+      lat: hLat,
+      lng: hLng,
+      mapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${hLat},${hLng}`,
+    });
+  }
+
+  hubs.sort((a, b) => a.distanceKm - b.distanceKm);
+  const sliced = hubs.slice(0, cleanMax);
+
+  if (db.isDbReady() && sliced.length > 0) {
+    db.query(
+      `INSERT INTO location_radius_cache (cache_key, center_name, lat, lng, radius_km, areas, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW())
+       ON CONFLICT (cache_key) DO UPDATE SET areas = EXCLUDED.areas, created_at = NOW()`,
+      [cacheKey, `${city}:${catKey}`, center.lat, center.lng, cleanRadius, JSON.stringify(sliced)]
+    ).catch(() => {});
+  }
+
+  return { category: catKey, label: meta.label, center, hubs: sliced, cached: false };
+}
+
+async function findDemandHotspots({ lat, lng, city = '', radiusKm = 8, maxItems = 15 }) {
+  const center = await resolveCoords({ lat, lng, city });
+  const cleanRadius = Math.max(2, Math.min(20, Number(radiusKm || 8)));
+  const cleanMax = Math.max(5, Math.min(30, Number(maxItems || 15)));
+  const cacheKey = `hot1|${center.lat.toFixed(2)},${center.lng.toFixed(2)}|${cleanRadius}|${String(city || '').toLowerCase()}`;
+
+  if (db.isDbReady()) {
+    try {
+      const c = await db.query(
+        `SELECT areas FROM location_radius_cache WHERE cache_key = $1 AND created_at > NOW() - INTERVAL '7 days' LIMIT 1`,
+        [cacheKey]
+      );
+      if (Array.isArray(c.rows[0]?.areas) && c.rows[0].areas.length > 0) {
+        return { center, hotspots: c.rows[0].areas.slice(0, cleanMax), cached: true };
+      }
+    } catch (_) {}
+  }
+
+  const [techRes, mallRes, transitRes, nearbyRes] = await Promise.allSettled([
+    getOsmHubs({ lat: center.lat, lng: center.lng, city, category: 'tech_parks', radiusKm: cleanRadius, maxItems: 8 }),
+    getOsmHubs({ lat: center.lat, lng: center.lng, city, category: 'malls', radiusKm: cleanRadius, maxItems: 8 }),
+    getOsmHubs({ lat: center.lat, lng: center.lng, city, category: 'metro', radiusKm: cleanRadius, maxItems: 8 }),
+    expandNearbyLocations({ lat: center.lat, lng: center.lng, radiusKm: Math.min(cleanRadius, 6), centerName: center.label || city, maxAreas: 10 }),
+  ]);
+
+  const combined = [];
+  const seen = new Set();
+  const addItems = (list, defaultBadge, demandLabel, scoreBase) => {
+    for (const item of list || []) {
+      const nm = String(item?.name || '').trim();
+      const low = nm.toLowerCase();
+      if (!nm || seen.has(low)) continue;
+      seen.add(low);
+      const dist = Number(item.distanceKm ?? haversineKm(center.lat, center.lng, item.lat, item.lng));
+      const score = Math.round((scoreBase - Math.min(dist, 15) * 3) * 10) / 10;
+      combined.push({
+        name: nm,
+        badge: item.badge || defaultBadge,
+        demandTag: demandLabel,
+        postcode: item.postcode || '',
+        distanceKm: dist,
+        score,
+        lat: Number(item.lat),
+        lng: Number(item.lng),
+        mapsUrl: item.mapsUrl || `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}`,
+      });
+    }
+  };
+
+  if (techRes.status === 'fulfilled') addItems(techRes.value.hubs, '🏢 Tech Park', 'High Parcel + Office Rides', 100);
+  if (mallRes.status === 'fulfilled') addItems(mallRes.value.hubs, '🛍️ Mall', 'Evening + Weekend Surge', 95);
+  if (transitRes.status === 'fulfilled') addItems(transitRes.value.hubs, '🚇 Metro Hub', 'Continuous Passenger Flow', 92);
+  if (nearbyRes.status === 'fulfilled') addItems(nearbyRes.value.areas, '📍 Commercial Area', 'Local Order Zone', 80);
+
+  combined.sort((a, b) => b.score - a.score);
+  const hotspots = combined.slice(0, cleanMax);
+
+  if (db.isDbReady() && hotspots.length > 0) {
+    db.query(
+      `INSERT INTO location_radius_cache (cache_key, center_name, lat, lng, radius_km, areas, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW())
+       ON CONFLICT (cache_key) DO UPDATE SET areas = EXCLUDED.areas, created_at = NOW()`,
+      [cacheKey, `${city}:hotspots`, center.lat, center.lng, cleanRadius, JSON.stringify(hotspots)]
+    ).catch(() => {});
+  }
+
+  return { center, hotspots, cached: false };
 }
 
 module.exports = {
@@ -426,6 +875,10 @@ module.exports = {
   parseRadiusPresets,
   normalizePhotonFeatures,
   normalizeNearbyOsmElements,
+  extractPincodesFromElements,
+  extractAliasesForAreas,
   suggestLocations,
   expandNearbyLocations,
+  getOsmHubs,
+  findDemandHotspots,
 };

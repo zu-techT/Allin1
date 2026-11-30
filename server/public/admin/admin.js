@@ -1811,47 +1811,97 @@
         loadAll();
       };
     } else if (state.section === 'locations') {
-      titleEl.textContent = 'Smart OpenStreetMap Location & Radius Control';
+      titleEl.textContent = 'Smart OpenStreetMap, Hubs, Hotspots, Packs & Analytics';
       const c = state.config || {};
       const plats = (c.smart_location_platforms && typeof c.smart_location_platforms === 'object')
         ? c.smart_location_platforms
         : { porter: true, rapido: true, ola: true, uber: true };
       body.innerHTML = `
-        <form class="card" id="smart-loc-form" style="max-width:720px;">
-          <h3 style="margin-top:0;">📍 Free OpenStreetMap Nearby Radius Control (Pickup &amp; Drop)</h3>
-          <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">
-            When enabled, drivers type an area (e.g. Indiranagar / Hoodi), pick from real-time map suggestions, and all nearby areas within X km auto-select.
-          </div>
-          <div class="toggle-row" style="margin-top:0;">
-            <span>Smart Map Autocomplete + Nearby Radius Enabled</span>
-            <input type="checkbox" id="sl-enabled" ${c.smart_location_enabled !== false ? 'checked' : ''} />
-          </div>
-          <hr style="border-color:var(--border);margin:14px 0;" />
-          <div style="font-weight:800;font-size:13px;margin-bottom:8px;">Per-App Control (Enable Only for Specific Apps)</div>
-          <div class="grid-4" style="gap:10px;margin-bottom:12px;">
-            <label class="toggle-row" style="margin-top:0;"><span>🚚 Porter</span><input type="checkbox" id="sl-porter" ${plats.porter !== false ? 'checked' : ''} /></label>
-            <label class="toggle-row" style="margin-top:0;"><span>⚡ Rapido</span><input type="checkbox" id="sl-rapido" ${plats.rapido !== false ? 'checked' : ''} /></label>
-            <label class="toggle-row" style="margin-top:0;"><span>🚖 Ola</span><input type="checkbox" id="sl-ola" ${plats.ola !== false ? 'checked' : ''} /></label>
-            <label class="toggle-row" style="margin-top:0;"><span>🚗 Uber</span><input type="checkbox" id="sl-uber" ${plats.uber !== false ? 'checked' : ''} /></label>
-          </div>
-          <div class="grid-2" style="gap:10px;">
-            <div>
-              <label class="field-lbl">Default / Fixed Radius (km)</label>
-              <input type="number" step="0.5" min="1" max="25" id="sl-def-km" value="${c.location_default_radius_km ?? 5}" />
+        <div style="display:grid;gap:16px;max-width:960px;">
+          <form class="card" id="smart-loc-form">
+            <h3 style="margin-top:0;">📍 OpenStreetMap Radius, Apps &amp; Smart Features Control</h3>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">
+              Control OpenStreetMap autocomplete, nearby radius expansion, Go-Home mode, Pincodes/Aliases, Hub Presets, Demand Hotspots &amp; City Packs live across all driver apps.
             </div>
-            <div>
-              <label class="field-lbl">Max Nearby Areas Cap</label>
-              <input type="number" min="5" max="50" id="sl-max-areas" value="${c.location_max_areas ?? 20}" />
+            <div class="toggle-row" style="margin-top:0;">
+              <span>Smart Map Autocomplete + Nearby Radius Enabled</span>
+              <input type="checkbox" id="sl-enabled" ${c.smart_location_enabled !== false ? 'checked' : ''} />
             </div>
+            <hr style="border-color:var(--border);margin:14px 0;" />
+            <div style="font-weight:800;font-size:13px;margin-bottom:8px;">Per-App Control (Enable Only for Specific Apps)</div>
+            <div class="grid-4" style="gap:10px;margin-bottom:12px;">
+              <label class="toggle-row" style="margin-top:0;"><span>🚚 Porter</span><input type="checkbox" id="sl-porter" ${plats.porter !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>⚡ Rapido</span><input type="checkbox" id="sl-rapido" ${plats.rapido !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>🚖 Ola</span><input type="checkbox" id="sl-ola" ${plats.ola !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>🚗 Uber</span><input type="checkbox" id="sl-uber" ${plats.uber !== false ? 'checked' : ''} /></label>
+            </div>
+            <hr style="border-color:var(--border);margin:14px 0;" />
+            <div style="font-weight:800;font-size:13px;margin-bottom:8px;">Smart Mobility Feature Switches</div>
+            <div class="grid-2" style="gap:8px;margin-bottom:12px;">
+              <label class="toggle-row" style="margin-top:0;"><span>🏠 Go-Home Mode (Ghar Wapsi)</span><input type="checkbox" id="sl-go-home" ${c.go_home_enabled !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>📮 Pincode + Spelling Alias Sync</span><input type="checkbox" id="sl-pin-alias" ${c.pincode_alias_enabled !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>🏢 1-Tap Hubs (Tech Parks, Metro, Malls)</span><input type="checkbox" id="sl-hubs" ${c.hub_presets_enabled !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>📍 Demand Hotspots Finder</span><input type="checkbox" id="sl-hotspots" ${c.hotspot_finder_enabled !== false ? 'checked' : ''} /></label>
+              <label class="toggle-row" style="margin-top:0;"><span>⭐ Admin City Preset Packs</span><input type="checkbox" id="sl-packs" ${c.city_packs_enabled !== false ? 'checked' : ''} /></label>
+            </div>
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-lbl">Default / Fixed Radius (km)</label>
+                <input type="number" step="0.5" min="1" max="25" id="sl-def-km" value="${c.location_default_radius_km ?? 5}" />
+              </div>
+              <div>
+                <label class="field-lbl">Max Nearby Areas Cap</label>
+                <input type="number" min="5" max="50" id="sl-max-areas" value="${c.location_max_areas ?? 20}" />
+              </div>
+            </div>
+            <div class="toggle-row">
+              <span>Allow Drivers to Select Radius Presets (OFF = Strict Admin Fixed km)</span>
+              <input type="checkbox" id="sl-allow-driver" ${c.location_allow_driver_radius !== false ? 'checked' : ''} />
+            </div>
+            <label class="field-lbl">Driver Radius Presets (km, comma separated)</label>
+            <input type="text" id="sl-presets" value="${esc(c.location_radius_presets || '2,5,6,10')}" placeholder="2,5,6,10" />
+            <button type="submit" class="btn btn-orange" style="width:100%;margin-top:16px;">💾 Save Smart Location &amp; Feature Controls</button>
+          </form>
+
+          <div class="card">
+            <h3 style="margin-top:0;">⭐ City Preset Packs (Push 1-Tap Area Packs to Drivers)</h3>
+            <form id="new-pack-form" style="margin-bottom:14px;padding:12px;border:1px solid var(--border);border-radius:12px;">
+              <div class="grid-3" style="gap:8px;">
+                <div><label class="field-lbl">City</label><input type="text" id="pk-city" value="Bengaluru" placeholder="Bengaluru / Mumbai / Delhi" required /></div>
+                <div><label class="field-lbl">Pack Title</label><input type="text" id="pk-name" placeholder="e.g. North Bengaluru Airport Belt" required /></div>
+                <div><label class="field-lbl">Badge</label><input type="text" id="pk-badge" value="🔥 Popular" /></div>
+              </div>
+              <div class="grid-3" style="gap:8px;margin-top:8px;">
+                <div><label class="field-lbl">Center Area (for OSM Auto-Build)</label><input type="text" id="pk-center" placeholder="e.g. Hebbal or Koramangala" /></div>
+                <div><label class="field-lbl">Radius (km)</label><input type="number" id="pk-radius" value="6" min="1" max="25" /></div>
+                <div><label class="field-lbl">Platform Scope</label>
+                  <select id="pk-scope">
+                    <option value="all">All Enabled Apps</option>
+                    <option value="porter">Porter Only</option>
+                    <option value="rapido">Rapido Only</option>
+                    <option value="ola">Ola Only</option>
+                    <option value="uber">Uber Only</option>
+                  </select>
+                </div>
+              </div>
+              <div style="margin-top:8px;">
+                <label class="field-lbl">Extra Custom Areas (optional, comma separated)</label>
+                <input type="text" id="pk-areas" placeholder="Leave blank if using OSM Auto-Build below, or add areas manually" />
+              </div>
+              <div class="toggle-row" style="margin-top:8px;">
+                <span>🗺️ Auto-Expand Nearby Areas &amp; Pincodes from OpenStreetMap Center</span>
+                <input type="checkbox" id="pk-auto-osm" checked />
+              </div>
+              <button type="submit" class="btn btn-dark" style="margin-top:10px;">➕ Create &amp; Publish City Pack</button>
+            </form>
+            <div id="loc-packs-list"><div style="font-size:12px;color:var(--muted);">Loading City Preset Packs...</div></div>
           </div>
-          <div class="toggle-row">
-            <span>Allow Drivers to Select Radius Presets (OFF = Strict Admin Fixed km)</span>
-            <input type="checkbox" id="sl-allow-driver" ${c.location_allow_driver_radius !== false ? 'checked' : ''} />
+
+          <div class="card">
+            <h3 style="margin-top:0;">📊 OpenStreetMap Driver Search Analytics</h3>
+            <div id="loc-analytics-box"><div style="font-size:12px;color:var(--muted);">Loading Location Analytics...</div></div>
           </div>
-          <label class="field-lbl">Driver Radius Presets (km, comma separated)</label>
-          <input type="text" id="sl-presets" value="${esc(c.location_radius_presets || '2,5,6,10')}" placeholder="2,5,6,10" />
-          <button type="submit" class="btn btn-orange" style="width:100%;margin-top:16px;">💾 Save Smart Location &amp; Radius Rules</button>
-        </form>
+        </div>
       `;
 
       document.getElementById('smart-loc-form').onsubmit = async (e) => {
@@ -1861,6 +1911,11 @@
             method: 'PUT',
             body: JSON.stringify({
               smart_location_enabled: document.getElementById('sl-enabled').checked,
+              go_home_enabled: document.getElementById('sl-go-home').checked,
+              pincode_alias_enabled: document.getElementById('sl-pin-alias').checked,
+              hub_presets_enabled: document.getElementById('sl-hubs').checked,
+              hotspot_finder_enabled: document.getElementById('sl-hotspots').checked,
+              city_packs_enabled: document.getElementById('sl-packs').checked,
               location_default_radius_km: Number(document.getElementById('sl-def-km').value || 5),
               location_allow_driver_radius: document.getElementById('sl-allow-driver').checked,
               location_radius_presets: document.getElementById('sl-presets').value.trim(),
@@ -1873,12 +1928,104 @@
               },
             }),
           });
-          showToast('Smart OpenStreetMap Location rules saved live!');
+          showToast('Smart OpenStreetMap rules saved live!');
           loadAll();
         } catch (err) {
           showToast(err.message);
         }
       };
+
+      const loadLocationExtras = async () => {
+        try {
+          const [packsRes, analyticsRes] = await Promise.all([
+            api('/api/admin/location-packs'),
+            api('/api/admin/location-analytics'),
+          ]);
+          const packsEl = document.getElementById('loc-packs-list');
+          if (packsEl) {
+            const packs = packsRes.packs || [];
+            packsEl.innerHTML = packs.length === 0
+              ? '<div style="color:var(--muted);font-size:12px;">No City Preset Packs yet.</div>'
+              : packs.map((p) => {
+                  const aLen = Array.isArray(p.areas) ? p.areas.length : 0;
+                  const pinLen = Array.isArray(p.pincodes) ? p.pincodes.length : 0;
+                  return `
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);">
+                      <div>
+                        <div style="font-weight:800;font-size:13px;">${esc(p.badge || '⭐')} ${esc(p.pack_name)} <span class="pill ${p.is_active ? 'ok' : 'warn'}">${esc(p.city)} • ${esc(p.platform_scope || 'all').toUpperCase()}</span></div>
+                        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${aLen} areas + ${pinLen} pincodes • ${esc(p.description || '')}</div>
+                      </div>
+                      <div style="display:flex;gap:6px;">
+                        <button class="btn btn-sm ${p.is_active ? 'btn-dark' : 'btn-orange'}" data-toggle-pack="${p.id}" data-active="${p.is_active ? '1' : '0'}">${p.is_active ? 'Disable' : 'Enable'}</button>
+                        <button class="btn btn-sm" style="background:#fee2e2;color:#b91c1c;" data-del-pack="${p.id}">Delete</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('');
+            packsEl.querySelectorAll('[data-toggle-pack]').forEach((btn) => {
+              btn.onclick = async () => {
+                await api(`/api/admin/location-packs/${btn.dataset.togglePack}`, {
+                  method: 'PUT',
+                  body: JSON.stringify({ is_active: btn.dataset.active !== '1' }),
+                });
+                loadLocationExtras();
+              };
+            });
+            packsEl.querySelectorAll('[data-del-pack]').forEach((btn) => {
+              btn.onclick = async () => {
+                await api(`/api/admin/location-packs/${btn.dataset.delPack}`, { method: 'DELETE' });
+                loadLocationExtras();
+              };
+            });
+          }
+
+          const anEl = document.getElementById('loc-analytics-box');
+          if (anEl) {
+            const topAreas = (analyticsRes.topAreas || []).map((a) => `<span class="pill ok">${esc(a.name)} (${a.count} • ${a.avg_radius}km)</span>`).join(' ');
+            const radii = (analyticsRes.radiusBreakdown || []).map((r) => `<span class="pill">${r.radius_km} km: <b>${r.count}</b></span>`).join(' ');
+            const actions = (analyticsRes.actionBreakdown || []).map((a) => `<span class="pill">${esc(a.action_type)}: <b>${a.count}</b></span>`).join(' ');
+            const recent = (analyticsRes.recentLogs || []).slice(0, 8).map((l) =>
+              `<div style="font-size:11.5px;padding:4px 0;border-top:1px solid var(--border);">• <b>${esc(l.selected_name)}</b> (${l.radius_km}km, ${esc(l.action_type)}, ${esc(l.platform)}) — ${esc(l.display_name || l.city || 'Driver')}</div>`
+            ).join('');
+            anEl.innerHTML = `
+              <div style="font-weight:800;font-size:14px;margin-bottom:8px;">Total Map Actions Logged: ${analyticsRes.totalSearches || 0}</div>
+              <div style="margin-bottom:8px;"><b>🔥 Top Searched Areas:</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${topAreas || '<span style="color:var(--muted);font-size:12px;">No searches yet</span>'}</div></div>
+              <div style="margin-bottom:8px;"><b>📏 Popular Radius:</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${radii || '—'}</div></div>
+              <div style="margin-bottom:8px;"><b>⚙️ Usage by Type:</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${actions || '—'}</div></div>
+              <div><b>🕒 Recent Activity:</b>${recent || '<div style="color:var(--muted);font-size:12px;">Waiting for driver searches...</div>'}</div>
+            `;
+          }
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
+      document.getElementById('new-pack-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/location-packs', {
+            method: 'POST',
+            body: JSON.stringify({
+              city: document.getElementById('pk-city').value.trim(),
+              pack_name: document.getElementById('pk-name').value.trim(),
+              badge: document.getElementById('pk-badge').value.trim(),
+              center_name: document.getElementById('pk-center').value.trim(),
+              radius_km: Number(document.getElementById('pk-radius').value || 6),
+              platform_scope: document.getElementById('pk-scope').value,
+              areas_text: document.getElementById('pk-areas').value.trim(),
+              autoExpandFromOsm: document.getElementById('pk-auto-osm').checked,
+            }),
+          });
+          document.getElementById('pk-name').value = '';
+          document.getElementById('pk-areas').value = '';
+          showToast('City Preset Pack created live!');
+          loadLocationExtras();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
+      loadLocationExtras();
     }
   }
 

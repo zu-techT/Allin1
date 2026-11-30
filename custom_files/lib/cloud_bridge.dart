@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -22,11 +23,16 @@ class RidovexaCloudService {
   RidovexaCloudService._();
   static final RidovexaCloudService instance = RidovexaCloudService._();
 
-  static const _channel = MethodChannel('com.autoaccept.ride_auto_accept/accessibility');
+  static const _channel = MethodChannel(
+    'com.autoaccept.ride_auto_accept/accessibility',
+  );
 
   // Injected cleanly via GitHub Actions (--dart-define=RIDOVEXA_SERVER_URL=...)
-  static const String compileTimeServerUrl = String.fromEnvironment('RIDOVEXA_SERVER_URL');
-  static const String defaultServerUrl = 'https://allin1-production-66cf2f2e.up.railway.app';
+  static const String compileTimeServerUrl = String.fromEnvironment(
+    'RIDOVEXA_SERVER_URL',
+  );
+  static const String defaultServerUrl =
+      'https://allin1-production-66cf2f2e.up.railway.app';
 
   String backendUrl = '';
   String? backendJwt;
@@ -71,8 +77,15 @@ class RidovexaCloudService {
   String? sessionReplacedNotice;
 
   VoidCallback? onStateChanged;
-  void Function(String title, String body, String actionType, Map<String, dynamic> payload)? onForegroundPush;
-  void Function(String actionType, Map<String, dynamic> payload)? onNotificationAction;
+  void Function(
+    String title,
+    String body,
+    String actionType,
+    Map<String, dynamic> payload,
+  )?
+  onForegroundPush;
+  void Function(String actionType, Map<String, dynamic> payload)?
+  onNotificationAction;
 
   bool get isSignedIn => remoteUser != null && (backendJwt ?? '').isNotEmpty;
 
@@ -103,7 +116,8 @@ class RidovexaCloudService {
     return remote.isNotEmpty ? remote : selectedCity.trim();
   }
 
-  String get userPlan => (remoteUser?['plan'] ?? 'free').toString().trim().toLowerCase();
+  String get userPlan =>
+      (remoteUser?['plan'] ?? 'free').toString().trim().toLowerCase();
 
   DateTime? get planStartedAt {
     final raw = remoteUser?['plan_started_at']?.toString() ?? '';
@@ -119,7 +133,8 @@ class RidovexaCloudService {
 
   String get planSource => (remoteUser?['plan_source'] ?? '').toString().trim();
 
-  String get activeKeyCode => (remoteUser?['active_key_code'] ?? '').toString().trim();
+  String get activeKeyCode =>
+      (remoteUser?['active_key_code'] ?? '').toString().trim();
 
   String get planDisplayOrigin {
     if (activeKeyCode.isNotEmpty) return 'Key: $activeKeyCode';
@@ -165,7 +180,20 @@ class RidovexaCloudService {
   String get formattedExpiryDateTime {
     final exp = planExpiresAt;
     if (exp == null) return 'Lifetime / No Expiry';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final hour12 = exp.hour % 12 == 0 ? 12 : exp.hour % 12;
     final amPm = exp.hour >= 12 ? 'PM' : 'AM';
     final mm = exp.minute.toString().padLeft(2, '0');
@@ -173,7 +201,8 @@ class RidovexaCloudService {
   }
 
   double get planProgressFraction {
-    if (!canUseAutoAccept || userPlan == 'free' || isPlanExpiredLocally) return 0.0;
+    if (!canUseAutoAccept || userPlan == 'free' || isPlanExpiredLocally)
+      return 0.0;
     final exp = planExpiresAt;
     if (exp == null) return 1.0;
     final start = planStartedAt ?? exp.subtract(const Duration(days: 30));
@@ -184,26 +213,30 @@ class RidovexaCloudService {
     return (remSec / totalSec).clamp(0.03, 1.0);
   }
 
-  bool get requireSubscription =>
-      remoteConfig == null ? true : remoteConfig?['require_subscription'] != false;
+  bool get requireSubscription => remoteConfig == null
+      ? true
+      : remoteConfig?['require_subscription'] != false;
 
   int get newUserTrialDays =>
-      int.tryParse((remoteConfig?['new_user_trial_days'] ?? '0').toString()) ?? 0;
+      int.tryParse((remoteConfig?['new_user_trial_days'] ?? '0').toString()) ??
+      0;
 
   int get todayAcceptedCount =>
       int.tryParse((accessInfo?['todayCount'] ?? '0').toString()) ?? 0;
 
   bool get isMaintenanceMode => remoteConfig?['maintenance_mode'] == true;
 
-  String get maintenanceMessage => (remoteConfig?['maintenance_message'] ??
-          'RIDOVEXA is currently undergoing scheduled maintenance. Please check back shortly.')
-      .toString();
+  String get maintenanceMessage =>
+      (remoteConfig?['maintenance_message'] ??
+              'RIDOVEXA is currently undergoing scheduled maintenance. Please check back shortly.')
+          .toString();
 
   bool get isUserBlocked =>
       (remoteUser?['status'] ?? '') == 'blocked' ||
       (accessInfo?['reason'] ?? '') == 'blocked';
 
-  String get blockedReason => 'Your RIDOVEXA account has been suspended by admin.';
+  String get blockedReason =>
+      'Your RIDOVEXA account has been suspended by admin.';
 
   bool get needsOnboarding =>
       isSignedIn && remoteUser?['onboarding_completed'] != true;
@@ -211,9 +244,10 @@ class RidovexaCloudService {
   bool get isPhotoRejected =>
       isSignedIn && (remoteUser?['photo_status'] ?? '') == 'rejected';
 
-  String get photoRejectReason => (remoteUser?['photo_reject_reason'] ??
-          'Please capture and upload a real human selfie photo to use RIDOVEXA.')
-      .toString();
+  String get photoRejectReason =>
+      (remoteUser?['photo_reject_reason'] ??
+              'Please capture and upload a real human selfie photo to use RIDOVEXA.')
+          .toString();
 
   String get referralCode => (remoteUser?['referral_code'] ?? '').toString();
 
@@ -240,13 +274,18 @@ class RidovexaCloudService {
 
   bool get isSubscriptionLocked => !canUseAutoAccept && !isUserBlocked;
 
-  String get apkDownloadUrl => (remoteConfig?['apk_download_url'] ?? '').toString().trim();
+  String get apkDownloadUrl =>
+      (remoteConfig?['apk_download_url'] ?? '').toString().trim();
 
   int get latestVersionCode =>
-      int.tryParse((remoteConfig?['latest_app_version_code'] ?? '1').toString()) ?? 1;
+      int.tryParse(
+        (remoteConfig?['latest_app_version_code'] ?? '1').toString(),
+      ) ??
+      1;
 
   int get minVersionCode =>
-      int.tryParse((remoteConfig?['min_app_version_code'] ?? '1').toString()) ?? 1;
+      int.tryParse((remoteConfig?['min_app_version_code'] ?? '1').toString()) ??
+      1;
 
   String get latestVersionName =>
       (remoteConfig?['latest_app_version_name'] ?? '1.0.0').toString();
@@ -257,28 +296,42 @@ class RidovexaCloudService {
   bool get hasUpdateAvailable =>
       latestVersionCode > appVersionCode && apkDownloadUrl.isNotEmpty;
 
-  bool get ticketSupportEnabled => remoteConfig?['ticket_support_enabled'] != false;
+  bool get ticketSupportEnabled =>
+      remoteConfig?['ticket_support_enabled'] != false;
   bool get callSupportEnabled =>
       remoteConfig?['call_support_enabled'] == true && supportPhone.isNotEmpty;
-  String get supportPhone => (remoteConfig?['support_phone'] ?? '').toString().trim();
+  String get supportPhone =>
+      (remoteConfig?['support_phone'] ?? '').toString().trim();
   bool get whatsappSupportEnabled =>
-      remoteConfig?['whatsapp_support_enabled'] == true && supportWhatsapp.isNotEmpty;
-  String get supportWhatsapp => (remoteConfig?['support_whatsapp'] ?? '').toString().trim();
+      remoteConfig?['whatsapp_support_enabled'] == true &&
+      supportWhatsapp.isNotEmpty;
+  String get supportWhatsapp =>
+      (remoteConfig?['support_whatsapp'] ?? '').toString().trim();
   String get whatsappPrefill =>
-      (remoteConfig?['whatsapp_prefill'] ?? 'Hello RIDOVEXA Support, I need help.').toString().trim();
+      (remoteConfig?['whatsapp_prefill'] ??
+              'Hello RIDOVEXA Support, I need help.')
+          .toString()
+          .trim();
   bool get floatingHudEnabled => remoteConfig?['floating_hud_enabled'] != false;
-  bool get singleDeviceLockEnabled => remoteConfig?['single_device_lock_enabled'] != false;
+  bool get singleDeviceLockEnabled =>
+      remoteConfig?['single_device_lock_enabled'] != false;
   bool get oemGuideEnabled => remoteConfig?['oem_guide_enabled'] != false;
 
-  bool get smartLocationEnabled => remoteConfig?['smart_location_enabled'] != false;
+  bool get smartLocationEnabled =>
+      remoteConfig?['smart_location_enabled'] != false;
   double get locationDefaultRadiusKm =>
-      (num.tryParse('${remoteConfig?['location_default_radius_km'] ?? 5}') ?? 5).toDouble().clamp(1.0, 25.0);
-  bool get locationAllowDriverRadius => remoteConfig?['location_allow_driver_radius'] != false;
+      (num.tryParse('${remoteConfig?['location_default_radius_km'] ?? 5}') ?? 5)
+          .toDouble()
+          .clamp(1.0, 25.0);
+  bool get locationAllowDriverRadius =>
+      remoteConfig?['location_allow_driver_radius'] != false;
   int get locationMaxAreas =>
-      (int.tryParse('${remoteConfig?['location_max_areas'] ?? 20}') ?? 20).clamp(5, 50);
+      (int.tryParse('${remoteConfig?['location_max_areas'] ?? 20}') ?? 20)
+          .clamp(5, 50);
 
   List<double> get locationRadiusPresets {
-    final raw = (remoteConfig?['location_radius_presets'] ?? '2,5,6,10').toString();
+    final raw = (remoteConfig?['location_radius_presets'] ?? '2,5,6,10')
+        .toString();
     final list = raw
         .split(',')
         .map((e) => double.tryParse(e.trim()))
@@ -299,6 +352,16 @@ class RidovexaCloudService {
     }
     return true;
   }
+
+  bool get goHomeEnabled => remoteConfig?['go_home_enabled'] != false;
+  bool get pincodeAliasEnabled =>
+      remoteConfig?['pincode_alias_enabled'] != false;
+  bool get hubPresetsEnabled =>
+      smartLocationEnabled && remoteConfig?['hub_presets_enabled'] != false;
+  bool get hotspotFinderEnabled =>
+      remoteConfig?['hotspot_finder_enabled'] != false;
+  bool get cityPacksEnabled =>
+      smartLocationEnabled && remoteConfig?['city_packs_enabled'] != false;
 
   Map<String, dynamic>? get announcement {
     if (remoteConfig?['announcement_enabled'] != true) return null;
@@ -323,7 +386,9 @@ class RidovexaCloudService {
   static String normalizeUrl(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return '';
-    return trimmed.endsWith('/') ? trimmed.substring(0, trimmed.length - 1) : trimmed;
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
   }
 
   Future<void> initialize() async {
@@ -377,7 +442,11 @@ class RidovexaCloudService {
         final decoded = jsonDecode(rawCities);
         if (decoded is List) {
           final parsed = decoded
-              .map((e) => e is Map ? (e['name'] ?? '').toString().trim() : e.toString().trim())
+              .map(
+                (e) => e is Map
+                    ? (e['name'] ?? '').toString().trim()
+                    : e.toString().trim(),
+              )
               .where((e) => e.isNotEmpty)
               .toList();
           if (parsed.isNotEmpty) {
@@ -436,8 +505,13 @@ class RidovexaCloudService {
     await prefs.setBool('remote_subscription_blocked', !allowed);
     await prefs.setBool('remote_require_subscription', requireSubscription);
     await prefs.setBool('remote_floating_hud_enabled', floatingHudEnabled);
+    await prefs.setBool('remote_go_home_enabled', goHomeEnabled);
+    await prefs.setBool('remote_pincode_alias_enabled', pincodeAliasEnabled);
     for (final k in const ['porter', 'rapido', 'ola', 'uber']) {
-      await prefs.setBool('remote_smart_loc_$k', isSmartLocationEnabledForPlatform(k));
+      await prefs.setBool(
+        'remote_smart_loc_$k',
+        isSmartLocationEnabledForPlatform(k),
+      );
     }
     await prefs.setString(
       'remote_user_plan',
@@ -445,7 +519,8 @@ class RidovexaCloudService {
     );
     await prefs.setString(
       'remote_plan_expires_at_ms',
-      (isPlanExpiredLocally ? 0 : (planExpiresAt?.millisecondsSinceEpoch ?? 0)).toString(),
+      (isPlanExpiredLocally ? 0 : (planExpiresAt?.millisecondsSinceEpoch ?? 0))
+          .toString(),
     );
     if (!allowed) {
       for (final key in const ['porter', 'rapido', 'ola', 'uber']) {
@@ -476,9 +551,10 @@ class RidovexaCloudService {
     try {
       final decoded = jsonDecode(resp.body);
       if (decoded is Map && decoded['error'] == 'DEVICE_SESSION_REPLACED') {
-        final msg = (decoded['message'] ??
-                'Signed in on another device. Session closed on this phone.')
-            .toString();
+        final msg =
+            (decoded['message'] ??
+                    'Signed in on another device. Session closed on this phone.')
+                .toString();
         sessionReplacedNotice = msg;
         await signOut(keepNotice: true);
         return true;
@@ -497,7 +573,9 @@ class RidovexaCloudService {
         deviceName = (m['deviceName'] ?? deviceName).toString().trim();
         deviceBrand = (m['brand'] ?? deviceBrand).toString().trim();
         deviceModel = (m['model'] ?? deviceModel).toString().trim();
-        androidVersion = (m['androidVersion'] ?? androidVersion).toString().trim();
+        androidVersion = (m['androidVersion'] ?? androidVersion)
+            .toString()
+            .trim();
         return m;
       }
     } catch (_) {}
@@ -570,7 +648,8 @@ class RidovexaCloudService {
 
   Future<bool> openOemAutostartSettings() async {
     try {
-      return await _channel.invokeMethod<bool>('openOemAutostartSettings') ?? false;
+      return await _channel.invokeMethod<bool>('openOemAutostartSettings') ??
+          false;
     } catch (_) {
       return false;
     }
@@ -578,7 +657,8 @@ class RidovexaCloudService {
 
   Future<bool> openAppDetailsSettings() async {
     try {
-      return await _channel.invokeMethod<bool>('openAppDetailsSettings') ?? false;
+      return await _channel.invokeMethod<bool>('openAppDetailsSettings') ??
+          false;
     } catch (_) {
       return false;
     }
@@ -590,7 +670,9 @@ class RidovexaCloudService {
         await Firebase.initializeApp();
       }
       firebaseReady = true;
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler,
+      );
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, badge: true, sound: true);
       fcmToken = await messaging.getToken();
@@ -601,9 +683,14 @@ class RidovexaCloudService {
       });
 
       FirebaseMessaging.onMessage.listen((msg) {
-        final title = msg.notification?.title ?? msg.data['title']?.toString() ?? 'RIDOVEXA';
-        final body = msg.notification?.body ?? msg.data['body']?.toString() ?? '';
-        final actionType = (msg.data['actionType'] ?? msg.data['type'] ?? 'none').toString();
+        final title =
+            msg.notification?.title ??
+            msg.data['title']?.toString() ??
+            'RIDOVEXA';
+        final body =
+            msg.notification?.body ?? msg.data['body']?.toString() ?? '';
+        final actionType =
+            (msg.data['actionType'] ?? msg.data['type'] ?? 'none').toString();
         final payload = Map<String, dynamic>.from(msg.data);
         notifications.insert(0, {
           'id': DateTime.now().millisecondsSinceEpoch,
@@ -622,12 +709,16 @@ class RidovexaCloudService {
       });
 
       void dispatchOpenedMsg(RemoteMessage msg) {
-        final actionType = (msg.data['actionType'] ?? msg.data['type'] ?? 'none').toString();
+        final actionType =
+            (msg.data['actionType'] ?? msg.data['type'] ?? 'none').toString();
         final payload = Map<String, dynamic>.from(msg.data);
         if (onNotificationAction != null) {
           onNotificationAction!.call(actionType, payload);
         } else {
-          pendingLaunchNotifAction = {'actionType': actionType, 'payload': payload};
+          pendingLaunchNotifAction = {
+            'actionType': actionType,
+            'payload': payload,
+          };
         }
       }
 
@@ -664,13 +755,17 @@ class RidovexaCloudService {
     if (backendUrl.isEmpty) return false;
     try {
       final resp = await http
-          .get(Uri.parse('$backendUrl/api/bootstrap'), headers: _driverHeaders())
+          .get(
+            Uri.parse('$backendUrl/api/bootstrap'),
+            headers: _driverHeaders(),
+          )
           .timeout(const Duration(seconds: 7));
 
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         if (data['deviceReplaced'] == true && (backendJwt ?? '').isNotEmpty) {
-          final boundName = (data['boundDeviceName'] ?? 'another device').toString();
+          final boundName = (data['boundDeviceName'] ?? 'another device')
+              .toString();
           sessionReplacedNotice =
               'Your account was signed in on "$boundName". This phone has been signed out for security.';
           await applyRemoteBundle(data);
@@ -693,7 +788,10 @@ class RidovexaCloudService {
     if (backendUrl.isEmpty) return notifications;
     try {
       final resp = await http
-          .get(Uri.parse('$backendUrl/api/driver/notifications'), headers: _driverHeaders())
+          .get(
+            Uri.parse('$backendUrl/api/driver/notifications'),
+            headers: _driverHeaders(),
+          )
           .timeout(const Duration(seconds: 7));
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
@@ -704,7 +802,10 @@ class RidovexaCloudService {
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
           final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('notifications_json', jsonEncode(notifications));
+          await prefs.setString(
+            'notifications_json',
+            jsonEncode(notifications),
+          );
           onStateChanged?.call();
         }
       }
@@ -764,7 +865,9 @@ class RidovexaCloudService {
       final rulesMap = <String, dynamic>{};
       for (final item in (bundle['platformRules'] as List)) {
         if (item is Map && item['key_name'] != null) {
-          rulesMap[item['key_name'].toString()] = Map<String, dynamic>.from(item);
+          rulesMap[item['key_name'].toString()] = Map<String, dynamic>.from(
+            item,
+          );
         }
       }
       platformRules = rulesMap;
@@ -784,7 +887,10 @@ class RidovexaCloudService {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      await prefs.setString('subscription_plans_json', jsonEncode(subscriptionPlans));
+      await prefs.setString(
+        'subscription_plans_json',
+        jsonEncode(subscriptionPlans),
+      );
     }
 
     if (bundle['myOrders'] is List) {
@@ -815,7 +921,9 @@ class RidovexaCloudService {
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
-      final userCred = await FirebaseAuth.instance.signInWithCredential(credential);
+      final userCred = await FirebaseAuth.instance.signInWithCredential(
+        credential,
+      );
       final idToken = await userCred.user?.getIdToken();
       if (idToken == null || idToken.isEmpty) {
         return {'ok': false, 'error': 'Could not obtain Firebase ID token'};
@@ -836,11 +944,15 @@ class RidovexaCloudService {
               body: jsonEncode({
                 'idToken': idToken,
                 'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
-                'selectedApps': prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
+                'selectedApps':
+                    prefs.getString('selected_apps') ??
+                    'porter,rapido,ola,uber',
                 'lang': prefs.getString('selected_lang') ?? 'en',
                 'appVersion': appVersionCode.toString(),
                 'fcmToken': fcmToken ?? '',
-                'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
+                'city': selectedCity.isNotEmpty
+                    ? selectedCity
+                    : (prefs.getString('selected_city') ?? ''),
                 if (deviceId.isNotEmpty) 'deviceId': deviceId,
                 if (deviceName.isNotEmpty) 'deviceName': deviceName,
                 if (deviceBrand.isNotEmpty) 'deviceBrand': deviceBrand,
@@ -853,7 +965,9 @@ class RidovexaCloudService {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         if (resp.statusCode >= 400) {
           if (data['error'] == 'DEVICE_LOCKED') {
-            sessionReplacedNotice = (data['message'] ?? 'Account locked to another device.').toString();
+            sessionReplacedNotice =
+                (data['message'] ?? 'Account locked to another device.')
+                    .toString();
           }
           return {
             'ok': false,
@@ -915,7 +1029,9 @@ class RidovexaCloudService {
   }
 
   Future<void> _uploadFcmToken() async {
-    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty || (fcmToken ?? '').isEmpty) {
+    if (backendUrl.isEmpty ||
+        (backendJwt ?? '').isEmpty ||
+        (fcmToken ?? '').isEmpty) {
       return;
     }
     try {
@@ -929,8 +1045,11 @@ class RidovexaCloudService {
               'appVersion': appVersionCode.toString(),
               'lang': prefs.getString('selected_lang') ?? 'en',
               'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
-              'selectedApps': prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
-              'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
+              'selectedApps':
+                  prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
+              'city': selectedCity.isNotEmpty
+                  ? selectedCity
+                  : (prefs.getString('selected_city') ?? ''),
             }),
           )
           .timeout(const Duration(seconds: 6));
@@ -969,7 +1088,8 @@ class RidovexaCloudService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
-      final totalAccepted = int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
+      final totalAccepted =
+          int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
       final rawOrders = prefs.getString('accepted_orders') ?? '[]';
       final rawLogs = prefs.getString('activity_logs') ?? '[]';
       final orderEvents = <Map<String, dynamic>>[];
@@ -1013,17 +1133,22 @@ class RidovexaCloudService {
             headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({
               'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
-              'selectedApps': prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
+              'selectedApps':
+                  prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
               'lang': prefs.getString('selected_lang') ?? 'en',
               'appVersion': appVersionCode.toString(),
               'totalAccepted': totalAccepted,
               'orderEvents': orderEvents,
-              'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
+              'city': selectedCity.isNotEmpty
+                  ? selectedCity
+                  : (prefs.getString('selected_city') ?? ''),
               if (deviceBrand.isNotEmpty) 'deviceBrand': deviceBrand,
               if (deviceModel.isNotEmpty) 'deviceModel': deviceModel,
               if (androidVersion.isNotEmpty) 'androidVersion': androidVersion,
-              if (health.containsKey('batteryOk')) 'batteryOk': health['batteryOk'] == true,
-              if (health.containsKey('overlayOk')) 'overlayOk': health['overlayOk'] == true,
+              if (health.containsKey('batteryOk'))
+                'batteryOk': health['batteryOk'] == true,
+              if (health.containsKey('overlayOk'))
+                'overlayOk': health['overlayOk'] == true,
             }),
           )
           .timeout(const Duration(seconds: 7));
@@ -1038,7 +1163,9 @@ class RidovexaCloudService {
     } catch (_) {}
   }
 
-  Future<String> downloadAndInstallApk(void Function(int progress) onProgress) async {
+  Future<String> downloadAndInstallApk(
+    void Function(int progress) onProgress,
+  ) async {
     final url = apkDownloadUrl;
     if (url.isEmpty) {
       return 'error:Update APK URL is not configured yet.';
@@ -1053,10 +1180,9 @@ class RidovexaCloudService {
       return null;
     });
     try {
-      final res = await _channel.invokeMethod<String>(
-        'downloadAndInstallApk',
-        {'url': url},
-      );
+      final res = await _channel.invokeMethod<String>('downloadAndInstallApk', {
+        'url': url,
+      });
       return res ?? 'error:Unknown installer response';
     } on PlatformException catch (e) {
       return 'error:${e.message ?? e.code}';
@@ -1069,7 +1195,9 @@ class RidovexaCloudService {
 
   Future<bool> openExternalUrl(String url) async {
     try {
-      final res = await _channel.invokeMethod<dynamic>('openExternalUrl', {'url': url});
+      final res = await _channel.invokeMethod<dynamic>('openExternalUrl', {
+        'url': url,
+      });
       return res == true;
     } catch (_) {
       return false;
@@ -1094,7 +1222,10 @@ class RidovexaCloudService {
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
           final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('subscription_plans_json', jsonEncode(subscriptionPlans));
+          await prefs.setString(
+            'subscription_plans_json',
+            jsonEncode(subscriptionPlans),
+          );
           onStateChanged?.call();
         }
       }
@@ -1121,18 +1252,24 @@ class RidovexaCloudService {
           )
           .timeout(const Duration(seconds: 10));
       if (await _handlePossibleDeviceKick(resp)) {
-        return {'ok': false, 'error': sessionReplacedNotice ?? 'Session replaced'};
+        return {
+          'ok': false,
+          'error': sessionReplacedNotice ?? 'Session replaced',
+        };
       }
       final decoded = jsonDecode(resp.body);
       final data = decoded is Map
           ? Map<String, dynamic>.from(decoded)
           : <String, dynamic>{};
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         return data;
       }
       return {
         'ok': false,
-        'error': (data['message'] ?? data['error'] ?? 'Invalid coupon').toString(),
+        'error': (data['message'] ?? data['error'] ?? 'Invalid coupon')
+            .toString(),
       };
     } catch (e) {
       return {'ok': false, 'error': 'Coupon check failed: $e'};
@@ -1165,18 +1302,26 @@ class RidovexaCloudService {
           )
           .timeout(const Duration(seconds: 15));
       if (await _handlePossibleDeviceKick(resp)) {
-        return {'ok': false, 'error': sessionReplacedNotice ?? 'Session replaced'};
+        return {
+          'ok': false,
+          'error': sessionReplacedNotice ?? 'Session replaced',
+        };
       }
       final decoded = jsonDecode(resp.body);
       final data = decoded is Map
           ? Map<String, dynamic>.from(decoded)
           : <String, dynamic>{};
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         return data;
       }
       return {
         'ok': false,
-        'error': data['message'] ?? data['error'] ?? 'Could not create payment order.',
+        'error':
+            data['message'] ??
+            data['error'] ??
+            'Could not create payment order.',
       };
     } catch (e) {
       return {'ok': false, 'error': 'Payment request failed: $e'};
@@ -1195,7 +1340,10 @@ class RidovexaCloudService {
           )
           .timeout(const Duration(seconds: 12));
       if (await _handlePossibleDeviceKick(resp)) {
-        return {'ok': false, 'error': sessionReplacedNotice ?? 'Session replaced'};
+        return {
+          'ok': false,
+          'error': sessionReplacedNotice ?? 'Session replaced',
+        };
       }
       final decoded = jsonDecode(resp.body);
       final data = decoded is Map
@@ -1265,7 +1413,9 @@ class RidovexaCloudService {
       final prefs = await SharedPreferences.getInstance();
       final effectiveCity = (city ?? '').trim().isNotEmpty
           ? city!.trim()
-          : (selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''));
+          : (selectedCity.isNotEmpty
+                ? selectedCity
+                : (prefs.getString('selected_city') ?? ''));
       if (effectiveCity.isNotEmpty) {
         selectedCity = effectiveCity;
         await prefs.setString('selected_city', effectiveCity);
@@ -1278,19 +1428,25 @@ class RidovexaCloudService {
               'displayName': displayName.trim(),
               'mobile': mobile.trim(),
               'photoBase64': photoBase64,
-              if ((referralCode ?? '').trim().isNotEmpty) 'referralCode': referralCode!.trim(),
+              if ((referralCode ?? '').trim().isNotEmpty)
+                'referralCode': referralCode!.trim(),
               if (effectiveCity.isNotEmpty) 'city': effectiveCity,
             }),
           )
           .timeout(const Duration(seconds: 25));
       final data = Map<String, dynamic>.from(jsonDecode(resp.body));
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         await applyRemoteBundle(data);
         await refreshBootstrap();
         onStateChanged?.call();
         return {'ok': true};
       }
-      return {'ok': false, 'error': (data['message'] ?? data['error'] ?? 'Save failed').toString()};
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Save failed').toString(),
+      };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
@@ -1309,13 +1465,18 @@ class RidovexaCloudService {
           )
           .timeout(const Duration(seconds: 25));
       final data = Map<String, dynamic>.from(jsonDecode(resp.body));
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         await applyRemoteBundle(data);
         await refreshBootstrap();
         onStateChanged?.call();
         return {'ok': true};
       }
-      return {'ok': false, 'error': (data['message'] ?? 'Upload failed').toString()};
+      return {
+        'ok': false,
+        'error': (data['message'] ?? 'Upload failed').toString(),
+      };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
@@ -1334,13 +1495,18 @@ class RidovexaCloudService {
           )
           .timeout(const Duration(seconds: 12));
       final data = Map<String, dynamic>.from(jsonDecode(resp.body));
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         await applyRemoteBundle(data);
         await refreshBootstrap();
         onStateChanged?.call();
         return data;
       }
-      return {'ok': false, 'error': (data['message'] ?? data['error'] ?? 'Invalid key').toString()};
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Invalid key').toString(),
+      };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
@@ -1376,7 +1542,10 @@ class RidovexaCloudService {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         final list = data['tickets'];
         if (list is List) {
-          return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          return list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         }
       }
     } catch (_) {}
@@ -1396,7 +1565,11 @@ class RidovexaCloudService {
           .post(
             Uri.parse('$backendUrl/api/driver/tickets'),
             headers: _driverHeaders(jsonBody: true),
-            body: jsonEncode({'category': category, 'subject': subject, 'message': message}),
+            body: jsonEncode({
+              'category': category,
+              'subject': subject,
+              'message': message,
+            }),
           )
           .timeout(const Duration(seconds: 15));
       Map<String, dynamic> data = {};
@@ -1404,19 +1577,28 @@ class RidovexaCloudService {
         final decoded = jsonDecode(resp.body);
         if (decoded is Map) data = Map<String, dynamic>.from(decoded);
       } catch (_) {}
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         return data;
       }
       return {
         'ok': false,
-        'error': (data['message'] ?? data['error'] ?? 'Server error (${resp.statusCode})').toString(),
+        'error':
+            (data['message'] ??
+                    data['error'] ??
+                    'Server error (${resp.statusCode})')
+                .toString(),
       };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
   }
 
-  Future<Map<String, dynamic>> replySupportTicket(int ticketId, String message) async {
+  Future<Map<String, dynamic>> replySupportTicket(
+    int ticketId,
+    String message,
+  ) async {
     if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
       return {'ok': false, 'error': 'Please sign in first.'};
     }
@@ -1433,12 +1615,18 @@ class RidovexaCloudService {
         final decoded = jsonDecode(resp.body);
         if (decoded is Map) data = Map<String, dynamic>.from(decoded);
       } catch (_) {}
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         return data;
       }
       return {
         'ok': false,
-        'error': (data['message'] ?? data['error'] ?? 'Reply failed (${resp.statusCode})').toString(),
+        'error':
+            (data['message'] ??
+                    data['error'] ??
+                    'Reply failed (${resp.statusCode})')
+                .toString(),
       };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
@@ -1458,12 +1646,17 @@ class RidovexaCloudService {
           if (platform.isNotEmpty) 'platform': platform,
         },
       );
-      final resp = await http.get(uri, headers: _driverHeaders()).timeout(const Duration(seconds: 9));
+      final resp = await http
+          .get(uri, headers: _driverHeaders())
+          .timeout(const Duration(seconds: 9));
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         final list = data['suggestions'];
         if (list is List) {
-          return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          return list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         }
       }
     } catch (_) {}
@@ -1486,21 +1679,132 @@ class RidovexaCloudService {
           'lat': lat.toString(),
           'lng': lng.toString(),
           'radiusKm': radiusKm.toString(),
+          if (driverCity.isNotEmpty) 'city': driverCity,
           if (name.trim().isNotEmpty) 'name': name.trim(),
           if (platform.isNotEmpty) 'platform': platform,
         },
       );
-      final resp = await http.get(uri, headers: _driverHeaders()).timeout(const Duration(seconds: 12));
+      final resp = await http
+          .get(uri, headers: _driverHeaders())
+          .timeout(const Duration(seconds: 12));
       final data = Map<String, dynamic>.from(jsonDecode(resp.body));
-      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
         return data;
       }
       return {
         'ok': false,
-        'error': (data['message'] ?? data['error'] ?? 'Could not load nearby areas').toString(),
+        'error':
+            (data['message'] ?? data['error'] ?? 'Could not load nearby areas')
+                .toString(),
       };
     } catch (e) {
       return {'ok': false, 'error': 'Location service busy: $e'};
     }
+  }
+
+  Future<Map<String, dynamic>> fetchOsmHubs({
+    required String category,
+    double? lat,
+    double? lng,
+    double radiusKm = 12,
+    String platform = '',
+  }) async {
+    if (backendUrl.isEmpty) {
+      return {'ok': false, 'error': 'Backend URL not configured'};
+    }
+    try {
+      final uri = Uri.parse('$backendUrl/api/locations/hubs').replace(
+        queryParameters: {
+          'category': category,
+          'radiusKm': radiusKm.toString(),
+          if (driverCity.isNotEmpty) 'city': driverCity,
+          if (lat != null) 'lat': lat.toString(),
+          if (lng != null) 'lng': lng.toString(),
+          if (platform.isNotEmpty) 'platform': platform,
+        },
+      );
+      final resp = await http
+          .get(uri, headers: _driverHeaders())
+          .timeout(const Duration(seconds: 12));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
+        return data;
+      }
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Could not load hubs')
+            .toString(),
+      };
+    } catch (e) {
+      return {'ok': false, 'error': 'Hub lookup busy: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchDemandHotspots({
+    double? lat,
+    double? lng,
+    double radiusKm = 8,
+  }) async {
+    if (backendUrl.isEmpty) {
+      return {'ok': false, 'error': 'Backend URL not configured'};
+    }
+    try {
+      final uri = Uri.parse('$backendUrl/api/locations/hotspots').replace(
+        queryParameters: {
+          'radiusKm': radiusKm.toString(),
+          if (driverCity.isNotEmpty) 'city': driverCity,
+          if (lat != null) 'lat': lat.toString(),
+          if (lng != null) 'lng': lng.toString(),
+        },
+      );
+      final resp = await http
+          .get(uri, headers: _driverHeaders())
+          .timeout(const Duration(seconds: 12));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 &&
+          resp.statusCode < 300 &&
+          data['ok'] == true) {
+        return data;
+      }
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Could not load hotspots')
+            .toString(),
+      };
+    } catch (e) {
+      return {'ok': false, 'error': 'Hotspot lookup busy: $e'};
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCityPresetPacks({
+    String platform = '',
+  }) async {
+    if (backendUrl.isEmpty) return [];
+    try {
+      final uri = Uri.parse('$backendUrl/api/locations/packs').replace(
+        queryParameters: {
+          if (driverCity.isNotEmpty) 'city': driverCity,
+          if (platform.isNotEmpty) 'platform': platform,
+        },
+      );
+      final resp = await http
+          .get(uri, headers: _driverHeaders())
+          .timeout(const Duration(seconds: 9));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['packs'];
+        if (list is List) {
+          return list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+      }
+    } catch (_) {}
+    return [];
   }
 }

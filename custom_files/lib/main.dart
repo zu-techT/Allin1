@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'cloud_bridge.dart';
 
 void main() {
@@ -42,7 +44,10 @@ class AutoOrderApp extends StatelessWidget {
         final mq = MediaQuery.of(context);
         return MediaQuery(
           data: mq.copyWith(
-            textScaler: mq.textScaler.clamp(minScaleFactor: 0.90, maxScaleFactor: 1.12),
+            textScaler: mq.textScaler.clamp(
+              minScaleFactor: 0.90,
+              maxScaleFactor: 1.12,
+            ),
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -303,7 +308,8 @@ class AppLang {
       'min_fare_title': 'కనీస ఛార్జీ ఫిల్టర్ (₹)',
       'min_fare_auto_off': 'జోన్ ఫిల్టర్ ఆన్‌లో ఉన్నందున ఆటో-ఆఫ్ అయింది',
       'pickup_loc_title': 'పికప్ లొకేషన్ ఏరియా ఫిల్టర్',
-      'pickup_loc_sub': 'ఆన్ చేసిన వెంటనే కనీస ఛార్జీ ఆటోమేటిక్‌గా ఆఫ్ అవుతుంది',
+      'pickup_loc_sub':
+          'ఆన్ చేసిన వెంటనే కనీస ఛార్జీ ఆటోమేటిక్‌గా ఆఫ్ అవుతుంది',
       'pickup_loc_hint': 'పికప్ ప్రాంతం నమోదు చేయండి (ఉదా: కోరమంగళ, హూడి)',
       'drop_loc_title': 'డ్రాప్ లొకేషన్ ఏరియా ఫిల్టర్',
       'drop_loc_sub': 'ఆన్ చేసిన వెంటనే కనీస ఛార్జీ ఆటోమేటిక్‌గా ఆఫ్ అవుతుంది',
@@ -353,10 +359,30 @@ class AppLang {
 
   static String platformName(String lang, String keyName) {
     const map = {
-      'en': {'porter': 'Porter', 'rapido': 'Rapido', 'ola': 'Ola', 'uber': 'Uber'},
-      'hi': {'porter': 'पोर्टर', 'rapido': 'रैपिडो', 'ola': 'ओला', 'uber': 'उबर'},
-      'kn': {'porter': 'ಪೋರ್ಟರ್', 'rapido': 'ರಾಪಿಡೋ', 'ola': 'ಓಲಾ', 'uber': 'ಉಬರ್'},
-      'te': {'porter': 'పోర్టర్', 'rapido': 'ర్యాపిడో', 'ola': 'ఓలా', 'uber': 'ఉబర్'},
+      'en': {
+        'porter': 'Porter',
+        'rapido': 'Rapido',
+        'ola': 'Ola',
+        'uber': 'Uber',
+      },
+      'hi': {
+        'porter': 'पोर्टर',
+        'rapido': 'रैपिडो',
+        'ola': 'ओला',
+        'uber': 'उबर',
+      },
+      'kn': {
+        'porter': 'ಪೋರ್ಟರ್',
+        'rapido': 'ರಾಪಿಡೋ',
+        'ola': 'ಓಲಾ',
+        'uber': 'ಉಬರ್',
+      },
+      'te': {
+        'porter': 'పోర్టర్',
+        'rapido': 'ర్యాపిడో',
+        'ola': 'ఓలా',
+        'uber': 'ఉబర్',
+      },
     };
     return map[lang]?[keyName] ?? map['en']![keyName]!;
   }
@@ -661,50 +687,102 @@ class AppLang {
     }
   }
 
-  static List<Map<String, String>> subOptions(String lang, String appKey, String vehicleId) {
+  static List<Map<String, String>> subOptions(
+    String lang,
+    String appKey,
+    String vehicleId,
+  ) {
     if (appKey == 'porter') {
       if (vehicleId == '2w') {
         if (lang == 'hi') {
           return [
-            {'t': '2W एक्सप्रेस डिलीवरी', 's': '2-व्हीलर लोकल पार्सल और बॉक्स ऑर्डर स्वीकार होंगे'},
-            {'t': '2W कूरियर / डॉक्यूमेंट', 's': 'डॉक्यूमेंट और छोटे कूरियर ट्रिप स्वीकार होंगे'},
+            {
+              't': '2W एक्सप्रेस डिलीवरी',
+              's': '2-व्हीलर लोकल पार्सल और बॉक्स ऑर्डर स्वीकार होंगे',
+            },
+            {
+              't': '2W कूरियर / डॉक्यूमेंट',
+              's': 'डॉक्यूमेंट और छोटे कूरियर ट्रिप स्वीकार होंगे',
+            },
           ];
         } else if (lang == 'kn') {
           return [
-            {'t': '2W ಎಕ್ಸ್‌ಪ್ರೆಸ್ ಡೆಲಿವರಿ', 's': '2-ವೀಲರ್ ಸ್ಥಳೀಯ ಪಾರ್ಸೆಲ್ ಮತ್ತು ಬಾಕ್ಸ್ ಆರ್ಡರ್‌ಗಳು'},
-            {'t': '2W ಕೊರಿಯರ್ / ದಾಖಲೆ', 's': 'ದಾಖಲೆ ಮತ್ತು ಸಣ್ಣ ಕೊರಿಯರ್ ಟ್ರಿಪ್‌ಗಳು'},
+            {
+              't': '2W ಎಕ್ಸ್‌ಪ್ರೆಸ್ ಡೆಲಿವರಿ',
+              's': '2-ವೀಲರ್ ಸ್ಥಳೀಯ ಪಾರ್ಸೆಲ್ ಮತ್ತು ಬಾಕ್ಸ್ ಆರ್ಡರ್‌ಗಳು',
+            },
+            {
+              't': '2W ಕೊರಿಯರ್ / ದಾಖಲೆ',
+              's': 'ದಾಖಲೆ ಮತ್ತು ಸಣ್ಣ ಕೊರಿಯರ್ ಟ್ರಿಪ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': '2W ఎక్స్‌ప్రెస్ డెలివరీ', 's': '2-వీలర్ లోకల్ పార్సెల్ & బాక్స్ ఆర్డర్లు అంగీకరించబడతాయి'},
-            {'t': '2W కొరియర్ / డాక్యుమెంట్', 's': 'డాక్యుమెంట్ మరియు చిన్న కొరియర్ ట్రిప్స్'},
+            {
+              't': '2W ఎక్స్‌ప్రెస్ డెలివరీ',
+              's': '2-వీలర్ లోకల్ పార్సెల్ & బాక్స్ ఆర్డర్లు అంగీకరించబడతాయి',
+            },
+            {
+              't': '2W కొరియర్ / డాక్యుమెంట్',
+              's': 'డాక్యుమెంట్ మరియు చిన్న కొరియర్ ట్రిప్స్',
+            },
           ];
         }
         return [
-          {'t': '2W Express Delivery', 's': '2-Wheeler local parcel & box orders accepted'},
-          {'t': '2W Courier / Document', 's': 'Document and small courier trips accepted'},
+          {
+            't': '2W Express Delivery',
+            's': '2-Wheeler local parcel & box orders accepted',
+          },
+          {
+            't': '2W Courier / Document',
+            's': 'Document and small courier trips accepted',
+          },
         ];
       } else {
         final vName = vehicleShort(lang, vehicleId);
         if (lang == 'hi') {
           return [
-            {'t': '$vName स्टैंडर्ड लोड', 's': '$vName कमर्शियल बुकिंग ऑर्डर स्वीकार होंगे'},
-            {'t': 'हेल्पर / लोडिंग ऑर्डर', 's': 'ड्राइवर + हेल्पर लोडिंग/अनलोडिंग वाले ऑर्डर भी लें'},
+            {
+              't': '$vName स्टैंडर्ड लोड',
+              's': '$vName कमर्शियल बुकिंग ऑर्डर स्वीकार होंगे',
+            },
+            {
+              't': 'हेल्पर / लोडिंग ऑर्डर',
+              's': 'ड्राइवर + हेल्पर लोडिंग/अनलोडिंग वाले ऑर्डर भी लें',
+            },
           ];
         } else if (lang == 'kn') {
           return [
-            {'t': '$vName ಸ್ಟ್ಯಾಂಡರ್ಡ್ ಲೋಡ್', 's': '$vName ಕಮರ್ಷಿಯಲ್ ಬುಕಿಂಗ್ ಆರ್ಡರ್‌ಗಳು'},
-            {'t': 'ಹೆಲ್ಪರ್ / ಲೋಡಿಂಗ್ ಆರ್ಡರ್', 's': 'ಡ್ರೈವರ್ + ಹೆಲ್ಪರ್ ಲೋಡಿಂಗ್ ಆರ್ಡರ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಿ'},
+            {
+              't': '$vName ಸ್ಟ್ಯಾಂಡರ್ಡ್ ಲೋಡ್',
+              's': '$vName ಕಮರ್ಷಿಯಲ್ ಬುಕಿಂಗ್ ಆರ್ಡರ್‌ಗಳು',
+            },
+            {
+              't': 'ಹೆಲ್ಪರ್ / ಲೋಡಿಂಗ್ ಆರ್ಡರ್',
+              's': 'ಡ್ರೈವರ್ + ಹೆಲ್ಪರ್ ಲೋಡಿಂಗ್ ಆರ್ಡರ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಿ',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': '$vName స్టాండర్డ్ లోడ్', 's': '$vName కమర్షియల్ బుకింగ్ ఆర్డర్లు అంగీకరించబడతాయి'},
-            {'t': 'హెల్పర్ / లోడింగ్ ఆర్డర్లు', 's': 'డ్రైవర్ + హెల్పర్ లోడింగ్/అన్‌లోడింగ్ ఆర్డర్లు కూడా తీసుకోండి'},
+            {
+              't': '$vName స్టాండర్డ్ లోడ్',
+              's': '$vName కమర్షియల్ బుకింగ్ ఆర్డర్లు అంగీకరించబడతాయి',
+            },
+            {
+              't': 'హెల్పర్ / లోడింగ్ ఆర్డర్లు',
+              's': 'డ్రైవర్ + హెల్పర్ లోడింగ్/అన్‌లోడింగ్ ఆర్డర్లు కూడా తీసుకోండి',
+            },
           ];
         }
         return [
-          {'t': '$vName Standard Load', 's': '$vName commercial booking orders accepted'},
-          {'t': 'Helper / Loading Orders', 's': 'Accept orders requiring loading/unloading helper'},
+          {
+            't': '$vName Standard Load',
+            's': '$vName commercial booking orders accepted',
+          },
+          {
+            't': 'Helper / Loading Orders',
+            's': 'Accept orders requiring loading/unloading helper',
+          },
         ];
       }
     }
@@ -713,69 +791,141 @@ class AppLang {
       if (vehicleId == '2w') {
         if (lang == 'hi') {
           return [
-            {'t': 'बाइक / डायरेक्ट बाइक', 's': 'सिर्फ पैसेंजर बाइक टैक्सी और डायरेक्ट बाइक राइड उठाएगा'},
-            {'t': 'पार्सल (Parcel)', 's': 'सिर्फ रैपिडो पार्सल पिकअप/ड्रॉप ऑर्डर उठाएगा'},
-            {'t': 'डिलीवरी (Delivery)', 's': 'सिर्फ फ़ूड, ग्रॉसरी और स्टोर डिलीवरी ऑर्डर उठाएगा'},
+            {
+              't': 'बाइक / डायरेक्ट बाइक',
+              's': 'सिर्फ पैसेंजर बाइक टैक्सी और डायरेक्ट बाइक राइड उठाएगा',
+            },
+            {
+              't': 'पार्सल (Parcel)',
+              's': 'सिर्फ रैपिडो पार्सल पिकअप/ड्रॉप ऑर्डर उठाएगा',
+            },
+            {
+              't': 'डिलीवरी (Delivery)',
+              's': 'सिर्फ फ़ूड, ग्रॉसरी और स्टोर डिलीवरी ऑर्डर उठाएगा',
+            },
           ];
         } else if (lang == 'kn') {
           return [
-            {'t': 'ಬೈಕ್ / ಡೈರೆಕ್ಟ್ ಬೈಕ್', 's': 'ಪ್ಯಾಸೆಂಜರ್ ಬೈಕ್ ಟ್ಯಾಕ್ಸಿ ಮತ್ತು ಡೈರೆಕ್ಟ್ ಬೈಕ್ ರೈಡ್‌ಗಳು'},
-            {'t': 'ಪಾರ್ಸೆಲ್ (Parcel)', 's': 'ಕೇವಲ ರಾಪಿಡೋ ಪಾರ್ಸೆಲ್ ಪಿಕಪ್/ಡ್ರಾಪ್ ಆರ್ಡರ್‌ಗಳು'},
-            {'t': 'ಡೆಲಿವರಿ (Delivery)', 's': 'ಕೇವಲ ಫುಡ್, ದಿನಸಿ ಮತ್ತು ಸ್ಟೋರ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು'},
+            {
+              't': 'ಬೈಕ್ / ಡೈರೆಕ್ಟ್ ಬೈಕ್',
+              's': 'ಪ್ಯಾಸೆಂಜರ್ ಬೈಕ್ ಟ್ಯಾಕ್ಸಿ ಮತ್ತು ಡೈರೆಕ್ಟ್ ಬೈಕ್ ರೈಡ್‌ಗಳು',
+            },
+            {
+              't': 'ಪಾರ್ಸೆಲ್ (Parcel)',
+              's': 'ಕೇವಲ ರಾಪಿಡೋ ಪಾರ್ಸೆಲ್ ಪಿಕಪ್/ಡ್ರಾಪ್ ಆರ್ಡರ್‌ಗಳು',
+            },
+            {
+              't': 'ಡೆಲಿವರಿ (Delivery)',
+              's': 'ಕೇವಲ ಫುಡ್, ದಿನಸಿ ಮತ್ತು ಸ್ಟೋರ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': 'బైక్ / డైరెక్ట్ బైక్', 's': 'కేవలం ప్యాసింజర్ బైక్ టాక్సీ మరియు డైరెక్ట్ బైక్ రైడ్‌లు'},
-            {'t': 'పార్సెల్ (Parcel)', 's': 'కేవలం ర్యాపిడో పార్సెల్ పికప్/డ్రాప్ ఆర్డర్లు'},
-            {'t': 'డెలివరీ (Delivery)', 's': 'కేవలం ఫుడ్, గ్రోసరీ మరియు స్టోర్ డెలివరీ ఆర్డర్లు'},
+            {
+              't': 'బైక్ / డైరెక్ట్ బైక్',
+              's': 'కేవలం ప్యాసింజర్ బైక్ టాక్సీ మరియు డైరెక్ట్ బైక్ రైడ్‌లు',
+            },
+            {
+              't': 'పార్సెల్ (Parcel)',
+              's': 'కేవలం ర్యాపిడో పార్సెల్ పికప్/డ్రాప్ ఆర్డర్లు',
+            },
+            {
+              't': 'డెలివరీ (Delivery)',
+              's': 'కేవలం ఫుడ్, గ్రోసరీ మరియు స్టోర్ డెలివరీ ఆర్డర్లు',
+            },
           ];
         }
         return [
-          {'t': 'Bike / Direct Bike', 's': 'Accepts passenger Bike Taxi and Direct Bike rides'},
+          {
+            't': 'Bike / Direct Bike',
+            's': 'Accepts passenger Bike Taxi and Direct Bike rides',
+          },
           {'t': 'Parcel', 's': 'Accepts Rapido Parcel pickup/drop orders only'},
-          {'t': 'Delivery', 's': 'Accepts Food, Grocery and Store delivery orders'},
+          {
+            't': 'Delivery',
+            's': 'Accepts Food, Grocery and Store delivery orders',
+          },
         ];
       } else if (vehicleId == '3w') {
         if (lang == 'hi') {
           return [
             {'t': 'रैपिडो ऑटो राइड', 's': 'पैसेंजर ऑटो बुकिंग स्वीकार होंगी'},
-            {'t': 'ऑटो पार्सल / सामान', 's': 'ऑटो पार्सल और लगेज बुकिंग स्वीकार होंगी'},
+            {
+              't': 'ऑटो पार्सल / सामान',
+              's': 'ऑटो पार्सल और लगेज बुकिंग स्वीकार होंगी',
+            },
           ];
         } else if (lang == 'kn') {
           return [
             {'t': 'ರಾಪಿಡೋ ಆಟೋ ರೈಡ್', 's': 'ಪ್ಯಾಸೆಂಜರ್ ಆಟೋ ಬುಕಿಂಗ್‌ಗಳು'},
-            {'t': 'ಆಟೋ ಪಾರ್ಸೆಲ್ / ಸರಕು', 's': 'ಆಟೋ ಪಾರ್ಸೆಲ್ ಮತ್ತು ಲಗೇಜ್ ಬುಕಿಂಗ್‌ಗಳು'},
+            {
+              't': 'ಆಟೋ ಪಾರ್ಸೆಲ್ / ಸರಕು',
+              's': 'ಆಟೋ ಪಾರ್ಸೆಲ್ ಮತ್ತು ಲಗೇಜ್ ಬುಕಿಂಗ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': 'ర్యాపిడో ఆటో రైడ్', 's': 'ప్యాసింజర్ ఆటో బుకింగ్‌లు అంగీకరించబడతాయి'},
-            {'t': 'ఆటో పార్సెల్ / సరుకు', 's': 'ఆటో పార్సెల్ మరియు లగేజ్ బుకింగ్‌లు'},
+            {
+              't': 'ర్యాపిడో ఆటో రైడ్',
+              's': 'ప్యాసింజర్ ఆటో బుకింగ్‌లు అంగీకరించబడతాయి',
+            },
+            {
+              't': 'ఆటో పార్సెల్ / సరుకు',
+              's': 'ఆటో పార్సెల్ మరియు లగేజ్ బుకింగ్‌లు',
+            },
           ];
         }
         return [
           {'t': 'Rapido Auto Ride', 's': 'Passenger Auto bookings accepted'},
-          {'t': 'Auto Parcel / Goods', 's': 'Auto parcel and luggage bookings accepted'},
+          {
+            't': 'Auto Parcel / Goods',
+            's': 'Auto parcel and luggage bookings accepted',
+          },
         ];
       } else {
         if (lang == 'hi') {
           return [
-            {'t': 'रैपिडो कैब इकोनॉमी', 's': 'नॉन-AC और मिनी कैब बुकिंग स्वीकार होंगी'},
-            {'t': 'कैब AC / सेडान / XL', 's': 'AC सेडान और 6-सीटर कैब राइड स्वीकार होंगी'},
+            {
+              't': 'रैपिडो कैब इकोनॉमी',
+              's': 'नॉन-AC और मिनी कैब बुकिंग स्वीकार होंगी',
+            },
+            {
+              't': 'कैब AC / सेडान / XL',
+              's': 'AC सेडान और 6-सीटर कैब राइड स्वीकार होंगी',
+            },
           ];
         } else if (lang == 'kn') {
           return [
-            {'t': 'ರಾಪಿಡೋ ಕ್ಯಾಬ್ ಎಕಾನಮಿ', 's': 'ನಾನ್-AC ಮತ್ತು ಮಿನಿ ಕ್ಯಾಬ್ ಬುಕಿಂಗ್‌ಗಳು'},
-            {'t': 'ಕ್ಯಾಬ್ AC / ಸೆಡಾನ್ / XL', 's': 'AC ಸೆಡಾನ್ ಮತ್ತು 6-ಸೀಟರ್ ಕ್ಯಾಬ್ ರೈಡ್‌ಗಳು'},
+            {
+              't': 'ರಾಪಿಡೋ ಕ್ಯಾಬ್ ಎಕಾನಮಿ',
+              's': 'ನಾನ್-AC ಮತ್ತು ಮಿನಿ ಕ್ಯಾಬ್ ಬುಕಿಂಗ್‌ಗಳು',
+            },
+            {
+              't': 'ಕ್ಯಾಬ್ AC / ಸೆಡಾನ್ / XL',
+              's': 'AC ಸೆಡಾನ್ ಮತ್ತು 6-ಸೀಟರ್ ಕ್ಯಾಬ್ ರೈಡ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': 'ర్యాపిడో క్యాబ్ ఎకానమీ', 's': 'నాన్-AC మరియు మినీ క్యాబ్ బుకింగ్‌లు'},
-            {'t': 'క్యాబ్ AC / సెడాన్ / XL', 's': 'AC సెడాన్ మరియు 6-సీటర్ క్యాబ్ రైడ్‌లు'},
+            {
+              't': 'ర్యాపిడో క్యాబ్ ఎకానమీ',
+              's': 'నాన్-AC మరియు మినీ క్యాబ్ బుకింగ్‌లు',
+            },
+            {
+              't': 'క్యాబ్ AC / సెడాన్ / XL',
+              's': 'AC సెడాన్ మరియు 6-సీటర్ క్యాబ్ రైడ్‌లు',
+            },
           ];
         }
         return [
-          {'t': 'Rapido Cab Economy', 's': 'Non-AC and Mini cab bookings accepted'},
-          {'t': 'Cab AC / Sedan / XL', 's': 'AC Sedan and 6-seater cab rides accepted'},
+          {
+            't': 'Rapido Cab Economy',
+            's': 'Non-AC and Mini cab bookings accepted',
+          },
+          {
+            't': 'Cab AC / Sedan / XL',
+            's': 'AC Sedan and 6-seater cab rides accepted',
+          },
         ];
       }
     }
@@ -785,22 +935,37 @@ class AppLang {
         if (lang == 'hi') {
           return [
             {'t': 'ओला बाइक राइड', 's': 'ओला बाइक पैसेंजर राइड स्वीकार होंगी'},
-            {'t': 'ओला पार्सल', 's': 'ओला पार्सल पैकेज डिलीवरी ऑर्डर स्वीकार होंगे'},
+            {
+              't': 'ओला पार्सल',
+              's': 'ओला पार्सल पैकेज डिलीवरी ऑर्डर स्वीकार होंगे',
+            },
           ];
         } else if (lang == 'kn') {
           return [
             {'t': 'ಓಲಾ ಬೈಕ್ ರೈಡ್', 's': 'ಓಲಾ ಬೈಕ್ ಪ್ಯಾಸೆಂಜರ್ ರೈಡ್‌ಗಳು'},
-            {'t': 'ಓಲಾ ಪಾರ್ಸೆಲ್', 's': 'ಓಲಾ ಪಾರ್ಸೆಲ್ ಪ್ಯಾಕೇಜ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು'},
+            {
+              't': 'ಓಲಾ ಪಾರ್ಸೆಲ್',
+              's': 'ಓಲಾ ಪಾರ್ಸೆಲ್ ಪ್ಯಾಕೇಜ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': 'ఓలా బైక్ రైడ్', 's': 'ఓలా బైక్ ప్యాసింజర్ రైడ్‌లు అంగీకరించబడతాయి'},
-            {'t': 'ఓలా పార్సెల్', 's': 'ఓలా పార్సెల్ ప్యాకేజీ డెలివరీ ఆర్డర్లు'},
+            {
+              't': 'ఓలా బైక్ రైడ్',
+              's': 'ఓలా బైక్ ప్యాసింజర్ రైడ్‌లు అంగీకరించబడతాయి',
+            },
+            {
+              't': 'ఓలా పార్సెల్',
+              's': 'ఓలా పార్సెల్ ప్యాకేజీ డెలివరీ ఆర్డర్లు',
+            },
           ];
         }
         return [
           {'t': 'Ola Bike Ride', 's': 'Ola Bike passenger rides accepted'},
-          {'t': 'Ola Parcel', 's': 'Ola Parcel package delivery orders accepted'},
+          {
+            't': 'Ola Parcel',
+            's': 'Ola Parcel package delivery orders accepted',
+          },
         ];
       } else if (vehicleId == '3w') {
         if (lang == 'hi') {
@@ -822,44 +987,83 @@ class AppLang {
       } else if (vehicleId == 'cab_mini') {
         if (lang == 'hi') {
           return [
-            {'t': 'ओला मिनी / माइक्रो', 's': 'हैचबैक मिनी और माइक्रो राइड स्वीकार होंगी'},
-            {'t': 'प्राइम सेडान / प्लस', 's': 'प्राइम सेडान और प्राइम प्लस बुकिंग स्वीकार होंगी'},
+            {
+              't': 'ओला मिनी / माइक्रो',
+              's': 'हैचबैक मिनी और माइक्रो राइड स्वीकार होंगी',
+            },
+            {
+              't': 'प्राइम सेडान / प्लस',
+              's': 'प्राइम सेडान और प्राइम प्लस बुकिंग स्वीकार होंगी',
+            },
           ];
         } else if (lang == 'kn') {
           return [
-            {'t': 'ಓಲಾ ಮಿನಿ / ಮೈಕ್ರೋ', 's': 'ಹ್ಯಾಚ್‌ಬ್ಯಾಕ್ ಮಿನಿ ಮತ್ತು ಮೈಕ್ರೋ ರೈಡ್‌ಗಳು'},
-            {'t': 'ಪ್ರೈಮ್ ಸೆಡಾನ್ / ಪ್ಲಸ್', 's': 'ಪ್ರೈಮ್ ಸೆಡಾನ್ ಮತ್ತು ಪ್ರೈಮ್ ಪ್ಲಸ್ ಬುಕಿಂಗ್‌ಗಳು'},
+            {
+              't': 'ಓಲಾ ಮಿನಿ / ಮೈಕ್ರೋ',
+              's': 'ಹ್ಯಾಚ್‌ಬ್ಯಾಕ್ ಮಿನಿ ಮತ್ತು ಮೈಕ್ರೋ ರೈಡ್‌ಗಳು',
+            },
+            {
+              't': 'ಪ್ರೈಮ್ ಸೆಡಾನ್ / ಪ್ಲಸ್',
+              's': 'ಪ್ರೈಮ್ ಸೆಡಾನ್ ಮತ್ತು ಪ್ರೈಮ್ ಪ್ಲಸ್ ಬುಕಿಂಗ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': 'ఓలా మినీ / మైక్రో', 's': 'హ్యాచ్‌బ్యాక్ మినీ మరియు మైక్రో రైడ్‌లు'},
-            {'t': 'ప్రైమ్ సెడాన్ / ప్లస్', 's': 'ప్రైమ్ సెడాన్ మరియు ప్రైమ్ ప్లస్ బుకింగ్‌లు'},
+            {
+              't': 'ఓలా మినీ / మైక్రో',
+              's': 'హ్యాచ్‌బ్యాక్ మినీ మరియు మైక్రో రైడ్‌లు',
+            },
+            {
+              't': 'ప్రైమ్ సెడాన్ / ప్లస్',
+              's': 'ప్రైమ్ సెడాన్ మరియు ప్రైమ్ ప్లస్ బుకింగ్‌లు',
+            },
           ];
         }
         return [
-          {'t': 'Ola Mini / Micro', 's': 'Hatchback Mini and Micro rides accepted'},
-          {'t': 'Prime Sedan / Plus', 's': 'Prime Sedan and Prime Plus bookings accepted'},
+          {
+            't': 'Ola Mini / Micro',
+            's': 'Hatchback Mini and Micro rides accepted',
+          },
+          {
+            't': 'Prime Sedan / Plus',
+            's': 'Prime Sedan and Prime Plus bookings accepted',
+          },
         ];
       } else {
         if (lang == 'hi') {
           return [
             {'t': 'प्राइम SUV / XL', 's': '6-7 सीटर SUV बुकिंग स्वीकार होंगी'},
-            {'t': 'आउटस्टेशन / रेंटल', 's': 'घंटे के रेंटल और आउटस्टेशन ट्रिप स्वीकार होंगे'},
+            {
+              't': 'आउटस्टेशन / रेंटल',
+              's': 'घंटे के रेंटल और आउटस्टेशन ट्रिप स्वीकार होंगे',
+            },
           ];
         } else if (lang == 'kn') {
           return [
             {'t': 'ಪ್ರೈಮ್ SUV / XL', 's': '6-7 ಸೀಟರ್ SUV ಬುಕಿಂಗ್‌ಗಳು'},
-            {'t': 'ಔಟ್‌ಸ್ಟೇಷನ್ / ರೆಂಟಲ್', 's': 'ಗಂಟೆಯ ಬಾಡಿಗೆ ಮತ್ತು ಔಟ್‌ಸ್ಟೇಷನ್ ಟ್ರಿಪ್‌ಗಳು'},
+            {
+              't': 'ಔಟ್‌ಸ್ಟೇಷನ್ / ರೆಂಟಲ್',
+              's': 'ಗಂಟೆಯ ಬಾಡಿಗೆ ಮತ್ತು ಔಟ್‌ಸ್ಟೇಷನ್ ಟ್ರಿಪ್‌ಗಳು',
+            },
           ];
         } else if (lang == 'te') {
           return [
-            {'t': 'ప్రైమ్ SUV / XL', 's': '6-7 సీటర్ SUV బుకింగ్‌లు అంగీకరించబడతాయి'},
-            {'t': 'అవుట్‌స్టేషన్ / రెంటల్స్', 's': 'గంటల అద్దె మరియు అవుట్‌స్టేషన్ ట్రిప్స్'},
+            {
+              't': 'ప్రైమ్ SUV / XL',
+              's': '6-7 సీటర్ SUV బుకింగ్‌లు అంగీకరించబడతాయి',
+            },
+            {
+              't': 'అవుట్‌స్టేషన్ / రెంటల్స్',
+              's': 'గంటల అద్దె మరియు అవుట్‌స్టేషన్ ట్రిప్స్',
+            },
           ];
         }
         return [
           {'t': 'Prime SUV / XL', 's': '6-7 Seater SUV bookings accepted'},
-          {'t': 'Outstation / Rentals', 's': 'Hourly rentals and outstation trips accepted'},
+          {
+            't': 'Outstation / Rentals',
+            's': 'Hourly rentals and outstation trips accepted',
+          },
         ];
       }
     }
@@ -868,23 +1072,44 @@ class AppLang {
     if (vehicleId == '2w') {
       if (lang == 'hi') {
         return [
-          {'t': 'उबर मोटो (Moto)', 's': 'उबर मोटो बाइक पैसेंजर ट्रिप स्वीकार होंगे'},
-          {'t': 'उबर कूरियर / पैकेज', 's': 'उबर कनेक्ट पार्सल डिलीवरी ऑर्डर स्वीकार होंगे'},
+          {
+            't': 'उबर मोटो (Moto)',
+            's': 'उबर मोटो बाइक पैसेंजर ट्रिप स्वीकार होंगे',
+          },
+          {
+            't': 'उबर कूरियर / पैकेज',
+            's': 'उबर कनेक्ट पार्सल डिलीवरी ऑर्डर स्वीकार होंगे',
+          },
         ];
       } else if (lang == 'kn') {
         return [
-          {'t': 'ಉಬರ್ ಮೋಟೋ (Moto)', 's': 'ಉಬರ್ ಮೋಟೋ ಬೈಕ್ ಪ್ಯಾಸೆಂಜರ್ ಟ್ರಿಪ್‌ಗಳು'},
-          {'t': 'ಉಬರ್ ಕೊರಿಯರ್ / ಪ್ಯಾಕೇಜ್', 's': 'ಉಬರ್ ಕನೆಕ್ಟ್ ಪಾರ್ಸೆಲ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು'},
+          {
+            't': 'ಉಬರ್ ಮೋಟೋ (Moto)',
+            's': 'ಉಬರ್ ಮೋಟೋ ಬೈಕ್ ಪ್ಯಾಸೆಂಜರ್ ಟ್ರಿಪ್‌ಗಳು',
+          },
+          {
+            't': 'ಉಬರ್ ಕೊರಿಯರ್ / ಪ್ಯಾಕೇಜ್',
+            's': 'ಉಬರ್ ಕನೆಕ್ಟ್ ಪಾರ್ಸೆಲ್ ಡೆಲಿವರಿ ಆರ್ಡರ್‌ಗಳು',
+          },
         ];
       } else if (lang == 'te') {
         return [
-          {'t': 'ఉబర్ మోటో (Moto)', 's': 'ఉబర్ మోటో బైక్ ప్యాసింజర్ ట్రిప్స్ అంగీకరించబడతాయి'},
-          {'t': 'ఉబర్ కొరియర్ / ప్యాకేజీ', 's': 'ఉబర్ కనెక్ట్ పార్సెల్ డెలివరీ ఆర్డర్లు'},
+          {
+            't': 'ఉబర్ మోటో (Moto)',
+            's': 'ఉబర్ మోటో బైక్ ప్యాసింజర్ ట్రిప్స్ అంగీకరించబడతాయి',
+          },
+          {
+            't': 'ఉబర్ కొరియర్ / ప్యాకేజీ',
+            's': 'ఉబర్ కనెక్ట్ పార్సెల్ డెలివరీ ఆర్డర్లు',
+          },
         ];
       }
       return [
         {'t': 'Uber Moto', 's': 'Uber Moto bike passenger trips accepted'},
-        {'t': 'Uber Courier / Package', 's': 'Uber Connect parcel delivery orders accepted'},
+        {
+          't': 'Uber Courier / Package',
+          's': 'Uber Connect parcel delivery orders accepted',
+        },
       ];
     } else if (vehicleId == '3w') {
       if (lang == 'hi') {
@@ -910,8 +1135,14 @@ class AppLang {
     } else if (vehicleId == 'cab_mini') {
       if (lang == 'hi') {
         return [
-          {'t': 'उबर गो / गो सेडान', 's': 'उबर गो और गो सेडान राइड स्वीकार होंगे'},
-          {'t': 'उबर प्रीमियर', 's': 'उबर प्रीमियर कम्फर्ट ट्रिप स्वीकार होंगे'},
+          {
+            't': 'उबर गो / गो सेडान',
+            's': 'उबर गो और गो सेडान राइड स्वीकार होंगे',
+          },
+          {
+            't': 'उबर प्रीमियर',
+            's': 'उबर प्रीमियर कम्फर्ट ट्रिप स्वीकार होंगे',
+          },
         ];
       } else if (lang == 'kn') {
         return [
@@ -931,23 +1162,44 @@ class AppLang {
     } else {
       if (lang == 'hi') {
         return [
-          {'t': 'उबर XL (6-सीटर)', 's': 'SUV और 6-सीटर उबर XL ट्रिप स्वीकार होंगे'},
-          {'t': 'इंटरसिटी / रेंटल', 's': 'आउटस्टेशन इंटरसिटी और रेंटल ट्रिप स्वीकार होंगे'},
+          {
+            't': 'उबर XL (6-सीटर)',
+            's': 'SUV और 6-सीटर उबर XL ट्रिप स्वीकार होंगे',
+          },
+          {
+            't': 'इंटरसिटी / रेंटल',
+            's': 'आउटस्टेशन इंटरसिटी और रेंटल ट्रिप स्वीकार होंगे',
+          },
         ];
       } else if (lang == 'kn') {
         return [
-          {'t': 'ಉಬರ್ XL (6-ಸೀಟರ್)', 's': 'SUV ಮತ್ತು 6-ಸೀಟರ್ ಉಬರ್ XL ಟ್ರಿಪ್‌ಗಳು'},
-          {'t': 'ಇಂಟರ್‌ಸಿಟಿ / ರೆಂಟಲ್', 's': 'ಔಟ್‌ಸ್ಟೇಷನ್ ಇಂಟರ್‌ಸಿಟಿ ಮತ್ತು ರೆಂಟಲ್ ಟ್ರಿಪ್‌ಗಳು'},
+          {
+            't': 'ಉಬರ್ XL (6-ಸೀಟರ್)',
+            's': 'SUV ಮತ್ತು 6-ಸೀಟರ್ ಉಬರ್ XL ಟ್ರಿಪ್‌ಗಳು',
+          },
+          {
+            't': 'ಇಂಟರ್‌ಸಿಟಿ / ರೆಂಟಲ್',
+            's': 'ಔಟ್‌ಸ್ಟೇಷನ್ ಇಂಟರ್‌ಸಿಟಿ ಮತ್ತು ರೆಂಟಲ್ ಟ್ರಿಪ್‌ಗಳು',
+          },
         ];
       } else if (lang == 'te') {
         return [
           {'t': 'ఉబర్ XL (6-సీటర్)', 's': 'SUV మరియు 6-సీటర్ ఉబర్ XL ట్రిప్స్'},
-          {'t': 'ఇంటర్‌సిటీ / రెంటల్స్', 's': 'అవుట్‌స్టేషన్ ఇంటర్‌సిటీ మరియు రెంటల్ ట్రిప్స్'},
+          {
+            't': 'ఇంటర్‌సిటీ / రెంటల్స్',
+            's': 'అవుట్‌స్టేషన్ ఇంటర్‌సిటీ మరియు రెంటల్ ట్రిప్స్',
+          },
         ];
       }
       return [
-        {'t': 'Uber XL (6-Seater)', 's': 'SUV and 6-seater UberXL trips accepted'},
-        {'t': 'Intercity / Rentals', 's': 'Outstation Intercity and Hourly Rental trips'},
+        {
+          't': 'Uber XL (6-Seater)',
+          's': 'SUV and 6-seater UberXL trips accepted',
+        },
+        {
+          't': 'Intercity / Rentals',
+          's': 'Outstation Intercity and Hourly Rental trips',
+        },
       ];
     }
   }
@@ -960,8 +1212,11 @@ class SplashIntroScreen extends StatefulWidget {
   State<SplashIntroScreen> createState() => _SplashIntroScreenState();
 }
 
-class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProviderStateMixin {
-  static const _channel = MethodChannel('com.autoaccept.ride_auto_accept/accessibility');
+class _SplashIntroScreenState extends State<SplashIntroScreen>
+    with TickerProviderStateMixin {
+  static const _channel = MethodChannel(
+    'com.autoaccept.ride_auto_accept/accessibility',
+  );
 
   late AnimationController _masterController;
   late AnimationController _loopController;
@@ -1022,9 +1277,10 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
           await _masterController.forward();
         } catch (_) {}
       }(),
-      RidovexaCloudService.instance
-          .initialize()
-          .timeout(const Duration(seconds: 3), onTimeout: () {}),
+      RidovexaCloudService.instance.initialize().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () {},
+      ),
     ]);
     if (!mounted) return;
 
@@ -1082,7 +1338,9 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                           children: [
                             CustomPaint(
                               size: const Size(122, 118),
-                              painter: _RidovexaAuraPainter(progress: _loopController.value),
+                              painter: _RidovexaAuraPainter(
+                                progress: _loopController.value,
+                              ),
                             ),
                             _RidovexaLogoBadge(
                               size: 104,
@@ -1130,9 +1388,16 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
                                 child: Transform.scale(
-                                  scale: 0.95 + 0.16 * math.sin(_loopController.value * math.pi * 2),
+                                  scale:
+                                      0.95 +
+                                      0.16 *
+                                          math.sin(
+                                            _loopController.value * math.pi * 2,
+                                          ),
                                   child: const Icon(
                                     Icons.bolt_rounded,
                                     color: orangeAccent,
@@ -1161,7 +1426,11 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                           child: _buildSplashAppTile(
                             index: 0,
                             label: AppLang.platformName(_lang, 'porter'),
-                            iconWidget: const Icon(Icons.local_shipping_rounded, color: navyDark, size: 23),
+                            iconWidget: const Icon(
+                              Icons.local_shipping_rounded,
+                              color: navyDark,
+                              size: 23,
+                            ),
                           ),
                         ),
                         _verticalAppDivider(),
@@ -1169,7 +1438,11 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                           child: _buildSplashAppTile(
                             index: 1,
                             label: AppLang.platformName(_lang, 'rapido'),
-                            iconWidget: const Icon(Icons.moped_rounded, color: orangeAccent, size: 24),
+                            iconWidget: const Icon(
+                              Icons.moped_rounded,
+                              color: orangeAccent,
+                              size: 24,
+                            ),
                           ),
                         ),
                         _verticalAppDivider(),
@@ -1177,7 +1450,11 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                           child: _buildSplashAppTile(
                             index: 2,
                             label: AppLang.platformName(_lang, 'ola'),
-                            iconWidget: const Icon(Icons.directions_car_rounded, color: navyDark, size: 23),
+                            iconWidget: const Icon(
+                              Icons.directions_car_rounded,
+                              color: navyDark,
+                              size: 23,
+                            ),
                           ),
                         ),
                         _verticalAppDivider(),
@@ -1239,7 +1516,10 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                                   child: Container(
                                     decoration: BoxDecoration(
                                       gradient: const LinearGradient(
-                                        colors: [Color(0xFFF47B1E), Color(0xFFFF9838)],
+                                        colors: [
+                                          Color(0xFFF47B1E),
+                                          Color(0xFFFF9838),
+                                        ],
                                       ),
                                       borderRadius: BorderRadius.circular(10),
                                       boxShadow: [
@@ -1320,7 +1600,10 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
   }) {
     final start = 0.16 + index * 0.06;
     final end = (start + 0.22).clamp(0.0, 1.0);
-    final raw = ((_masterController.value - start) / (end - start)).clamp(0.0, 1.0);
+    final raw = ((_masterController.value - start) / (end - start)).clamp(
+      0.0,
+      1.0,
+    );
     final ease = Curves.easeOutBack.transform(raw);
 
     return Transform.translate(
@@ -1402,7 +1685,11 @@ class _SplashIntroScreenState extends State<SplashIntroScreen> with TickerProvid
                   color: orangeAccent,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.check_rounded, color: Colors.white, size: 15),
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: Colors.white,
+                  size: 15,
+                ),
               )
             : SizedBox(
                 width: 24,
@@ -1504,10 +1791,7 @@ class _RidovexaLogoBadge extends StatelessWidget {
   final double size;
   final double glowPulse;
 
-  const _RidovexaLogoBadge({
-    required this.size,
-    this.glowPulse = 0.0,
-  });
+  const _RidovexaLogoBadge({required this.size, this.glowPulse = 0.0});
 
   @override
   Widget build(BuildContext context) {
@@ -1571,9 +1855,18 @@ class _RidovexaWordmark extends StatelessWidget {
           letterSpacing: letterSpacing,
         ),
         children: [
-          TextSpan(text: 'RIDOVE', style: TextStyle(color: baseColor)),
-          const TextSpan(text: 'X', style: TextStyle(color: orangeAccent)),
-          TextSpan(text: 'A', style: TextStyle(color: baseColor)),
+          TextSpan(
+            text: 'RIDOVE',
+            style: TextStyle(color: baseColor),
+          ),
+          const TextSpan(
+            text: 'X',
+            style: TextStyle(color: orangeAccent),
+          ),
+          TextSpan(
+            text: 'A',
+            style: TextStyle(color: baseColor),
+          ),
         ],
       ),
     );
@@ -1623,10 +1916,7 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
   final double loopT;
   final double entryT;
 
-  _CenterRiderPhoneScenePainter({
-    required this.loopT,
-    required this.entryT,
-  });
+  _CenterRiderPhoneScenePainter({required this.loopT, required this.entryT});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1657,15 +1947,52 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       );
     }
 
-    final leafPaint = Paint()..color = const Color(0xFF7CA99D).withOpacity(0.75);
+    final leafPaint = Paint()
+      ..color = const Color(0xFF7CA99D).withOpacity(0.75);
     final leafDark = Paint()..color = const Color(0xFF5D8D80).withOpacity(0.8);
-    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.08, h * 0.62), width: 22, height: 56), leafPaint);
-    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.13, h * 0.65), width: 18, height: 44), leafDark);
-    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.91, h * 0.64), width: 20, height: 48), leafPaint);
-    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.87, h * 0.67), width: 16, height: 36), leafDark);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w * 0.08, h * 0.62),
+        width: 22,
+        height: 56,
+      ),
+      leafPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w * 0.13, h * 0.65),
+        width: 18,
+        height: 44,
+      ),
+      leafDark,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w * 0.91, h * 0.64),
+        width: 20,
+        height: 48,
+      ),
+      leafPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w * 0.87, h * 0.67),
+        width: 16,
+        height: 36,
+      ),
+      leafDark,
+    );
 
-    _drawMapPin(canvas, Offset(w * 0.20, h * 0.14 + math.sin(loopT * twoPi) * 3.5), 11.5);
-    _drawMapPin(canvas, Offset(w * 0.85, h * 0.54 - math.sin(loopT * twoPi) * 3.0), 10.0);
+    _drawMapPin(
+      canvas,
+      Offset(w * 0.20, h * 0.14 + math.sin(loopT * twoPi) * 3.5),
+      11.5,
+    );
+    _drawMapPin(
+      canvas,
+      Offset(w * 0.85, h * 0.54 - math.sin(loopT * twoPi) * 3.0),
+      10.0,
+    );
 
     final roadPath = Path()
       ..moveTo(0, h * 0.76)
@@ -1716,7 +2043,11 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     canvas.drawRRect(outerRect, Paint()..color = const Color(0xFF152942));
 
     final innerRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset.zero, width: phoneW - 9, height: phoneH - 12),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: phoneW - 9,
+        height: phoneH - 12,
+      ),
       const Radius.circular(14),
     );
     canvas.drawRRect(innerRect, Paint()..color = const Color(0xFFF3F7FC));
@@ -1726,10 +2057,26 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     final gridPaint = Paint()
       ..color = const Color(0xFFDCE6F2)
       ..strokeWidth = 2.2;
-    canvas.drawLine(Offset(-phoneW * 0.5, -phoneH * 0.18), Offset(phoneW * 0.5, -phoneH * 0.08), gridPaint);
-    canvas.drawLine(Offset(-phoneW * 0.5, phoneH * 0.16), Offset(phoneW * 0.5, phoneH * 0.25), gridPaint);
-    canvas.drawLine(Offset(-phoneW * 0.15, -phoneH * 0.5), Offset(-phoneW * 0.05, phoneH * 0.5), gridPaint);
-    canvas.drawLine(Offset(phoneW * 0.22, -phoneH * 0.5), Offset(phoneW * 0.15, phoneH * 0.5), gridPaint);
+    canvas.drawLine(
+      Offset(-phoneW * 0.5, -phoneH * 0.18),
+      Offset(phoneW * 0.5, -phoneH * 0.08),
+      gridPaint,
+    );
+    canvas.drawLine(
+      Offset(-phoneW * 0.5, phoneH * 0.16),
+      Offset(phoneW * 0.5, phoneH * 0.25),
+      gridPaint,
+    );
+    canvas.drawLine(
+      Offset(-phoneW * 0.15, -phoneH * 0.5),
+      Offset(-phoneW * 0.05, phoneH * 0.5),
+      gridPaint,
+    );
+    canvas.drawLine(
+      Offset(phoneW * 0.22, -phoneH * 0.5),
+      Offset(phoneW * 0.15, phoneH * 0.5),
+      gridPaint,
+    );
 
     final routePath = Path()
       ..moveTo(-phoneW * 0.55, phoneH * 0.24)
@@ -1749,14 +2096,20 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     final pinBob = math.sin(loopT * twoPi * 2.0) * 3.0;
     final targetPinPos = Offset(phoneW * 0.06, -phoneH * 0.08 + pinBob);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(phoneW * 0.06, phoneH * 0.06), width: 20, height: 6),
+      Rect.fromCenter(
+        center: Offset(phoneW * 0.06, phoneH * 0.06),
+        width: 20,
+        height: 6,
+      ),
       Paint()..color = const Color(0xFF0F233C).withOpacity(0.18),
     );
     _drawMapPin(canvas, targetPinPos, 17.5);
     canvas.restore();
     canvas.restore();
 
-    final riderSlideX = (1.0 - Curves.easeOutCubic.transform(entryT.clamp(0.0, 0.45) / 0.45)) * -50.0;
+    final riderSlideX =
+        (1.0 - Curves.easeOutCubic.transform(entryT.clamp(0.0, 0.45) / 0.45)) *
+        -50.0;
     final scootX = w * 0.34 + riderSlideX;
     final scootY = h * 0.72 + bounce;
 
@@ -1768,8 +2121,16 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
     final wShift = (loopT * 22.0) % 22.0;
-    canvas.drawLine(Offset(-72 - wShift, -46), Offset(-54 - wShift, -46), windPaint);
-    canvas.drawLine(Offset(-66 - wShift, -32), Offset(-48 - wShift, -32), windPaint);
+    canvas.drawLine(
+      Offset(-72 - wShift, -46),
+      Offset(-54 - wShift, -46),
+      windPaint,
+    );
+    canvas.drawLine(
+      Offset(-66 - wShift, -32),
+      Offset(-48 - wShift, -32),
+      windPaint,
+    );
 
     _drawDetailedWheel(canvas, const Offset(-34, 8), 16, wheelSpin);
     _drawDetailedWheel(canvas, const Offset(34, 8), 16, wheelSpin);
@@ -1795,7 +2156,10 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
     );
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(-48, -16, 6, 8), const Radius.circular(3)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-48, -16, 6, 8),
+        const Radius.circular(3),
+      ),
       Paint()..color = const Color(0xFFE53935),
     );
 
@@ -1835,12 +2199,23 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    canvas.drawCircle(const Offset(2, -88), 12.5, Paint()..color = const Color(0xFFF2C49D));
+    canvas.drawCircle(
+      const Offset(2, -88),
+      12.5,
+      Paint()..color = const Color(0xFFF2C49D),
+    );
     final helmPath = Path()
-      ..addArc(Rect.fromCircle(center: const Offset(0, -90), radius: 14.5), math.pi * 0.82, math.pi * 1.25);
+      ..addArc(
+        Rect.fromCircle(center: const Offset(0, -90), radius: 14.5),
+        math.pi * 0.82,
+        math.pi * 1.25,
+      );
     canvas.drawPath(helmPath, Paint()..color = const Color(0xFFFF9800));
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(4, -93, 11, 6), const Radius.circular(3)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(4, -93, 11, 6),
+        const Radius.circular(3),
+      ),
       Paint()..color = const Color(0xFF0F233C),
     );
 
@@ -1879,19 +2254,33 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
 
   void _drawDetailedWheel(Canvas canvas, Offset center, double r, double spin) {
     canvas.drawCircle(center, r, Paint()..color = const Color(0xFF0F233C));
-    canvas.drawCircle(center, r * 0.56, Paint()..color = const Color(0xFFE2E8F0));
+    canvas.drawCircle(
+      center,
+      r * 0.56,
+      Paint()..color = const Color(0xFFE2E8F0),
+    );
     final spoke = Paint()
       ..color = const Color(0xFF0F233C)
       ..strokeWidth = 1.8;
     for (int i = 0; i < 4; i++) {
       final a = spin + i * (math.pi / 4);
       canvas.drawLine(
-        Offset(center.dx + math.cos(a) * r * 0.5, center.dy + math.sin(a) * r * 0.5),
-        Offset(center.dx - math.cos(a) * r * 0.5, center.dy - math.sin(a) * r * 0.5),
+        Offset(
+          center.dx + math.cos(a) * r * 0.5,
+          center.dy + math.sin(a) * r * 0.5,
+        ),
+        Offset(
+          center.dx - math.cos(a) * r * 0.5,
+          center.dy - math.sin(a) * r * 0.5,
+        ),
         spoke,
       );
     }
-    canvas.drawCircle(center, r * 0.22, Paint()..color = const Color(0xFFF47B1E));
+    canvas.drawCircle(
+      center,
+      r * 0.22,
+      Paint()..color = const Color(0xFFF47B1E),
+    );
   }
 
   void _drawMapPin(Canvas canvas, Offset center, double r) {
@@ -1907,7 +2296,8 @@ class _CenterRiderPhoneScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _CenterRiderPhoneScenePainter oldDelegate) => true;
+  bool shouldRepaint(covariant _CenterRiderPhoneScenePainter oldDelegate) =>
+      true;
 }
 
 class VehicleCategoryInfo {
@@ -1988,8 +2378,11 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingObserver {
-  static const _channel = MethodChannel('com.autoaccept.ride_auto_accept/accessibility');
+class _MainShellScreenState extends State<MainShellScreen>
+    with WidgetsBindingObserver {
+  static const _channel = MethodChannel(
+    'com.autoaccept.ride_auto_accept/accessibility',
+  );
 
   static const Color navyDark = Color(0xFF162B49);
   static const Color orangeAccent = Color(0xFFF47B1E);
@@ -2052,6 +2445,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   final Map<String, TextEditingController> _fareControllers = {};
   final Map<String, TextEditingController> _pickupLocControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
+  final Map<String, List<String>> _extraTokenCache = {};
+  bool _goHomeModeActive = false;
+  String _homeAreaName = '';
+  double? _homeAreaLat;
+  double? _homeAreaLng;
+  double _homeRadiusKm = 5.0;
+  List<String> _homeExpandedAreas = [];
+  List<String> _homeExtraTokens = [];
   bool _updateDialogShown = false;
   bool _updateDialogOpen = false;
   bool _nearExpiryPromptShown = false;
@@ -2066,7 +2467,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   List<PlatformConfig> get _visiblePlatforms {
     final base = _globallyEnabledPlatforms;
-    final filtered = base.where((p) => _selectedAppKeys.contains(p.keyName)).toList();
+    final filtered = base
+        .where((p) => _selectedAppKeys.contains(p.keyName))
+        .toList();
     return filtered.isEmpty ? base : filtered;
   }
 
@@ -2115,7 +2518,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     for (final p in _allPlatforms) {
       _fareControllers[p.keyName] = TextEditingController(text: p.minFare);
-      _pickupLocControllers[p.keyName] = TextEditingController(text: p.pickupLocations);
+      _pickupLocControllers[p.keyName] = TextEditingController(
+        text: p.pickupLocations,
+      );
       _locControllers[p.keyName] = TextEditingController(text: p.dropLocations);
     }
 
@@ -2126,30 +2531,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _maybeShowUpdateDialog();
       _maybePromptNearExpiryPlans();
     };
-    RidovexaCloudService.instance.onForegroundPush = (title, body, actionType, payload) {
-      if (!mounted) return;
-      final canAct = actionType.isNotEmpty && actionType != 'none' && actionType != 'admin_broadcast';
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            backgroundColor: navyDark,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 5),
-            content: Text('$title${body.isNotEmpty ? ': $body' : ''}'),
-            action: canAct
-                ? SnackBarAction(
-                    label: _notificationActionLabel(actionType).replaceAll(' →', ''),
-                    textColor: orangeAccent,
-                    onPressed: () => _handleNotificationAction({
-                      'action_type': actionType,
-                      'action_payload': payload,
-                    }),
-                  )
-                : null,
-          ),
-        );
-    };
+    RidovexaCloudService.instance.onForegroundPush =
+        (title, body, actionType, payload) {
+          if (!mounted) return;
+          final canAct =
+              actionType.isNotEmpty &&
+              actionType != 'none' &&
+              actionType != 'admin_broadcast';
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                backgroundColor: navyDark,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 5),
+                content: Text('$title${body.isNotEmpty ? ': $body' : ''}'),
+                action: canAct
+                    ? SnackBarAction(
+                        label: _notificationActionLabel(actionType)
+                            .replaceAll(' →', ''),
+                        textColor: orangeAccent,
+                        onPressed: () => _handleNotificationAction({
+                          'action_type': actionType,
+                          'action_payload': payload,
+                        }),
+                      )
+                    : null,
+              ),
+            );
+        };
     RidovexaCloudService.instance.onNotificationAction = (actionType, payload) {
       if (!mounted) return;
       _handleNotificationAction({
@@ -2182,8 +2592,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   void _maybePromptNearExpiryPlans() {
     final cloud = RidovexaCloudService.instance;
-    if (_nearExpiryPromptShown || _updateDialogOpen || cloud.hasUpdateAvailable) return;
-    if (cloud.isNearExpiry && !cloud.isMaintenanceMode && !cloud.isUserBlocked) {
+    if (_nearExpiryPromptShown || _updateDialogOpen || cloud.hasUpdateAvailable)
+      return;
+    if (cloud.isNearExpiry &&
+        !cloud.isMaintenanceMode &&
+        !cloud.isUserBlocked) {
       _nearExpiryPromptShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -2302,7 +2715,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             return PopScope(
               canPop: !cloud.isForceUpdate && !isDownloading,
               child: AlertDialog(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
                 backgroundColor: Colors.white,
                 titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
                 contentPadding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
@@ -2316,7 +2731,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         color: const Color(0xFFFFF3E0),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.system_update_rounded, color: orangeAccent, size: 24),
+                      child: const Icon(
+                        Icons.system_update_rounded,
+                        color: orangeAccent,
+                        size: 24,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -2324,7 +2743,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            cloud.isForceUpdate ? 'Required App Update' : 'New Update Available',
+                            cloud.isForceUpdate
+                                ? 'Required App Update'
+                                : 'New Update Available',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
@@ -2350,20 +2771,26 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        note.isNotEmpty
-                            ? note
-                            : 'A newer version of RIDOVEXA is ready. Download and install it directly inside the app.',
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151), height: 1.4),
+                        note.isNotEmpty ? note : 'A newer version of RIDOVEXA is ready. Download and install it directly inside the app.',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF374151),
+                          height: 1.4,
+                        ),
                       ),
                       if (isDownloading) ...[
                         const SizedBox(height: 14),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: LinearProgressIndicator(
-                            value: progress >= 0 ? (progress / 100.0).clamp(0.0, 1.0).toDouble() : null,
+                            value: progress >= 0
+                                ? (progress / 100.0).clamp(0.0, 1.0).toDouble()
+                                : null,
                             minHeight: 8,
                             backgroundColor: const Color(0xFFE5E7EB),
-                            valueColor: const AlwaysStoppedAnimation<Color>(orangeAccent),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              orangeAccent,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -2416,15 +2843,23 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       onPressed: () => Navigator.of(dialogCtx).pop(),
                       child: const Text(
                         'Later',
-                        style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF6B7280),
+                        ),
                       ),
                     ),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: orangeAccent,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                     ),
                     onPressed: isDownloading
                         ? null
@@ -2435,7 +2870,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               errorMsg = null;
                               needsPermission = false;
                             });
-                            final res = await cloud.downloadAndInstallApk((pct) {
+                            final res = await cloud.downloadAndInstallApk((
+                              pct,
+                            ) {
                               if (dialogCtx.mounted) {
                                 setDialogState(() => progress = pct);
                               }
@@ -2462,7 +2899,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     label: Text(
                       isDownloading
                           ? 'Downloading...'
-                          : (needsPermission ? 'Retry Install' : 'Update & Install'),
+                          : (needsPermission
+                                ? 'Retry Install'
+                                : 'Update & Install'),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
@@ -2481,9 +2920,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     try {
       final pkgs = <String, String>{};
       for (final p in _allPlatforms) {
-        pkgs[p.keyName] = p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim();
+        pkgs[p.keyName] = p.packageName.trim().isEmpty
+            ? p.defaultPkg
+            : p.packageName.trim();
       }
-      final res = await _channel.invokeMapMethod<String, bool>('getInstalledApps', {'packages': pkgs});
+      final res = await _channel.invokeMapMethod<String, bool>(
+        'getInstalledApps',
+        {'packages': pkgs},
+      );
       if (res != null && mounted) {
         setState(() => _installedApps = res);
       }
@@ -2491,10 +2935,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Future<void> _launchDriverApp(PlatformConfig p) async {
-    final pkg = p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim();
+    final pkg = p.packageName.trim().isEmpty
+        ? p.defaultPkg
+        : p.packageName.trim();
     bool launched = false;
     try {
-      launched = await _channel.invokeMethod<bool>('launchApp', {'packageName': pkg}) ?? false;
+      launched =
+          await _channel.invokeMethod<bool>('launchApp', {
+            'packageName': pkg,
+          }) ??
+          false;
     } catch (_) {}
 
     if (!launched && mounted) {
@@ -2713,8 +3163,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Future<void> _checkSystemPermissions() async {
     try {
       final cloud = RidovexaCloudService.instance;
-      final acc = await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
-      final bat = await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ?? true;
+      final acc =
+          await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
+      final bat =
+          await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ??
+          true;
       final ovl = await cloud.canDrawOverlays();
       final hud = await cloud.isFloatingHudRunning();
       final paused = await cloud.isHudPaused();
@@ -2742,7 +3195,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       return;
     }
     if (enable && !cloud.canUseAutoAccept) {
-      _promptPlanRequired('Activate a plan first to launch the Floating Control HUD.');
+      _promptPlanRequired(
+        'Activate a plan first to launch the Floating Control HUD.',
+      );
       return;
     }
     if (!enable) {
@@ -2756,12 +3211,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       final goSettings = await showDialog<bool>(
         context: context,
         builder: (dCtx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
           title: const Row(
             children: [
               Icon(Icons.layers_rounded, color: orangeAccent),
               SizedBox(width: 8),
-              Expanded(child: Text('Allow Overlay Permission', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
+              Expanded(
+                child: Text(
+                  'Allow Overlay Permission',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                ),
+              ),
             ],
           ),
           content: const Text(
@@ -2769,9 +3231,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: navyDark,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () => Navigator.pop(dCtx, true),
               child: const Text('Open Settings'),
             ),
@@ -2803,42 +3271,38 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     if (b.contains('xiaomi') || b.contains('redmi') || b.contains('poco')) {
       return {
         'label': 'Xiaomi / Redmi / POCO (MIUI / HyperOS)',
-        'steps':
-            '1. Tap "Open Autostart / Power Settings" and enable Autostart for RIDOVEXA.\n2. Under Battery Saver choose "No restrictions".\n3. Open Recent Apps and lock RIDOVEXA so MIUI never kills Accessibility.',
+        'steps': '1. Tap "Open Autostart / Power Settings" and enable Autostart for RIDOVEXA.\n2. Under Battery Saver choose "No restrictions".\n3. Open Recent Apps and lock RIDOVEXA so MIUI never kills Accessibility.',
       };
     }
     if (b.contains('vivo') || b.contains('iqoo')) {
       return {
         'label': 'Vivo / iQOO (FuntouchOS)',
-        'steps':
-            '1. Enable Autostart / Background Start in OEM Settings.\n2. Under App Info → Battery choose "High background power consumption" / "Unrestricted".\n3. Lock RIDOVEXA in Recent Apps.',
+        'steps': '1. Enable Autostart / Background Start in OEM Settings.\n2. Under App Info → Battery choose "High background power consumption" / "Unrestricted".\n3. Lock RIDOVEXA in Recent Apps.',
       };
     }
     if (b.contains('oppo') || b.contains('realme')) {
       return {
         'label': 'Oppo / Realme (ColorOS / Realme UI)',
-        'steps':
-            '1. Tap OEM Settings → Battery Usage and allow "Auto Launch" + "Foreground & Background Activity".\n2. Lock RIDOVEXA in Recent Apps.',
+        'steps': '1. Tap OEM Settings → Battery Usage and allow "Auto Launch" + "Foreground & Background Activity".\n2. Lock RIDOVEXA in Recent Apps.',
       };
     }
     if (b.contains('oneplus')) {
       return {
         'label': 'OnePlus (OxygenOS)',
-        'steps':
-            '1. Set Battery Optimization for RIDOVEXA to "Don\'t optimize" / "Allow background activity".\n2. Enable Auto Launch if available and lock RIDOVEXA in Recents.',
+        'steps': '1. Set Battery Optimization for RIDOVEXA to "Don\'t optimize" / "Allow background activity".\n2. Enable Auto Launch if available and lock RIDOVEXA in Recents.',
       };
     }
     if (b.contains('samsung')) {
       return {
         'label': 'Samsung (One UI)',
-        'steps':
-            '1. Open App Battery Settings → select "Unrestricted".\n2. Ensure RIDOVEXA is NOT in Sleeping / Deep Sleeping apps under Device Care.',
+        'steps': '1. Open App Battery Settings → select "Unrestricted".\n2. Ensure RIDOVEXA is NOT in Sleeping / Deep Sleeping apps under Device Care.',
       };
     }
     return {
-      'label': brandRaw.trim().isNotEmpty ? '${brandRaw.trim()} Android Device' : 'Android Device',
-      'steps':
-          '1. Set Battery Optimization for RIDOVEXA to "Unrestricted".\n2. Keep Accessibility and Display Over Other Apps enabled for 24×7 background order accept.',
+      'label': brandRaw.trim().isNotEmpty
+          ? '${brandRaw.trim()} Android Device'
+          : 'Android Device',
+      'steps': '1. Set Battery Optimization for RIDOVEXA to "Unrestricted".\n2. Keep Accessibility and Display Over Other Apps enabled for 24×7 background order accept.',
     };
   }
 
@@ -2856,7 +3320,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           builder: (ctx, setSheetState) {
             final guide = _oemGuideForBrand(cloud.deviceBrand);
             final mq = MediaQuery.of(ctx);
-            final allOk = _accessibilityEnabled && _batteryIgnored && (!cloud.floatingHudEnabled || _overlayGranted);
+            final allOk =
+                _accessibilityEnabled &&
+                _batteryIgnored &&
+                (!cloud.floatingHudEnabled || _overlayGranted);
             return Container(
               constraints: BoxConstraints(maxHeight: mq.size.height * 0.85),
               padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + mq.padding.bottom),
@@ -2873,7 +3340,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       child: Container(
                         width: 42,
                         height: 4.5,
-                        decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(10)),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD1D5DB),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -2885,7 +3355,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             color: allOk ? greenActive : orangeAccent,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.health_and_safety_rounded, color: Colors.white, size: 22),
+                          child: const Icon(
+                            Icons.health_and_safety_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -2894,17 +3368,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             children: [
                               const Text(
                                 'Phone Health & 24×7 Setup',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: navyDark,
+                                ),
                               ),
                               Text(
                                 '${cloud.deviceName} • ${cloud.androidVersion}',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF6B7280),
+                                ),
                               ),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            color: navyDark,
+                          ),
                           onPressed: () async {
                             await _checkSystemPermissions();
                             await cloud.syncStatsToBackend();
@@ -2917,11 +3402,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     _buildHealthRow(
                       icon: Icons.accessibility_new_rounded,
                       title: 'Accessibility Auto-Accept Service',
-                      subtitle: _accessibilityEnabled ? 'Running smoothly' : 'Required to detect & accept orders',
+                      subtitle: _accessibilityEnabled
+                          ? 'Running smoothly'
+                          : 'Required to detect & accept orders',
                       ok: _accessibilityEnabled,
                       actionLabel: _accessibilityEnabled ? 'Check' : 'Enable',
                       onTap: () async {
-                        await _channel.invokeMethod('openAccessibilitySettings');
+                        await _channel.invokeMethod(
+                          'openAccessibilitySettings',
+                        );
                         await _checkSystemPermissions();
                         if (sheetCtx.mounted) setSheetState(() {});
                       },
@@ -2930,11 +3419,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     _buildHealthRow(
                       icon: Icons.battery_charging_full_rounded,
                       title: 'Unrestricted Background Battery',
-                      subtitle: _batteryIgnored ? 'Battery optimization disabled ✓' : 'OS may kill app in background!',
+                      subtitle: _batteryIgnored
+                          ? 'Battery optimization disabled ✓'
+                          : 'OS may kill app in background!',
                       ok: _batteryIgnored,
                       actionLabel: _batteryIgnored ? 'OK' : 'Allow',
                       onTap: () async {
-                        await _channel.invokeMethod('requestIgnoreBatteryOptimization');
+                        await _channel.invokeMethod(
+                          'requestIgnoreBatteryOptimization',
+                        );
                         await _checkSystemPermissions();
                         await cloud.syncStatsToBackend();
                         if (sheetCtx.mounted) setSheetState(() {});
@@ -2945,7 +3438,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       _buildHealthRow(
                         icon: Icons.layers_rounded,
                         title: 'Display Over Other Apps (Floating HUD)',
-                        subtitle: _overlayGranted ? 'Overlay permission granted ✓' : 'Needed to pin Floating Control Bar',
+                        subtitle: _overlayGranted
+                            ? 'Overlay permission granted ✓'
+                            : 'Needed to pin Floating Control Bar',
                         ok: _overlayGranted,
                         actionLabel: _overlayGranted ? 'Allowed' : 'Allow',
                         onTap: () async {
@@ -2969,12 +3464,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         children: [
                           Text(
                             '📱 ${guide['label']}',
-                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: navyDark),
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w900,
+                              color: navyDark,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Text(
                             guide['steps'] ?? '',
-                            style: const TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF374151)),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.45,
+                              color: Color(0xFF374151),
+                            ),
                           ),
                           const SizedBox(height: 10),
                           Row(
@@ -2984,24 +3487,52 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: navyDark,
                                     foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(11),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
                                   ),
-                                  onPressed: () => cloud.openOemAutostartSettings(),
-                                  icon: const Icon(Icons.bolt_rounded, size: 17),
-                                  label: const Text('Autostart / Power', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                  onPressed: () =>
+                                      cloud.openOemAutostartSettings(),
+                                  icon: const Icon(
+                                    Icons.bolt_rounded,
+                                    size: 17,
+                                  ),
+                                  label: const Text(
+                                    'Autostart / Power',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: navyDark,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 12,
+                                  ),
                                 ),
                                 onPressed: () => cloud.openAppDetailsSettings(),
-                                icon: const Icon(Icons.settings_applications_rounded, size: 17),
-                                label: const Text('App Info', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                icon: const Icon(
+                                  Icons.settings_applications_rounded,
+                                  size: 17,
+                                ),
+                                label: const Text(
+                                  'App Info',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -3031,13 +3562,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: ok ? greenActive.withOpacity(0.4) : orangeAccent.withOpacity(0.55)),
+        border: Border.all(
+          color: ok
+              ? greenActive.withOpacity(0.4)
+              : orangeAccent.withOpacity(0.55),
+        ),
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 17,
-            backgroundColor: ok ? const Color(0xFFECFDF5) : const Color(0xFFFFF3E0),
+            backgroundColor: ok
+                ? const Color(0xFFECFDF5)
+                : const Color(0xFFFFF3E0),
             child: Icon(icon, size: 18, color: ok ? greenActive : orangeAccent),
           ),
           const SizedBox(width: 10),
@@ -3045,8 +3582,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: navyDark)),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w900,
+                    color: navyDark,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
               ],
             ),
           ),
@@ -3058,10 +3608,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               minimumSize: Size.zero,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
             ),
             onPressed: onTap,
-            child: Text(actionLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+            child: Text(
+              actionLabel,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -3071,20 +3626,27 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Widget _buildHudQuickBar(PlatformConfig activePlatform) {
     final cloud = RidovexaCloudService.instance;
     if (!cloud.floatingHudEnabled) return const SizedBox.shrink();
-    final needsHealth = cloud.oemGuideEnabled && (!_batteryIgnored || !_accessibilityEnabled);
+    final needsHealth =
+        cloud.oemGuideEnabled && (!_batteryIgnored || !_accessibilityEnabled);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _hudRunning ? greenActive.withOpacity(0.55) : const Color(0xFFE7E5DF)),
+        border: Border.all(
+          color: _hudRunning
+              ? greenActive.withOpacity(0.55)
+              : const Color(0xFFE7E5DF),
+        ),
       ),
       child: Row(
         children: [
           Icon(
             Icons.layers_rounded,
             size: 18,
-            color: _hudRunning ? (_hudPaused ? orangeAccent : greenActive) : navyDark,
+            color: _hudRunning
+                ? (_hudPaused ? orangeAccent : greenActive)
+                : navyDark,
           ),
           const SizedBox(width: 7),
           Expanded(
@@ -3093,11 +3655,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               children: [
                 Text(
                   _hudRunning
-                      ? (_hudPaused ? 'Floating HUD Paused' : 'Floating HUD Live')
+                      ? (_hudPaused
+                            ? 'Floating HUD Paused'
+                            : 'Floating HUD Live')
                       : 'Floating Control Bar',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.3, fontWeight: FontWeight.w900, color: navyDark),
+                  style: const TextStyle(
+                    fontSize: 11.3,
+                    fontWeight: FontWeight.w900,
+                    color: navyDark,
+                  ),
                 ),
                 Text(
                   _hudRunning
@@ -3105,7 +3673,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       : 'Quick pause/launch overlay over ${activePlatform.keyName.toUpperCase()}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 9.8, color: Color(0xFF6B7280)),
+                  style: const TextStyle(
+                    fontSize: 9.8,
+                    color: Color(0xFF6B7280),
+                  ),
                 ),
               ],
             ),
@@ -3116,7 +3687,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               padding: EdgeInsets.zero,
               onPressed: _showPhoneHealthSheet,
-              icon: const Icon(Icons.health_and_safety_rounded, color: orangeAccent, size: 19),
+              icon: const Icon(
+                Icons.health_and_safety_rounded,
+                color: orangeAccent,
+                size: 19,
+              ),
             ),
             const SizedBox(width: 2),
           ],
@@ -3135,7 +3710,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ),
                 child: Text(
                   _hudPaused ? '▶ Resume' : '⏸ Pause',
-                  style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
             ),
@@ -3148,21 +3727,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   color: const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Text('Hide', style: TextStyle(color: navyDark, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                child: const Text(
+                  'Hide',
+                  style: TextStyle(
+                    color: navyDark,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ),
           ] else
             GestureDetector(
               onTap: () => _toggleFloatingHud(true),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5.5,
+                ),
                 decoration: BoxDecoration(
                   color: navyDark,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: const Text(
                   '⚡ Open HUD',
-                  style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ),
@@ -3174,7 +3767,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Future<void> _loadAllSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final savedLang = prefs.getString('selected_lang') ?? 'en';
-    final appsRaw = prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber';
+    final appsRaw =
+        prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber';
     final loadedApps = appsRaw
         .split(',')
         .map((e) => e.trim())
@@ -3183,34 +3777,87 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final loadedVehicle = prefs.getString('selected_vehicle') ?? '2w';
     final loadedCity = (prefs.getString('selected_city') ?? '').trim();
     final remoteCity = RidovexaCloudService.instance.driverCity;
+    final goHomeOn = prefs.getBool('go_home_mode_active') ?? false;
+    final homeName = (prefs.getString('home_area_name') ?? '').trim();
+    final homeLat = double.tryParse(prefs.getString('home_area_lat') ?? '');
+    final homeLng = double.tryParse(prefs.getString('home_area_lng') ?? '');
+    final homeRad =
+        double.tryParse(prefs.getString('home_radius_km') ?? '5.0') ?? 5.0;
+    final homeExp = (prefs.getString('home_expanded_areas') ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final homeExt = (prefs.getString('home_extra_tokens') ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
 
     setState(() {
       _lang = savedLang;
-      _selectedAppKeys = loadedApps.isEmpty ? {'porter', 'rapido', 'ola', 'uber'} : loadedApps;
+      _selectedAppKeys = loadedApps.isEmpty
+          ? {'porter', 'rapido', 'ola', 'uber'}
+          : loadedApps;
       _selectedVehicleId = loadedVehicle;
       _selectedCity = loadedCity.isNotEmpty ? loadedCity : remoteCity;
+      _goHomeModeActive = goHomeOn;
+      _homeAreaName = homeName;
+      _homeAreaLat = homeLat;
+      _homeAreaLng = homeLng;
+      _homeRadiusKm = homeRad;
+      _homeExpandedAreas = homeExp;
+      _homeExtraTokens = homeExt;
 
       for (final p in _allPlatforms) {
+        _extraTokenCache['${p.keyName}_pickup_extra_tokens'] =
+            (prefs.getString('${p.keyName}_pickup_extra_tokens') ?? '')
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+        _extraTokenCache['${p.keyName}_drop_extra_tokens'] =
+            (prefs.getString('${p.keyName}_drop_extra_tokens') ?? '')
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
         p.enabled = prefs.getBool('${p.keyName}_enabled') ?? false;
-        p.minFareEnabled = prefs.getBool('${p.keyName}_min_fare_enabled') ?? true;
+        p.minFareEnabled =
+            prefs.getBool('${p.keyName}_min_fare_enabled') ?? true;
         p.minFare = prefs.getString('${p.keyName}_min_fare') ?? '50';
         p.pickupEnabled = prefs.getBool('${p.keyName}_pickup_enabled') ?? false;
-        p.maxPickupKm = double.tryParse(prefs.getString('${p.keyName}_max_pickup') ?? '3.0') ?? 3.0;
-        p.dropRangeEnabled = prefs.getBool('${p.keyName}_drop_range_enabled') ?? false;
-        p.maxDropKm = double.tryParse(prefs.getString('${p.keyName}_max_drop') ?? '15.0') ?? 15.0;
-        p.pickupLocEnabled = prefs.getBool('${p.keyName}_pickup_loc_enabled') ?? false;
-        p.pickupLocations = prefs.getString('${p.keyName}_pickup_locations') ?? '';
-        p.dropLocEnabled = prefs.getBool('${p.keyName}_drop_loc_enabled') ?? false;
+        p.maxPickupKm =
+            double.tryParse(
+              prefs.getString('${p.keyName}_max_pickup') ?? '3.0',
+            ) ??
+            3.0;
+        p.dropRangeEnabled =
+            prefs.getBool('${p.keyName}_drop_range_enabled') ?? false;
+        p.maxDropKm =
+            double.tryParse(
+              prefs.getString('${p.keyName}_max_drop') ?? '15.0',
+            ) ??
+            15.0;
+        p.pickupLocEnabled =
+            prefs.getBool('${p.keyName}_pickup_loc_enabled') ?? false;
+        p.pickupLocations =
+            prefs.getString('${p.keyName}_pickup_locations') ?? '';
+        p.dropLocEnabled =
+            prefs.getBool('${p.keyName}_drop_loc_enabled') ?? false;
         p.dropLocations = prefs.getString('${p.keyName}_drop_locations') ?? '';
         p.swipeSpeed = prefs.getString('${p.keyName}_swipe_speed') ?? 'QUICK';
         p.packageName = prefs.getString('${p.keyName}_pkg') ?? p.defaultPkg;
 
         p.subFilters = _buildSubFilterMeta(p.keyName, _selectedVehicleId);
         for (int i = 0; i < p.subFilters.length; i++) {
-          p.subFilters[i].enabled = prefs.getBool('${p.keyName}_sub_$i') ?? true;
+          p.subFilters[i].enabled =
+              prefs.getBool('${p.keyName}_sub_$i') ?? true;
         }
 
-        if (p.keyName == 'porter' && (p.pickupLocEnabled || p.dropLocEnabled) && p.minFareEnabled) {
+        if (p.keyName == 'porter' &&
+            (p.pickupLocEnabled || p.dropLocEnabled) &&
+            p.minFareEnabled) {
           p.minFareEnabled = false;
           prefs.setBool('${p.keyName}_min_fare_enabled', false);
         }
@@ -3232,7 +3879,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Future<void> _syncSubCounts(SharedPreferences prefs) async {
     for (final p in _allPlatforms) {
-      await prefs.setString('${p.keyName}_sub_count', p.subFilters.length.toString());
+      await prefs.setString(
+        '${p.keyName}_sub_count',
+        p.subFilters.length.toString(),
+      );
       for (int i = 0; i < p.subFilters.length; i++) {
         await prefs.setBool('${p.keyName}_sub_$i', p.subFilters[i].enabled);
       }
@@ -3242,7 +3892,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Future<void> _refreshLiveStats() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final accepted = int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
+    final accepted =
+        int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
     final rawLogs = prefs.getString('activity_logs') ?? '[]';
     final rawOrders = prefs.getString('accepted_orders') ?? '[]';
     List<String> parsedLogs = [];
@@ -3253,7 +3904,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     try {
       final dec = jsonDecode(rawOrders);
       if (dec is List) {
-        parsedOrders = dec.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        parsedOrders = dec
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
       }
     } catch (_) {}
 
@@ -3270,18 +3924,47 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('${p.keyName}_enabled', p.enabled);
     await prefs.setBool('${p.keyName}_min_fare_enabled', p.minFareEnabled);
-    await prefs.setString('${p.keyName}_min_fare', p.minFare.trim().isEmpty ? '50' : p.minFare.trim());
+    await prefs.setString(
+      '${p.keyName}_min_fare',
+      p.minFare.trim().isEmpty ? '50' : p.minFare.trim(),
+    );
     await prefs.setBool('${p.keyName}_pickup_enabled', p.pickupEnabled);
-    await prefs.setString('${p.keyName}_max_pickup', p.maxPickupKm.toStringAsFixed(1));
+    await prefs.setString(
+      '${p.keyName}_max_pickup',
+      p.maxPickupKm.toStringAsFixed(1),
+    );
     await prefs.setBool('${p.keyName}_drop_range_enabled', p.dropRangeEnabled);
-    await prefs.setString('${p.keyName}_max_drop', p.maxDropKm.toStringAsFixed(1));
+    await prefs.setString(
+      '${p.keyName}_max_drop',
+      p.maxDropKm.toStringAsFixed(1),
+    );
     await prefs.setBool('${p.keyName}_pickup_loc_enabled', p.pickupLocEnabled);
-    await prefs.setString('${p.keyName}_pickup_locations', p.pickupLocations.trim());
+    await prefs.setString(
+      '${p.keyName}_pickup_locations',
+      p.pickupLocations.trim(),
+    );
+    if (p.pickupLocations.trim().isEmpty) {
+      await prefs.remove('${p.keyName}_pickup_extra_tokens');
+      _extraTokenCache['${p.keyName}_pickup_extra_tokens'] = [];
+    }
     await prefs.setBool('${p.keyName}_drop_loc_enabled', p.dropLocEnabled);
-    await prefs.setString('${p.keyName}_drop_locations', p.dropLocations.trim());
+    await prefs.setString(
+      '${p.keyName}_drop_locations',
+      p.dropLocations.trim(),
+    );
+    if (p.dropLocations.trim().isEmpty) {
+      await prefs.remove('${p.keyName}_drop_extra_tokens');
+      _extraTokenCache['${p.keyName}_drop_extra_tokens'] = [];
+    }
     await prefs.setString('${p.keyName}_swipe_speed', p.swipeSpeed);
-    await prefs.setString('${p.keyName}_pkg', p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim());
-    await prefs.setString('${p.keyName}_sub_count', p.subFilters.length.toString());
+    await prefs.setString(
+      '${p.keyName}_pkg',
+      p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim(),
+    );
+    await prefs.setString(
+      '${p.keyName}_sub_count',
+      p.subFilters.length.toString(),
+    );
 
     for (int i = 0; i < p.subFilters.length; i++) {
       await prefs.setBool('${p.keyName}_sub_$i', p.subFilters[i].enabled);
@@ -3351,7 +4034,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxH),
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + (bottomPad > 0 ? 4 : 0)),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                20 + (bottomPad > 0 ? 4 : 0),
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3376,7 +4064,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           color: navyDark,
                           borderRadius: BorderRadius.circular(11),
                         ),
-                        child: const Icon(Icons.translate_rounded, color: orangeAccent, size: 22),
+                        child: const Icon(
+                          Icons.translate_rounded,
+                          color: orangeAccent,
+                          size: 22,
+                        ),
                       ),
                       const SizedBox(width: 11),
                       Expanded(
@@ -3393,7 +4085,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             ),
                             Text(
                               AppLang.tr(_lang, 'choose_lang_sub'),
-                              style: const TextStyle(fontSize: 11.2, color: Color(0xFF5E6D82)),
+                              style: const TextStyle(
+                                fontSize: 11.2,
+                                color: Color(0xFF5E6D82),
+                              ),
                             ),
                           ],
                         ),
@@ -3412,12 +4107,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 160),
                         margin: const EdgeInsets.only(bottom: 9),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
                         decoration: BoxDecoration(
                           color: isSelected ? navyDark : bgCream,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: isSelected ? orangeAccent : const Color(0xFFE2DFD7),
+                            color: isSelected
+                                ? orangeAccent
+                                : const Color(0xFFE2DFD7),
                             width: isSelected ? 1.6 : 1.0,
                           ),
                         ),
@@ -3450,23 +4150,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
-                                      color: isSelected ? Colors.white : navyDark,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : navyDark,
                                     ),
                                   ),
                                   Text(
                                     item['english']!,
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: isSelected ? Colors.white70 : const Color(0xFF5E6D82),
+                                      color: isSelected
+                                          ? Colors.white70
+                                          : const Color(0xFF5E6D82),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             if (isSelected)
-                              const Icon(Icons.check_circle_rounded, color: orangeAccent, size: 24)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                color: orangeAccent,
+                                size: 24,
+                              )
                             else
-                              Icon(Icons.radio_button_unchecked_rounded, color: Colors.grey.shade400, size: 22),
+                              Icon(
+                                Icons.radio_button_unchecked_rounded,
+                                color: Colors.grey.shade400,
+                                size: 22,
+                              ),
                           ],
                         ),
                       ),
@@ -3485,7 +4197,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final cloud = RidovexaCloudService.instance;
     final tempApps = Set<String>.from(_selectedAppKeys);
     String tempVehicle = _selectedVehicleId;
-    final existingCity = cloud.driverCity.isNotEmpty ? cloud.driverCity : _selectedCity;
+    final existingCity = cloud.driverCity.isNotEmpty
+        ? cloud.driverCity
+        : _selectedCity;
     final cityOptions = List<String>.from(cloud.cities);
     if (existingCity.isNotEmpty && !cityOptions.contains(existingCity)) {
       cityOptions.insert(0, existingCity);
@@ -3501,8 +4215,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           builder: (ctx, setDialogState) {
             return Dialog(
               backgroundColor: Colors.white,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 20,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                 child: Column(
@@ -3527,7 +4246,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                               Text(
                                 AppLang.tr(_lang, 'setup_sub'),
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF5E6D82)),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF5E6D82),
+                                ),
                               ),
                             ],
                           ),
@@ -3545,7 +4267,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                     const SizedBox(height: 7),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: bgCream,
                         borderRadius: BorderRadius.circular(13),
@@ -3556,11 +4281,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
-                          value: (tempCity != null && cityOptions.contains(tempCity)) ? tempCity : null,
+                          value:
+                              (tempCity != null &&
+                                  cityOptions.contains(tempCity))
+                              ? tempCity
+                              : null,
                           isExpanded: true,
                           hint: Row(
                             children: [
-                              const Icon(Icons.location_on_outlined, color: orangeAccent, size: 19),
+                              const Icon(
+                                Icons.location_on_outlined,
+                                color: orangeAccent,
+                                size: 19,
+                              ),
                               const SizedBox(width: 8),
                               Text(
                                 AppLang.tr(_lang, 'select_city_hint'),
@@ -3572,7 +4305,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ],
                           ),
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: orangeAccent, size: 26),
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: orangeAccent,
+                            size: 26,
+                          ),
                           dropdownColor: Colors.white,
                           borderRadius: BorderRadius.circular(14),
                           items: cityOptions.map((city) {
@@ -3580,7 +4317,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               value: city,
                               child: Row(
                                 children: [
-                                  const Icon(Icons.location_city_rounded, color: navyDark, size: 18),
+                                  const Icon(
+                                    Icons.location_city_rounded,
+                                    color: navyDark,
+                                    size: 18,
+                                  ),
                                   const SizedBox(width: 9),
                                   Expanded(
                                     child: Text(
@@ -3612,7 +4353,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         padding: const EdgeInsets.only(top: 5, left: 4),
                         child: Text(
                           cityError!,
-                          style: const TextStyle(color: Colors.red, fontSize: 11.5, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     const SizedBox(height: 12),
@@ -3640,18 +4385,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 160),
                           margin: const EdgeInsets.only(bottom: 7),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
-                            color: isChecked ? navyDark.withOpacity(0.06) : bgCream,
+                            color: isChecked
+                                ? navyDark.withOpacity(0.06)
+                                : bgCream,
                             borderRadius: BorderRadius.circular(13),
                             border: Border.all(
-                              color: isChecked ? orangeAccent : const Color(0xFFE2DFD7),
+                              color: isChecked
+                                  ? orangeAccent
+                                  : const Color(0xFFE2DFD7),
                               width: isChecked ? 1.5 : 1,
                             ),
                           ),
                           child: Row(
                             children: [
-                              _buildPlatformGlyph(p, isSelected: false, size: 22),
+                              _buildPlatformGlyph(
+                                p,
+                                isSelected: false,
+                                size: 22,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
@@ -3679,15 +4435,23 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 width: 23,
                                 height: 23,
                                 decoration: BoxDecoration(
-                                  color: isChecked ? orangeAccent : Colors.white,
+                                  color: isChecked
+                                      ? orangeAccent
+                                      : Colors.white,
                                   borderRadius: BorderRadius.circular(7),
                                   border: Border.all(
-                                    color: isChecked ? orangeAccent : Colors.grey.shade400,
+                                    color: isChecked
+                                        ? orangeAccent
+                                        : Colors.grey.shade400,
                                     width: 1.5,
                                   ),
                                 ),
                                 child: isChecked
-                                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      )
                                     : null,
                               ),
                             ],
@@ -3706,7 +4470,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                     const SizedBox(height: 7),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: bgCream,
                         borderRadius: BorderRadius.circular(13),
@@ -3716,7 +4483,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         child: DropdownButton<String>(
                           value: tempVehicle,
                           isExpanded: true,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: orangeAccent, size: 26),
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: orangeAccent,
+                            size: 26,
+                          ),
                           dropdownColor: Colors.white,
                           borderRadius: BorderRadius.circular(14),
                           items: allVehicleCategories.map((v) {
@@ -3728,8 +4499,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   const SizedBox(width: 9),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         Text(
                                           AppLang.vehicleLabel(_lang, v.id),
@@ -3771,11 +4544,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         style: ElevatedButton.styleFrom(
                           backgroundColor: orangeAccent,
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                           elevation: 2,
                         ),
                         onPressed: () async {
-                          if (cityOptions.isNotEmpty && (tempCity == null || tempCity!.trim().isEmpty)) {
+                          if (cityOptions.isNotEmpty &&
+                              (tempCity == null || tempCity!.trim().isEmpty)) {
                             setDialogState(() {
                               cityError = AppLang.tr(_lang, 'select_city_hint');
                             });
@@ -3791,7 +4567,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         icon: const Icon(Icons.check_circle_rounded, size: 20),
                         label: Text(
                           AppLang.tr(_lang, 'setup_save'),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
@@ -3838,7 +4617,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          const Icon(Icons.bolt_rounded, color: orangeAccent, size: 24),
+                          const Icon(
+                            Icons.bolt_rounded,
+                            color: orangeAccent,
+                            size: 24,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -3858,10 +4641,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               Navigator.pop(ctx);
                               _showOnboardingSetupPopup(isFirstTime: false);
                             },
-                            icon: const Icon(Icons.edit_rounded, size: 16, color: orangeAccent),
+                            icon: const Icon(
+                              Icons.edit_rounded,
+                              size: 16,
+                              color: orangeAccent,
+                            ),
                             label: Text(
                               AppLang.tr(_lang, 'change_btn'),
-                              style: const TextStyle(color: orangeAccent, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                color: orangeAccent,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ],
@@ -3873,14 +4663,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             : AppLang.tr(_lang, 'tap_mode');
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
                           decoration: BoxDecoration(
                             color: bgCream,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Row(
                             children: [
-                              _buildPlatformGlyph(p, isSelected: false, size: 22),
+                              _buildPlatformGlyph(
+                                p,
+                                isSelected: false,
+                                size: 22,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
@@ -3900,13 +4697,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       modeText,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: Colors.grey.shade600,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                               _CustomPillSwitch(
-                                value: RidovexaCloudService.instance.canUseAutoAccept && p.enabled,
+                                value:
+                                    RidovexaCloudService
+                                        .instance
+                                        .canUseAutoAccept &&
+                                    p.enabled,
                                 onChanged: (val) => _handlePlatformToggle(
                                   p,
                                   val,
@@ -3920,7 +4724,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   _launchDriverApp(p);
                                 },
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: navyDark,
                                     borderRadius: BorderRadius.circular(10),
@@ -3928,7 +4735,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.open_in_new_rounded, color: orangeAccent, size: 13.5),
+                                      const Icon(
+                                        Icons.open_in_new_rounded,
+                                        color: orangeAccent,
+                                        size: 13.5,
+                                      ),
                                       const SizedBox(width: 4),
                                       Text(
                                         AppLang.tr(_lang, 'open_btn'),
@@ -3991,7 +4802,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   const _RidovexaLogoBadge(size: 72),
                   const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: accentColor.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(20),
@@ -4190,17 +5004,27 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           await cloud.fetchNotifications();
                           if (ctx.mounted) setSheetState(() {});
                         },
-                        icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: navyDark,
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: () {
                           Navigator.of(sheetCtx).pop();
                           if (mounted) setState(() => _bottomNavIdx = 2);
                         },
-                        icon: const Icon(Icons.receipt_long_rounded, size: 16, color: orangeAccent),
+                        icon: const Icon(
+                          Icons.receipt_long_rounded,
+                          size: 16,
+                          color: orangeAccent,
+                        ),
                         label: const Text(
                           'Logs',
-                          style: TextStyle(color: navyDark, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            color: navyDark,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
@@ -4209,11 +5033,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   Flexible(
                     child: items.isEmpty
                         ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 28,
+                              horizontal: 16,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: const [
-                                Icon(Icons.notifications_none_rounded, size: 42, color: Color(0xFF9CA3AF)),
+                                Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: 42,
+                                  color: Color(0xFF9CA3AF),
+                                ),
                                 SizedBox(height: 8),
                                 Text(
                                   'No alerts or broadcasts yet',
@@ -4227,7 +5058,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 Text(
                                   'Admin notices and version alerts will appear here automatically.',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF6B7280),
+                                  ),
                                 ),
                               ],
                             ),
@@ -4235,12 +5069,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         : ListView.separated(
                             shrinkWrap: true,
                             itemCount: items.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
                             itemBuilder: (_, idx) {
                               final n = items[idx];
-                              final timeLabel = _formatAlertTime(n['created_at']);
-                              final actionType = (n['action_type'] ?? 'none').toString().trim();
-                              final actionLabel = _notificationActionLabel(actionType);
+                              final timeLabel = _formatAlertTime(
+                                n['created_at'],
+                              );
+                              final actionType = (n['action_type'] ?? 'none')
+                                  .toString()
+                                  .trim();
+                              final actionLabel = _notificationActionLabel(
+                                actionType,
+                              );
                               return GestureDetector(
                                 onTap: actionLabel.isEmpty
                                     ? null
@@ -4260,13 +5101,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                     ),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              (n['title'] ?? 'RIDOVEXA Alert').toString(),
+                                              (n['title'] ?? 'RIDOVEXA Alert')
+                                                  .toString(),
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 13.5,
@@ -4285,7 +5128,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                             ),
                                         ],
                                       ),
-                                      if ((n['body'] ?? '').toString().trim().isNotEmpty) ...[
+                                      if ((n['body'] ?? '')
+                                          .toString()
+                                          .trim()
+                                          .isNotEmpty) ...[
                                         const SizedBox(height: 4),
                                         Text(
                                           n['body'].toString(),
@@ -4299,10 +5145,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       if (actionLabel.isNotEmpty) ...[
                                         const SizedBox(height: 8),
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
                                           decoration: BoxDecoration(
-                                            color: orangeAccent.withOpacity(0.12),
-                                            borderRadius: BorderRadius.circular(8),
+                                            color: orangeAccent.withOpacity(
+                                              0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
                                           ),
                                           child: Text(
                                             actionLabel,
@@ -4344,11 +5197,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             style: ElevatedButton.styleFrom(
               backgroundColor: navyDark,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () => cloud.refreshBootstrap(),
-            icon: const Icon(Icons.refresh_rounded, color: orangeAccent, size: 18),
-            label: const Text('Retry Connection', style: TextStyle(fontWeight: FontWeight.w800)),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: orangeAccent,
+              size: 18,
+            ),
+            label: const Text(
+              'Retry Connection',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       );
@@ -4365,11 +5227,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             style: ElevatedButton.styleFrom(
               backgroundColor: navyDark,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () => cloud.refreshBootstrap(),
-            icon: const Icon(Icons.refresh_rounded, color: orangeAccent, size: 18),
-            label: const Text('Refresh Status', style: TextStyle(fontWeight: FontWeight.w800)),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: orangeAccent,
+              size: 18,
+            ),
+            label: const Text(
+              'Refresh Status',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
           OutlinedButton.icon(
             onPressed: _showSupportTicketsSheet,
@@ -4380,7 +5251,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             onPressed: _showNotificationsSheet,
             icon: const Icon(Icons.notifications_active_rounded, size: 18),
             label: Text(
-              cloud.unreadNotifCount > 0 ? 'Alerts (${cloud.unreadNotifCount} New)' : 'View Alerts',
+              cloud.unreadNotifCount > 0
+                  ? 'Alerts (${cloud.unreadNotifCount} New)'
+                  : 'View Alerts',
             ),
           ),
           OutlinedButton(
@@ -4458,10 +5331,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 const FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: _RidovexaWordmark(
-                    fontSize: 17.5,
-                    letterSpacing: 0.6,
-                  ),
+                  child: _RidovexaWordmark(fontSize: 17.5, letterSpacing: 0.6),
                 ),
                 Text(
                   '$selectedNames (${AppLang.vehicleShort(_lang, _selectedVehicleId)})',
@@ -4490,7 +5360,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           const SizedBox(width: 5),
           _HeaderIconButton(
             icon: Icons.notifications_rounded,
-            showBadgeDot: cloud.unreadNotifCount > 0 || cloud.notifications.isNotEmpty,
+            showBadgeDot:
+                cloud.unreadNotifCount > 0 || cloud.notifications.isNotEmpty,
             onTap: _showNotificationsSheet,
           ),
         ],
@@ -4509,7 +5380,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       physics: const ClampingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
       children: [
-        _LiveAutomationHeroBanner(vehicleInfo: _currentVehicleInfo, lang: _lang),
+        _LiveAutomationHeroBanner(
+          vehicleInfo: _currentVehicleInfo,
+          lang: _lang,
+        ),
         if ((cloud.sessionReplacedNotice ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
@@ -4522,7 +5396,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.phonelink_lock_rounded, color: Color(0xFFB91C1C), size: 20),
+                const Icon(
+                  Icons.phonelink_lock_rounded,
+                  color: Color(0xFFB91C1C),
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -4530,20 +5408,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     children: [
                       const Text(
                         'Single-Device Lock Alert',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF991B1B)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF991B1B),
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         cloud.sessionReplacedNotice!,
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF7F1D1D), height: 1.3),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF7F1D1D),
+                          height: 1.3,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 IconButton(
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFF991B1B)),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 17,
+                    color: Color(0xFF991B1B),
+                  ),
                   onPressed: () {
                     cloud.sessionReplacedNotice = null;
                     setState(() {});
@@ -4568,7 +5461,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.system_update_rounded, color: orangeAccent, size: 20),
+                  const Icon(
+                    Icons.system_update_rounded,
+                    color: orangeAccent,
+                    size: 20,
+                  ),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
@@ -4677,7 +5574,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   ),
                   const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: orangeAccent,
                       borderRadius: BorderRadius.circular(10),
@@ -4706,7 +5606,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
-                color: cloud.isNearExpiry ? const Color(0xFFFFF8E1) : const Color(0xFFECFDF5),
+                color: cloud.isNearExpiry
+                    ? const Color(0xFFFFF8E1)
+                    : const Color(0xFFECFDF5),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: cloud.isNearExpiry
@@ -4720,7 +5622,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   Row(
                     children: [
                       Icon(
-                        cloud.isNearExpiry ? Icons.warning_amber_rounded : Icons.timer_rounded,
+                        cloud.isNearExpiry
+                            ? Icons.warning_amber_rounded
+                            : Icons.timer_rounded,
                         color: cloud.isNearExpiry ? orangeAccent : greenActive,
                         size: 18,
                       ),
@@ -4733,20 +5637,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           style: TextStyle(
                             fontSize: 11.8,
                             fontWeight: FontWeight.w900,
-                            color: cloud.isNearExpiry ? const Color(0xFFB45309) : navyDark,
+                            color: cloud.isNearExpiry
+                                ? const Color(0xFFB45309)
+                                : navyDark,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3.5,
+                        ),
                         decoration: BoxDecoration(
                           color: cloud.isNearExpiry ? orangeAccent : navyDark,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           cloud.isNearExpiry ? 'Renew Plans' : 'Details',
-                          style: const TextStyle(color: Colors.white, fontSize: 10.2, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.2,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
@@ -4754,7 +5667,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   const SizedBox(height: 3),
                   Text(
                     '${cloud.planDisplayOrigin} • Expires: ${cloud.formattedExpiryDateTime}',
-                    style: const TextStyle(fontSize: 10.4, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
+                    style: const TextStyle(
+                      fontSize: 10.4,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF4B5563),
+                    ),
                   ),
                 ],
               ),
@@ -4768,6 +5685,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         const SizedBox(height: 8),
         _buildHudQuickBar(activePlatform),
         if (cloud.floatingHudEnabled) const SizedBox(height: 8),
+        _buildSmartMobilityToolsBar(cloud),
+        if (cloud.goHomeEnabled || cloud.hotspotFinderEnabled)
+          const SizedBox(height: 8),
         _buildQuickLaunchAppsCard(),
         const SizedBox(height: 8),
         _buildPlatformTabsRow(visible, safeIdx),
@@ -4787,15 +5707,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         : (_accessibilityEnabled ? greenActive : const Color(0xFFD9383A));
     final badgeBorder = !hasPlan
         ? const Color(0xFFFFD180)
-        : (_accessibilityEnabled ? const Color(0xFF81E07A) : const Color(0xFFFF8A80));
+        : (_accessibilityEnabled
+              ? const Color(0xFF81E07A)
+              : const Color(0xFFFF8A80));
     final badgeText = !hasPlan
         ? 'LOCKED'
-        : (_accessibilityEnabled ? AppLang.tr(_lang, 'active_badge') : AppLang.tr(_lang, 'enable_badge'));
+        : (_accessibilityEnabled
+              ? AppLang.tr(_lang, 'active_badge')
+              : AppLang.tr(_lang, 'enable_badge'));
 
     return GestureDetector(
       onTap: () {
         if (!hasPlan) {
-          _promptPlanRequired('Activate a plan first to use Auto Accept Accessibility Service.');
+          _promptPlanRequired(
+            'Activate a plan first to use Auto Accept Accessibility Service.',
+          );
           return;
         }
         _channel.invokeMethod('openAccessibilitySettings');
@@ -4850,8 +5776,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     !hasPlan
                         ? 'Plan inactive/expired — Auto Accept service paused'
                         : (_accessibilityEnabled
-                            ? AppLang.tr(_lang, 'acc_active_sub')
-                            : AppLang.tr(_lang, 'acc_inactive_sub')),
+                              ? AppLang.tr(_lang, 'acc_active_sub')
+                              : AppLang.tr(_lang, 'acc_inactive_sub')),
                     style: const TextStyle(
                       color: Colors.white70,
                       fontSize: 10.5,
@@ -4862,14 +5788,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
             const SizedBox(width: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5.5,
+              ),
               decoration: BoxDecoration(
                 color: badgeColor,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: badgeBorder,
-                  width: 1.2,
-                ),
+                border: Border.all(color: badgeBorder, width: 1.2),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -4877,7 +5803,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   Icon(
                     !hasPlan
                         ? Icons.lock_rounded
-                        : (_accessibilityEnabled ? Icons.check_circle : Icons.error_outline),
+                        : (_accessibilityEnabled
+                              ? Icons.check_circle
+                              : Icons.error_outline),
                     color: Colors.white,
                     size: 14,
                   ),
@@ -4900,6 +5828,579 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
+  Future<void> _setGoHomeActive(bool nextVal) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('go_home_mode_active', nextVal);
+    if (mounted) {
+      setState(() => _goHomeModeActive = nextVal);
+    }
+  }
+
+  Widget _buildSmartMobilityToolsBar(RidovexaCloudService cloud) {
+    final showHome = cloud.goHomeEnabled;
+    final showHotspot = cloud.hotspotFinderEnabled;
+    if (!showHome && !showHotspot) return const SizedBox.shrink();
+
+    final homeActive = showHome && cloud.canUseAutoAccept && _goHomeModeActive;
+    final hasHome = _homeAreaName.isNotEmpty || _homeExpandedAreas.isNotEmpty;
+    final radStr = _homeRadiusKm % 1 == 0
+        ? '${_homeRadiusKm.toInt()}km'
+        : '${_homeRadiusKm.toStringAsFixed(1)}km';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showHome)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: homeActive ? const Color(0xFFECFDF5) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: homeActive
+                    ? const Color(0xFF10B981)
+                    : const Color(0xFFE7E5DF),
+                width: homeActive ? 1.4 : 1.0,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: homeActive
+                            ? const Color(0xFFD1FAE5)
+                            : const Color(0xFFFFF3E0),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(
+                        Icons.home_work_rounded,
+                        size: 18,
+                        color: homeActive
+                            ? const Color(0xFF047857)
+                            : orangeAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            homeActive
+                                ? '🏠 Go-Home Mode ACTIVE'
+                                : '🏠 Go-Home Mode (Ghar Wapsi)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.6,
+                              fontWeight: FontWeight.w900,
+                              color: homeActive
+                                  ? const Color(0xFF065F46)
+                                  : navyDark,
+                            ),
+                          ),
+                          Text(
+                            hasHome
+                                ? 'Home: ${_homeAreaName.isNotEmpty ? _homeAreaName : _homeExpandedAreas.first} (${_homeExpandedAreas.length} areas • $radStr)'
+                                : 'Tap Set Home to pick Ghar ka area + nearby radius',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.2,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4B5563),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => _showPorterAreaPickerDialog(
+                        platform: _allPlatforms.first,
+                        title: '🏠 Set Home Area & Radius',
+                        controller: null,
+                        onChanged: (_) {},
+                        isHomeMode: true,
+                      ),
+                      child: Text(
+                        hasHome ? 'Edit' : 'Set Home',
+                        style: const TextStyle(
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.w900,
+                          color: orangeAccent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    _CustomPillSwitch(
+                      value: homeActive,
+                      onChanged: (val) => _handleGuardedSwitch(val, () async {
+                        if (val && !hasHome) {
+                          await _showPorterAreaPickerDialog(
+                            platform: _allPlatforms.first,
+                            title: '🏠 Set Home Area & Radius',
+                            controller: null,
+                            onChanged: (_) {},
+                            isHomeMode: true,
+                          );
+                          return;
+                        }
+                        await _setGoHomeActive(val);
+                      }),
+                    ),
+                  ],
+                ),
+                if (homeActive) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    'Sirf Ghar ke $radStr aas-paas Drop wale orders accept honge (sabhi apps par).',
+                    style: const TextStyle(
+                      fontSize: 10.2,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF047857),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        if (showHome && showHotspot) const SizedBox(height: 6),
+        if (showHotspot)
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _showDemandHotspotsSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE7E5DF)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.explore_rounded,
+                      size: 18,
+                      color: Color(0xFF1D4ED8),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '📍 Demand Hotspots ("Kahan Khade Rahein")',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.4,
+                            fontWeight: FontWeight.w900,
+                            color: navyDark,
+                          ),
+                        ),
+                        Text(
+                          'High-order IT Parks, Malls & Metro hubs • 1-Tap Maps Navigate',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.1,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF4B5563),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: orangeAccent,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _showDemandHotspotsSheet() async {
+    final cloud = RidovexaCloudService.instance;
+    final searchCtrl = TextEditingController();
+    Timer? debounce;
+    bool loading = true;
+    bool searching = false;
+    String? errMsg;
+    List<Map<String, dynamic>> hotspots = [];
+    List<Map<String, dynamic>> suggestions = [];
+    String activeCenterLabel = _homeAreaName.isNotEmpty
+        ? _homeAreaName
+        : (_selectedCity.isNotEmpty ? _selectedCity : 'Bengaluru');
+    double? activeLat = _homeAreaLat;
+    double? activeLng = _homeAreaLng;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sCtx) {
+        bool didInit = false;
+        return StatefulBuilder(
+          builder: (ctx, setS) {
+            Future<void> loadHotspots({
+              double? lat,
+              double? lng,
+              String? label,
+            }) async {
+              setS(() {
+                loading = true;
+                errMsg = null;
+                suggestions = [];
+                if (label != null && label.isNotEmpty)
+                  activeCenterLabel = label;
+              });
+              final res = await cloud.fetchDemandHotspots(
+                lat: lat,
+                lng: lng,
+                radiusKm: 8,
+              );
+              if (!sCtx.mounted) return;
+              if (res['ok'] == true && res['hotspots'] is List) {
+                final list = (res['hotspots'] as List)
+                    .whereType<Map>()
+                    .map((e) => Map<String, dynamic>.from(e))
+                    .toList();
+                setS(() {
+                  loading = false;
+                  hotspots = list;
+                });
+              } else {
+                setS(() {
+                  loading = false;
+                  errMsg = (res['error'] ?? 'Could not load demand hotspots')
+                      .toString();
+                });
+              }
+            }
+
+            if (!didInit) {
+              didInit = true;
+              Future.microtask(
+                () => loadHotspots(
+                  lat: activeLat,
+                  lng: activeLng,
+                  label: activeCenterLabel,
+                ),
+              );
+            }
+
+            final mq = MediaQuery.of(ctx);
+            return Container(
+              constraints: BoxConstraints(maxHeight: mq.size.height * 0.88),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                14 + math.max(mq.viewInsets.bottom, mq.padding.bottom),
+              ),
+              decoration: const BoxDecoration(
+                color: bgCream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD1D5DB),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        color: orangeAccent,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Demand Hotspots Near You',
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w900,
+                                color: navyDark,
+                              ),
+                            ),
+                            Text(
+                              'Center: $activeCenterLabel • High-demand IT Parks, Malls & Metro',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.6,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF4B5563),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: searchCtrl,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: Colors.white,
+                      isDense: true,
+                      prefixIcon: const Icon(
+                        Icons.my_location_rounded,
+                        color: orangeAccent,
+                        size: 19,
+                      ),
+                      suffixIcon: searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : null,
+                      hintText:
+                          'Apna current area search karein (e.g. Koramangala)',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onChanged: (val) {
+                      debounce?.cancel();
+                      final q = val.trim();
+                      if (q.length < 2) {
+                        setS(() => suggestions = []);
+                        return;
+                      }
+                      setS(() => searching = true);
+                      debounce = Timer(
+                        const Duration(milliseconds: 350),
+                        () async {
+                          final res = await cloud.suggestLocations(q);
+                          if (sCtx.mounted) {
+                            setS(() {
+                              searching = false;
+                              suggestions = res;
+                            });
+                          }
+                        },
+                      );
+                    },
+                  ),
+                  if (suggestions.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 150),
+                      child: Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        elevation: 2,
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: suggestions.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final s = suggestions[idx];
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.place_rounded,
+                                color: orangeAccent,
+                                size: 18,
+                              ),
+                              title: Text(
+                                (s['name'] ?? '').toString(),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              subtitle: Text(
+                                (s['displayName'] ?? '').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 10.5),
+                              ),
+                              onTap: () {
+                                activeLat = num.tryParse('${s['lat']}')
+                                    ?.toDouble();
+                                activeLng = num.tryParse('${s['lng']}')
+                                    ?.toDouble();
+                                searchCtrl.clear();
+                                loadHotspots(
+                                  lat: activeLat,
+                                  lng: activeLng,
+                                  label: (s['name'] ?? '').toString(),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: CircularProgressIndicator(color: orangeAccent),
+                      ),
+                    )
+                  else if ((errMsg ?? '').isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        errMsg!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  else if (hotspots.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        'No hotspots found for this area.',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: hotspots.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 7),
+                        itemBuilder: (_, idx) {
+                          final h = hotspots[idx];
+                          final dist = num.tryParse('${h['distanceKm']}');
+                          final mapsUrl = (h['mapsUrl'] ?? '').toString();
+                          return Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFE7E5DF),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${h['badge'] ?? '📍'} ${h['name'] ?? ''}',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w900,
+                                          color: navyDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${h['demandTag'] ?? 'Order Hub'}${dist != null ? ' • ${dist.toStringAsFixed(1)} km' : ''}${(h['postcode'] ?? '').toString().isNotEmpty ? ' • ${h['postcode']}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 10.6,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF4B5563),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: navyDark,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: mapsUrl.isEmpty
+                                      ? null
+                                      : () => cloud.openExternalUrl(mapsUrl),
+                                  icon: const Icon(
+                                    Icons.directions_rounded,
+                                    size: 16,
+                                    color: orangeAccent,
+                                  ),
+                                  label: const Text(
+                                    'Go',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    debounce?.cancel();
+    searchCtrl.dispose();
+  }
+
   Widget _buildQuickLaunchAppsCard() {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
@@ -4920,7 +6421,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         children: [
           Row(
             children: [
-              const Icon(Icons.rocket_launch_rounded, color: orangeAccent, size: 14),
+              const Icon(
+                Icons.rocket_launch_rounded,
+                color: orangeAccent,
+                size: 14,
+              ),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -4946,23 +6451,34 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   final installed = _installedApps[p.keyName] ?? false;
                   return Expanded(
                     child: Padding(
-                      padding: EdgeInsets.only(right: idx < quickApps.length - 1 ? 6 : 0),
+                      padding: EdgeInsets.only(
+                        right: idx < quickApps.length - 1 ? 6 : 0,
+                      ),
                       child: GestureDetector(
                         onTap: () => _launchDriverApp(p),
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 7,
+                          ),
                           decoration: BoxDecoration(
                             color: bgCream,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: installed ? greenActive.withOpacity(0.45) : const Color(0xFFE2DFD7),
+                              color: installed
+                                  ? greenActive.withOpacity(0.45)
+                                  : const Color(0xFFE2DFD7),
                             ),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              _buildPlatformGlyph(p, isSelected: false, size: 13.5),
+                              _buildPlatformGlyph(
+                                p,
+                                isSelected: false,
+                                size: 13.5,
+                              ),
                               const SizedBox(width: 3),
                               Flexible(
                                 child: FittedBox(
@@ -5010,7 +6526,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             onTap: () => setState(() => _selectedPlatformIdx = index),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              margin: EdgeInsets.only(right: index < visible.length - 1 ? 7 : 0),
+              margin: EdgeInsets.only(
+                right: index < visible.length - 1 ? 7 : 0,
+              ),
               height: 58,
               decoration: BoxDecoration(
                 color: isSelected ? navyDark : Colors.white,
@@ -5030,7 +6548,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 borderRadius: BorderRadius.circular(13),
                 child: Stack(
                   children: [
-                    if (RidovexaCloudService.instance.canUseAutoAccept && p.enabled)
+                    if (RidovexaCloudService.instance.canUseAutoAccept &&
+                        p.enabled)
                       Positioned(
                         top: 6,
                         right: 6,
@@ -5046,12 +6565,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     Center(
                       heightFactor: 1.0,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 6,
+                        ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _buildPlatformGlyph(p, isSelected: isSelected, size: 20),
+                            _buildPlatformGlyph(
+                              p,
+                              isSelected: isSelected,
+                              size: 20,
+                            ),
                             const SizedBox(height: 3),
                             FittedBox(
                               fit: BoxFit.scaleDown,
@@ -5078,7 +6604,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           height: 3,
                           decoration: const BoxDecoration(
                             color: orangeAccent,
-                            borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(4),
+                            ),
                           ),
                         ),
                       ),
@@ -5092,7 +6620,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildPlatformGlyph(PlatformConfig p, {required bool isSelected, double size = 20}) {
+  Widget _buildPlatformGlyph(
+    PlatformConfig p, {
+    required bool isSelected,
+    double size = 20,
+  }) {
     if (p.keyName == 'uber') {
       return Text(
         'U',
@@ -5171,11 +6703,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _verticalThinDivider() {
-    return Container(
-      height: 28,
-      width: 1,
-      color: const Color(0xFFECEAE4),
-    );
+    return Container(height: 28, width: 1, color: const Color(0xFFECEAE4));
   }
 
   Widget _buildStatItem({
@@ -5227,14 +6755,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildMainPlatformControlCard(PlatformConfig p) {
-    final isVehicleSupported = _currentVehicleInfo.supportedApps.contains(p.keyName);
+    final isVehicleSupported = _currentVehicleInfo.supportedApps.contains(
+      p.keyName,
+    );
     final localizedPlat = AppLang.platformName(_lang, p.keyName);
     final localizedVeh = AppLang.vehicleShort(_lang, _selectedVehicleId);
     final modeText = p.keyName == 'porter'
         ? AppLang.tr(_lang, 'swipe_mode')
         : AppLang.tr(_lang, 'tap_mode');
     final kmUnit = AppLang.tr(_lang, 'km');
-    final localizedSubs = AppLang.subOptions(_lang, p.keyName, _selectedVehicleId);
+    final localizedSubs = AppLang.subOptions(
+      _lang,
+      p.keyName,
+      _selectedVehicleId,
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -5275,7 +6809,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 color: navyDark,
                               ),
                             )
-                          : Icon(_currentVehicleInfo.icon, color: navyDark, size: 22),
+                          : Icon(
+                              _currentVehicleInfo.icon,
+                              color: navyDark,
+                              size: 22,
+                            ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -5298,7 +6836,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           runSpacing: 4,
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2.5,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(16),
@@ -5320,9 +6861,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             GestureDetector(
-                              onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
+                              onTap: () =>
+                                  _showOnboardingSetupPopup(isFirstTime: false),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2.5,
+                                ),
                                 decoration: BoxDecoration(
                                   color: orangeAccent,
                                   borderRadius: BorderRadius.circular(16),
@@ -5340,7 +6885,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             GestureDetector(
                               onTap: () => _launchDriverApp(p),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2.5,
+                                ),
                                 decoration: BoxDecoration(
                                   color: greenActive,
                                   borderRadius: BorderRadius.circular(16),
@@ -5348,7 +6896,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.open_in_new_rounded, size: 11.5, color: Colors.white),
+                                    const Icon(
+                                      Icons.open_in_new_rounded,
+                                      size: 11.5,
+                                      color: Colors.white,
+                                    ),
                                     const SizedBox(width: 3),
                                     Text(
                                       AppLang.tr(_lang, 'open_btn'),
@@ -5368,7 +6920,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                   ),
                   _CustomPillSwitch(
-                    value: RidovexaCloudService.instance.canUseAutoAccept && p.enabled,
+                    value:
+                        RidovexaCloudService.instance.canUseAutoAccept &&
+                        p.enabled,
                     onChanged: (val) => _handlePlatformToggle(p, val),
                   ),
                 ],
@@ -5380,16 +6934,31 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   color: const Color(0xFFFFF3E0),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline_rounded, color: Color(0xFFE65100), size: 17),
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        color: Color(0xFFE65100),
+                        size: 17,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          AppLang.notSupportedMsg(_lang, localizedVeh, localizedPlat),
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFE65100)),
+                          AppLang.notSupportedMsg(
+                            _lang,
+                            localizedVeh,
+                            localizedPlat,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFE65100),
+                          ),
                         ),
                       ),
                     ],
@@ -5397,19 +6966,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ),
               ),
 
-            if (!RidovexaCloudService.instance.isPlatformGloballyEnabled(p.keyName))
+            if (!RidovexaCloudService.instance.isPlatformGloballyEnabled(
+              p.keyName,
+            ))
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 color: const Color(0xFFFFEBEE),
                 child: Row(
                   children: [
-                    const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFC62828), size: 17),
+                    const Icon(
+                      Icons.pause_circle_filled_rounded,
+                      color: Color(0xFFC62828),
+                      size: 17,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '$localizedPlat auto-accept is temporarily paused by RIDOVEXA admin.',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC62828)),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFC62828),
+                        ),
                       ),
                     ),
                   ],
@@ -5448,9 +7030,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             Text(
-                              (p.keyName == 'porter' && (p.pickupLocEnabled || p.dropLocEnabled))
+                              (p.keyName == 'porter' &&
+                                      (p.pickupLocEnabled || p.dropLocEnabled))
                                   ? AppLang.tr(_lang, 'min_fare_auto_off')
-                                  : AppLang.minFareSub(_lang, p.minFare.isEmpty ? '50' : p.minFare),
+                                  : AppLang.minFareSub(
+                                      _lang,
+                                      p.minFare.isEmpty ? '50' : p.minFare,
+                                    ),
                               style: const TextStyle(
                                 fontSize: 10.6,
                                 color: Color(0xFF4B5563),
@@ -5460,7 +7046,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: RidovexaCloudService.instance.canUseAutoAccept && p.minFareEnabled,
+                        value:
+                            RidovexaCloudService.instance.canUseAutoAccept &&
+                            p.minFareEnabled,
                         onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() {
                             p.minFareEnabled = val;
@@ -5474,7 +7062,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ],
                   ),
-                  if (RidovexaCloudService.instance.canUseAutoAccept && p.minFareEnabled) ...[
+                  if (RidovexaCloudService.instance.canUseAutoAccept &&
+                      p.minFareEnabled) ...[
                     const SizedBox(height: 7),
                     Row(
                       children: [
@@ -5498,14 +7087,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                               filled: true,
                               fillColor: bgCream,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 0,
+                              ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE2DFD7),
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFE2DFD7),
+                                ),
                               ),
                             ),
                             onChanged: (val) {
@@ -5533,12 +7129,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       _savePlatform(p);
                                     },
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 5,
+                                      ),
                                       decoration: BoxDecoration(
                                         color: active ? orangeAccent : bgCream,
                                         borderRadius: BorderRadius.circular(7),
                                         border: Border.all(
-                                          color: active ? orangeAccent : const Color(0xFFE2DFD7),
+                                          color: active
+                                              ? orangeAccent
+                                              : const Color(0xFFE2DFD7),
                                         ),
                                       ),
                                       child: Text(
@@ -5546,7 +7147,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
-                                          color: active ? Colors.white : navyDark,
+                                          color: active
+                                              ? Colors.white
+                                              : navyDark,
                                         ),
                                       ),
                                     ),
@@ -5586,7 +7189,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              AppLang.pickupTitle(_lang, p.maxPickupKm.toStringAsFixed(1)),
+                              AppLang.pickupTitle(
+                                _lang,
+                                p.maxPickupKm.toStringAsFixed(1),
+                              ),
                               style: const TextStyle(
                                 fontSize: 13.2,
                                 fontWeight: FontWeight.w800,
@@ -5594,7 +7200,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             Text(
-                              AppLang.pickupSub(_lang, p.maxPickupKm.toStringAsFixed(1)),
+                              AppLang.pickupSub(
+                                _lang,
+                                p.maxPickupKm.toStringAsFixed(1),
+                              ),
                               style: const TextStyle(
                                 fontSize: 10.6,
                                 color: Color(0xFF4B5563),
@@ -5604,7 +7213,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: RidovexaCloudService.instance.canUseAutoAccept && p.pickupEnabled,
+                        value:
+                            RidovexaCloudService.instance.canUseAutoAccept &&
+                            p.pickupEnabled,
                         onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() => p.pickupEnabled = val);
                           _savePlatform(p);
@@ -5612,7 +7223,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ],
                   ),
-                  if (RidovexaCloudService.instance.canUseAutoAccept && p.pickupEnabled) ...[
+                  if (RidovexaCloudService.instance.canUseAutoAccept &&
+                      p.pickupEnabled) ...[
                     const SizedBox(height: 6),
                     _RangeSliderWithBubble(
                       value: p.maxPickupKm,
@@ -5653,7 +7265,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              AppLang.dropTitle(_lang, p.maxDropKm.toStringAsFixed(1)),
+                              AppLang.dropTitle(
+                                _lang,
+                                p.maxDropKm.toStringAsFixed(1),
+                              ),
                               style: const TextStyle(
                                 fontSize: 13.2,
                                 fontWeight: FontWeight.w800,
@@ -5661,7 +7276,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             Text(
-                              AppLang.dropSub(_lang, p.maxDropKm.toStringAsFixed(1)),
+                              AppLang.dropSub(
+                                _lang,
+                                p.maxDropKm.toStringAsFixed(1),
+                              ),
                               style: const TextStyle(
                                 fontSize: 10.6,
                                 color: Color(0xFF4B5563),
@@ -5671,7 +7289,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: RidovexaCloudService.instance.canUseAutoAccept && p.dropRangeEnabled,
+                        value:
+                            RidovexaCloudService.instance.canUseAutoAccept &&
+                            p.dropRangeEnabled,
                         onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() => p.dropRangeEnabled = val);
                           _savePlatform(p);
@@ -5679,7 +7299,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ],
                   ),
-                  if (RidovexaCloudService.instance.canUseAutoAccept && p.dropRangeEnabled) ...[
+                  if (RidovexaCloudService.instance.canUseAutoAccept &&
+                      p.dropRangeEnabled) ...[
                     const SizedBox(height: 6),
                     _RangeSliderWithBubble(
                       value: p.maxDropKm,
@@ -5698,7 +7319,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
 
             // 4. Vehicle-Specific Sub-Toggles
-            for (int i = 0; i < p.subFilters.length && i < localizedSubs.length; i++) ...[
+            for (
+              int i = 0;
+              i < p.subFilters.length && i < localizedSubs.length;
+              i++
+            ) ...[
               const Divider(height: 1, color: Color(0xFFECEAE4)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
@@ -5736,7 +7361,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ),
                     _CustomPillSwitch(
-                      value: RidovexaCloudService.instance.canUseAutoAccept && p.subFilters[i].enabled,
+                      value:
+                          RidovexaCloudService.instance.canUseAutoAccept &&
+                          p.subFilters[i].enabled,
                       onChanged: (val) => _handleGuardedSwitch(val, () {
                         setState(() => p.subFilters[i].enabled = val);
                         _savePlatform(p);
@@ -5749,9 +7376,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             // 5. Location Area Filters (Pickup + Drop: Smart Map + Radius for enabled apps) & Porter Swipe Speed
             if (p.keyName == 'porter' ||
-                RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)) ...[
+                RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(
+                  p.keyName,
+                )) ...[
               _buildPorterAreaFilterRow(
                 p: p,
+                isPickup: true,
                 localizedPlat: localizedPlat,
                 enabled: p.pickupLocEnabled,
                 controller: _pickupLocControllers[p.keyName],
@@ -5775,6 +7405,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
               _buildPorterAreaFilterRow(
                 p: p,
+                isPickup: false,
                 localizedPlat: localizedPlat,
                 enabled: p.dropLocEnabled,
                 controller: _locControllers[p.keyName],
@@ -5859,19 +7490,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ])
                           Expanded(
                             child: Padding(
-                              padding: EdgeInsets.only(right: opt['k'] == 'NATURAL' ? 0 : 6),
+                              padding: EdgeInsets.only(
+                                right: opt['k'] == 'NATURAL' ? 0 : 6,
+                              ),
                               child: GestureDetector(
                                 onTap: () => _handleGuardedSwitch(true, () {
                                   setState(() => p.swipeSpeed = opt['k']!);
                                   _savePlatform(p);
                                 }),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 7,
+                                    horizontal: 6,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: p.swipeSpeed == opt['k'] ? navyDark : bgCream,
+                                    color: p.swipeSpeed == opt['k']
+                                        ? navyDark
+                                        : bgCream,
                                     borderRadius: BorderRadius.circular(9),
                                     border: Border.all(
-                                      color: p.swipeSpeed == opt['k'] ? orangeAccent : const Color(0xFFE2DFD7),
+                                      color: p.swipeSpeed == opt['k']
+                                          ? orangeAccent
+                                          : const Color(0xFFE2DFD7),
                                       width: p.swipeSpeed == opt['k'] ? 1.5 : 1,
                                     ),
                                   ),
@@ -5882,7 +7522,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w800,
-                                          color: p.swipeSpeed == opt['k'] ? Colors.white : navyDark,
+                                          color: p.swipeSpeed == opt['k']
+                                              ? Colors.white
+                                              : navyDark,
                                         ),
                                       ),
                                       Text(
@@ -5890,7 +7532,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         style: TextStyle(
                                           fontSize: 9.5,
                                           fontWeight: FontWeight.w700,
-                                          color: p.swipeSpeed == opt['k'] ? orangeAccent : const Color(0xFF6B7280),
+                                          color: p.swipeSpeed == opt['k']
+                                              ? orangeAccent
+                                              : const Color(0xFF6B7280),
                                         ),
                                       ),
                                     ],
@@ -5913,35 +7557,113 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   static const Map<String, List<String>> _cityAreasCatalog = {
     'bengaluru': [
-      'Krishnarajapuram', 'Hoodi', 'Yelahanka', 'Hebbal', 'Electronic City',
-      'Whitefield', 'Koramangala', 'Indiranagar', 'Marathahalli', 'HSR Layout',
-      'BTM Layout', 'Jayanagar', 'JP Nagar', 'Peenya', 'Yeshwanthpur',
-      'Bommasandra', 'Sarjapur', 'Banashankari', 'Rajajinagar', 'Bellandur',
-      'Devanahalli', 'Hoskote', 'Kengeri', 'Mahadevapura'
+      'Krishnarajapuram',
+      'Hoodi',
+      'Yelahanka',
+      'Hebbal',
+      'Electronic City',
+      'Whitefield',
+      'Koramangala',
+      'Indiranagar',
+      'Marathahalli',
+      'HSR Layout',
+      'BTM Layout',
+      'Jayanagar',
+      'JP Nagar',
+      'Peenya',
+      'Yeshwanthpur',
+      'Bommasandra',
+      'Sarjapur',
+      'Banashankari',
+      'Rajajinagar',
+      'Bellandur',
+      'Devanahalli',
+      'Hoskote',
+      'Kengeri',
+      'Mahadevapura',
     ],
     'mumbai': [
-      'Andheri', 'Bandra', 'Borivali', 'Bhiwandi', 'Goregaon', 'Malad',
-      'Kandivali', 'Powai', 'Kurla', 'Ghatkopar', 'Mulund', 'Thane',
-      'Airoli', 'Vashi', 'Turbhe', 'Panvel', 'Kalyan', 'Dadar', 'Worli'
+      'Andheri',
+      'Bandra',
+      'Borivali',
+      'Bhiwandi',
+      'Goregaon',
+      'Malad',
+      'Kandivali',
+      'Powai',
+      'Kurla',
+      'Ghatkopar',
+      'Mulund',
+      'Thane',
+      'Airoli',
+      'Vashi',
+      'Turbhe',
+      'Panvel',
+      'Kalyan',
+      'Dadar',
+      'Worli',
     ],
     'delhi': [
-      'Okhla', 'Bawana', 'Narela', 'Mayapuri', 'Naraina', 'Dwarka',
-      'Rohini', 'Janakpuri', 'Karol Bagh', 'Noida', 'Greater Noida',
-      'Gurugram', 'Manesar', 'Faridabad', 'Ghaziabad'
+      'Okhla',
+      'Bawana',
+      'Narela',
+      'Mayapuri',
+      'Naraina',
+      'Dwarka',
+      'Rohini',
+      'Janakpuri',
+      'Karol Bagh',
+      'Noida',
+      'Greater Noida',
+      'Gurugram',
+      'Manesar',
+      'Faridabad',
+      'Ghaziabad',
     ],
     'hyderabad': [
-      'Gachibowli', 'Madhapur', 'HITEC City', 'Kukatpally', 'Balanagar',
-      'Jeedimetla', 'Uppal', 'LB Nagar', 'Secunderabad', 'Banjara Hills',
-      'Miyapur', 'Patancheru', 'Shamshabad'
+      'Gachibowli',
+      'Madhapur',
+      'HITEC City',
+      'Kukatpally',
+      'Balanagar',
+      'Jeedimetla',
+      'Uppal',
+      'LB Nagar',
+      'Secunderabad',
+      'Banjara Hills',
+      'Miyapur',
+      'Patancheru',
+      'Shamshabad',
     ],
     'chennai': [
-      'Guindy', 'Ambattur', 'Sriperumbudur', 'Oragadam', 'Anna Nagar',
-      'T Nagar', 'Velachery', 'Tambaram', 'Porur', 'OMR', 'Perungudi',
-      'Poonamallee', 'Madhavaram', 'Adyar'
+      'Guindy',
+      'Ambattur',
+      'Sriperumbudur',
+      'Oragadam',
+      'Anna Nagar',
+      'T Nagar',
+      'Velachery',
+      'Tambaram',
+      'Porur',
+      'OMR',
+      'Perungudi',
+      'Poonamallee',
+      'Madhavaram',
+      'Adyar',
     ],
     'pune': [
-      'Chakan', 'Pimpri', 'Chinchwad', 'Bhosari', 'Hinjewadi', 'Hadapsar',
-      'Kharadi', 'Wagholi', 'Wakad', 'Baner', 'Kothrud', 'Viman Nagar'
+      'Chakan',
+      'Pimpri',
+      'Chinchwad',
+      'Bhosari',
+      'Hinjewadi',
+      'Hadapsar',
+      'Kharadi',
+      'Wagholi',
+      'Wakad',
+      'Baner',
+      'Kothrud',
+      'Viman Nagar',
     ],
   };
 
@@ -5958,9 +7680,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     required String title,
     required TextEditingController? controller,
     required ValueChanged<String> onChanged,
+    bool isHomeMode = false,
+    String? extraTokensPrefKey,
   }) async {
     final cloud = RidovexaCloudService.instance;
-    final smartEnabled = cloud.isSmartLocationEnabledForPlatform(platform.keyName);
+    final smartEnabled = isHomeMode
+        ? true
+        : cloud.isSmartLocationEnabledForPlatform(platform.keyName);
     if (!smartEnabled) {
       await _showOfflineAreaPickerDialog(
         title: title,
@@ -5971,29 +7697,46 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     }
 
     final presetsKm = cloud.locationRadiusPresets;
-    final defaultKm = cloud.locationDefaultRadiusKm;
-    double selectedKm = presetsKm.contains(defaultKm) ? defaultKm : (presetsKm.isNotEmpty ? presetsKm.first : defaultKm);
+    final defaultKm = isHomeMode
+        ? _homeRadiusKm
+        : cloud.locationDefaultRadiusKm;
+    double selectedKm = presetsKm.contains(defaultKm)
+        ? defaultKm
+        : (presetsKm.isNotEmpty ? presetsKm.first : defaultKm);
     final allowDriverRadius = cloud.locationAllowDriverRadius;
-    if (!allowDriverRadius) selectedKm = defaultKm;
+    if (!allowDriverRadius) selectedKm = cloud.locationDefaultRadiusKm;
 
-    final existing = (controller?.text ?? '')
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
+    final existing = isHomeMode
+        ? _homeExpandedAreas
+        : (controller?.text ?? '')
+              .split(',')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
     final selectedAreas = <String>{...existing};
+    final extraTokens = <String>{
+      ...(isHomeMode
+          ? _homeExtraTokens
+          : (_extraTokenCache[extraTokensPrefKey ?? ''] ?? const <String>[])),
+    };
 
     final searchCtrl = TextEditingController();
     Timer? debounce;
     bool searching = false;
     bool expanding = false;
+    bool packsLoaded = false;
     String? infoMsg;
     String? errMsg;
+    String activeCenterName = isHomeMode ? _homeAreaName : '';
     List<Map<String, dynamic>> suggestions = [];
     Map<String, dynamic>? activePin;
     List<Map<String, dynamic>> nearbyItems = [];
+    List<Map<String, dynamic>> cityPacks = [];
+    List<String> latestPincodes = [];
+    List<String> latestAliases = [];
 
-    String fmtKm(double km) => km % 1 == 0 ? '${km.toInt()} km' : '${km.toStringAsFixed(1)} km';
+    String fmtKm(double km) =>
+        km % 1 == 0 ? '${km.toInt()} km' : '${km.toStringAsFixed(1)} km';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -6002,22 +7745,41 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       builder: (sCtx) {
         return StatefulBuilder(
           builder: (ctx, setS) {
-            Future<void> runExpand(Map<String, dynamic> pin, double radiusKm) async {
+            if (!packsLoaded) {
+              packsLoaded = true;
+              if (!isHomeMode && cloud.cityPacksEnabled) {
+                Future.microtask(() async {
+                  final list = await cloud.fetchCityPresetPacks(
+                    platform: platform.keyName,
+                  );
+                  if (sCtx.mounted && list.isNotEmpty) {
+                    setS(() => cityPacks = list);
+                  }
+                });
+              }
+            }
+
+            Future<void> runExpand(
+              Map<String, dynamic> pin,
+              double radiusKm,
+            ) async {
               final lat = num.tryParse('${pin['lat']}')?.toDouble();
               final lng = num.tryParse('${pin['lng']}')?.toDouble();
               if (lat == null || lng == null) return;
+              final pinTitle = (pin['name'] ?? '').toString().trim();
               setS(() {
                 expanding = true;
                 errMsg = null;
                 activePin = pin;
+                if (pinTitle.isNotEmpty) activeCenterName = pinTitle;
                 suggestions = [];
               });
               final res = await cloud.expandNearbyLocations(
                 lat: lat,
                 lng: lng,
                 radiusKm: radiusKm,
-                name: (pin['name'] ?? '').toString(),
-                platform: platform.keyName,
+                name: pinTitle,
+                platform: isHomeMode ? 'home' : platform.keyName,
               );
               if (!sCtx.mounted) return;
               if (res['ok'] == true && res['areas'] is List) {
@@ -6025,37 +7787,116 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     .whereType<Map>()
                     .map((e) => Map<String, dynamic>.from(e))
                     .toList();
-                final effectiveKm = num.tryParse('${res['radiusKm']}')?.toDouble() ?? radiusKm;
+                final pins = (res['pincodes'] is List)
+                    ? (res['pincodes'] as List)
+                          .map((e) => e.toString().trim())
+                          .where((e) => e.isNotEmpty)
+                          .toList()
+                    : <String>[];
+                final als = (res['aliases'] is List)
+                    ? (res['aliases'] as List)
+                          .map((e) => e.toString().trim())
+                          .where((e) => e.isNotEmpty)
+                          .toList()
+                    : <String>[];
+                final effectiveKm =
+                    num.tryParse('${res['radiusKm']}')?.toDouble() ?? radiusKm;
                 setS(() {
                   expanding = false;
                   selectedKm = effectiveKm;
                   nearbyItems = list;
+                  latestPincodes = pins;
+                  latestAliases = als;
                   for (final a in list) {
                     final nm = (a['name'] ?? '').toString().trim();
                     if (nm.isNotEmpty) selectedAreas.add(nm);
                   }
+                  if (cloud.pincodeAliasEnabled) {
+                    extraTokens.addAll(pins);
+                    extraTokens.addAll(als);
+                  }
+                  final pinNote = (pins.isNotEmpty || als.isNotEmpty)
+                      ? ' + ${pins.length} pincodes & ${als.length} aliases synced'
+                      : '';
                   infoMsg =
-                      '✓ Auto-selected ${list.length} areas within ${fmtKm(effectiveKm)} of ${pin['name']}';
+                      '✓ Selected ${list.length} areas within ${fmtKm(effectiveKm)} of $pinTitle$pinNote';
                 });
               } else {
-                final pinName = (pin['name'] ?? '').toString().trim();
                 setS(() {
                   expanding = false;
-                  if (pinName.isNotEmpty) selectedAreas.add(pinName);
-                  errMsg = (res['error'] ?? 'Could not expand nearby areas').toString();
+                  if (pinTitle.isNotEmpty) selectedAreas.add(pinTitle);
+                  errMsg = (res['error'] ?? 'Could not expand nearby areas')
+                      .toString();
+                });
+              }
+            }
+
+            Future<void> runHubPreset(String catKey, String catLabel) async {
+              setS(() {
+                expanding = true;
+                errMsg = null;
+                suggestions = [];
+              });
+              final res = await cloud.fetchOsmHubs(
+                category: catKey,
+                lat: num.tryParse('${activePin?['lat']}')?.toDouble(),
+                lng: num.tryParse('${activePin?['lng']}')?.toDouble(),
+                radiusKm: math.max(selectedKm, 10),
+                platform: isHomeMode ? 'home' : platform.keyName,
+              );
+              if (!sCtx.mounted) return;
+              if (res['ok'] == true && res['hubs'] is List) {
+                final list = (res['hubs'] as List)
+                    .whereType<Map>()
+                    .map((e) => Map<String, dynamic>.from(e))
+                    .toList();
+                final pins = <String>[];
+                for (final h in list) {
+                  final p = (h['postcode'] ?? '').toString().trim();
+                  if (p.isNotEmpty) pins.add(p);
+                }
+                setS(() {
+                  expanding = false;
+                  nearbyItems = list;
+                  for (final h in list) {
+                    final nm = (h['name'] ?? '').toString().trim();
+                    if (nm.isNotEmpty) selectedAreas.add(nm);
+                  }
+                  if (cloud.pincodeAliasEnabled) {
+                    extraTokens.addAll(pins);
+                    latestPincodes = <String>{
+                      ...latestPincodes,
+                      ...pins,
+                    }.toList();
+                  }
+                  infoMsg =
+                      '🏢 Loaded ${list.length} $catLabel (${pins.length} pincodes)';
+                });
+              } else {
+                setS(() {
+                  expanding = false;
+                  errMsg = (res['error'] ?? 'Could not load $catLabel')
+                      .toString();
                 });
               }
             }
 
             final mq = MediaQuery.of(ctx);
             final allChips = <String>{
-              ...nearbyItems.map((e) => (e['name'] ?? '').toString().trim()).where((e) => e.isNotEmpty),
+              ...nearbyItems
+                  .map((e) => (e['name'] ?? '').toString().trim())
+                  .where((e) => e.isNotEmpty),
               ...selectedAreas,
             }.toList();
 
             return Container(
-              constraints: BoxConstraints(maxHeight: mq.size.height * 0.90),
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 14 + math.max(mq.viewInsets.bottom, mq.padding.bottom)),
+              constraints: BoxConstraints(maxHeight: mq.size.height * 0.91),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                14 + math.max(mq.viewInsets.bottom, mq.padding.bottom),
+              ),
               decoration: const BoxDecoration(
                 color: bgCream,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -6068,13 +7909,22 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     child: Container(
                       width: 42,
                       height: 4.5,
-                      decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(10)),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD1D5DB),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Icon(Icons.travel_explore_rounded, color: orangeAccent, size: 22),
+                      Icon(
+                        isHomeMode
+                            ? Icons.home_work_rounded
+                            : Icons.travel_explore_rounded,
+                        color: orangeAccent,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
@@ -6084,26 +7934,41 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: navyDark,
+                              ),
                             ),
                             Text(
-                              'Free OpenStreetMap • Type area & auto-select nearby within ${fmtKm(selectedKm)}',
-                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280), fontWeight: FontWeight.w600),
+                              'Free OpenStreetMap • Auto-select nearby within ${fmtKm(selectedKm)}${cloud.pincodeAliasEnabled ? ' + Pincodes' : ''}',
+                              style: const TextStyle(
+                                fontSize: 10.4,
+                                color: Color(0xFF6B7280),
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(sCtx);
-                          _showOfflineAreaPickerDialog(
-                            title: title,
-                            controller: controller,
-                            onChanged: onChanged,
-                          );
-                        },
-                        child: const Text('Presets', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-                      ),
+                      if (!isHomeMode)
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(sCtx);
+                            _showOfflineAreaPickerDialog(
+                              title: title,
+                              controller: controller,
+                              onChanged: onChanged,
+                            );
+                          },
+                          child: const Text(
+                            'Presets',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -6113,7 +7978,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          const Text('Radius:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: navyDark)),
+                          const Text(
+                            'Radius:',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: navyDark,
+                            ),
+                          ),
                           const SizedBox(width: 6),
                           ...presetsKm.map((km) {
                             final isSel = (selectedKm - km).abs() < 0.05;
@@ -6121,7 +7993,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               padding: const EdgeInsets.only(right: 6),
                               child: ChoiceChip(
                                 visualDensity: VisualDensity.compact,
-                                label: Text(fmtKm(km), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: isSel ? Colors.white : navyDark)),
+                                label: Text(
+                                  fmtKm(km),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: isSel ? Colors.white : navyDark,
+                                  ),
+                                ),
                                 selected: isSel,
                                 selectedColor: orangeAccent,
                                 backgroundColor: Colors.white,
@@ -6139,18 +8018,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     )
                   else
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFEFF6FF),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.lock_clock_rounded, size: 15, color: navyDark),
+                          const Icon(
+                            Icons.lock_clock_rounded,
+                            size: 15,
+                            color: navyDark,
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             'Admin Fixed Radius: ${fmtKm(selectedKm)} around selected area',
-                            style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w800, color: navyDark),
+                            style: const TextStyle(
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w800,
+                              color: navyDark,
+                            ),
                           ),
                         ],
                       ),
@@ -6163,23 +8053,40 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       filled: true,
                       fillColor: Colors.white,
                       isDense: true,
-                      prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 20),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: orangeAccent,
+                        size: 20,
+                      ),
                       suffixIcon: searching
                           ? const Padding(
                               padding: EdgeInsets.all(10),
-                              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
                             )
                           : (searchCtrl.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear_rounded, size: 18),
-                                  onPressed: () {
-                                    searchCtrl.clear();
-                                    setS(() => suggestions = []);
-                                  },
-                                )
-                              : null),
-                      hintText: 'Type area e.g. Indiranagar, Hoodi${cloud.driverCity.isNotEmpty ? ' (${cloud.driverCity})' : ''}',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.clear_rounded,
+                                      size: 18,
+                                    ),
+                                    onPressed: () {
+                                      searchCtrl.clear();
+                                      setS(() => suggestions = []);
+                                    },
+                                  )
+                                : null),
+                      hintText: isHomeMode
+                          ? 'Ghar ka area type karein e.g. Yelahanka, Hoodi'
+                          : 'Type area e.g. Indiranagar, Hoodi${cloud.driverCity.isNotEmpty ? ' (${cloud.driverCity})' : ''}',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onChanged: (val) {
                       debounce?.cancel();
@@ -6192,21 +8099,125 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         return;
                       }
                       setS(() => searching = true);
-                      debounce = Timer(const Duration(milliseconds: 350), () async {
-                        final res = await cloud.suggestLocations(q, platform: platform.keyName);
-                        if (sCtx.mounted) {
-                          setS(() {
-                            searching = false;
-                            suggestions = res;
-                          });
-                        }
-                      });
+                      debounce = Timer(
+                        const Duration(milliseconds: 350),
+                        () async {
+                          final res = await cloud.suggestLocations(
+                            q,
+                            platform: isHomeMode ? '' : platform.keyName,
+                          );
+                          if (sCtx.mounted) {
+                            setS(() {
+                              searching = false;
+                              suggestions = res;
+                            });
+                          }
+                        },
+                      );
                     },
                   ),
+                  // Feature 4: 1-Tap OSM Hub Presets
+                  if (!isHomeMode && cloud.hubPresetsEnabled) ...[
+                    const SizedBox(height: 7),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final h in const [
+                            {'k': 'tech_parks', 'l': '🏢 Tech Parks'},
+                            {'k': 'metro', 'l': '🚇 Metro'},
+                            {'k': 'railway', 'l': '🚆 Railway'},
+                            {'k': 'malls', 'l': '🛍️ Malls'},
+                            {'k': 'hospitals', 'l': '🏥 Hospitals'},
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: navyDark.withOpacity(0.18),
+                                ),
+                                label: Text(
+                                  h['l']!,
+                                  style: const TextStyle(
+                                    fontSize: 10.8,
+                                    fontWeight: FontWeight.w800,
+                                    color: navyDark,
+                                  ),
+                                ),
+                                onPressed: expanding
+                                    ? null
+                                    : () => runHubPreset(h['k']!, h['l']!),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  // Feature 8: Admin City Preset Packs
+                  if (!isHomeMode &&
+                      cloud.cityPacksEnabled &&
+                      cityPacks.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: cityPacks.map((pk) {
+                          final pkName = (pk['pack_name'] ?? '').toString();
+                          final badge = (pk['badge'] ?? '⭐').toString();
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: const Color(0xFFFFF7ED),
+                              side: BorderSide(
+                                color: orangeAccent.withOpacity(0.5),
+                              ),
+                              label: Text(
+                                '$badge $pkName',
+                                style: const TextStyle(
+                                  fontSize: 10.6,
+                                  fontWeight: FontWeight.w800,
+                                  color: navyDark,
+                                ),
+                              ),
+                              onPressed: () {
+                                final pAreas = (pk['areas'] is List)
+                                    ? (pk['areas'] as List)
+                                          .map((e) => e.toString().trim())
+                                          .where((e) => e.isNotEmpty)
+                                          .toList()
+                                    : <String>[];
+                                final pPins = (pk['pincodes'] is List)
+                                    ? (pk['pincodes'] as List)
+                                          .map((e) => e.toString().trim())
+                                          .where((e) => e.isNotEmpty)
+                                          .toList()
+                                    : <String>[];
+                                setS(() {
+                                  selectedAreas.addAll(pAreas);
+                                  if (cloud.pincodeAliasEnabled) {
+                                    extraTokens.addAll(pPins);
+                                    latestPincodes = <String>{
+                                      ...latestPincodes,
+                                      ...pPins,
+                                    }.toList();
+                                  }
+                                  infoMsg =
+                                      '⭐ Applied pack "$pkName" (${pAreas.length} areas + ${pPins.length} pincodes)';
+                                });
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
                   if (suggestions.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 165),
+                      constraints: const BoxConstraints(maxHeight: 160),
                       child: Material(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
@@ -6219,10 +8230,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             final s = suggestions[idx];
                             return ListTile(
                               dense: true,
-                              leading: const Icon(Icons.location_on_rounded, color: orangeAccent, size: 20),
-                              title: Text((s['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                              subtitle: Text((s['displayName'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                              trailing: Text('+ ${fmtKm(selectedKm)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: greenActive)),
+                              leading: const Icon(
+                                Icons.location_on_rounded,
+                                color: orangeAccent,
+                                size: 20,
+                              ),
+                              title: Text(
+                                (s['name'] ?? '').toString(),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              subtitle: Text(
+                                (s['displayName'] ?? '').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              trailing: Text(
+                                '+ ${fmtKm(selectedKm)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  color: greenActive,
+                                ),
+                              ),
                               onTap: () => runExpand(s, selectedKm),
                             );
                           },
@@ -6231,26 +8264,76 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                   ],
                   if (expanding) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     const LinearProgressIndicator(color: orangeAccent),
                     const SizedBox(height: 4),
-                    const Text('Fetching nearby areas from OpenStreetMap...', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    const Text(
+                      'Fetching from OpenStreetMap...',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                   if ((infoMsg ?? '').isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text(infoMsg!, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: greenActive)),
+                    Text(
+                      infoMsg!,
+                      style: const TextStyle(
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w800,
+                        color: greenActive,
+                      ),
+                    ),
                   ],
                   if ((errMsg ?? '').isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text(errMsg!, style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: Colors.red)),
+                    Text(
+                      errMsg!,
+                      style: const TextStyle(
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.red,
+                      ),
+                    ),
                   ],
-                  const SizedBox(height: 8),
+                  if (extraTokens.isNotEmpty && cloud.pincodeAliasEnabled) ...[
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: const Color(0xFF10B981).withOpacity(0.4),
+                        ),
+                      ),
+                      child: Text(
+                        '📮 Synced ${extraTokens.length} Pincodes & Aliases: ${extraTokens.take(5).join(', ')}${extraTokens.length > 5 ? '...' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.3,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF065F46),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         'Selected Areas (${selectedAreas.length})',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: navyDark),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                          color: navyDark,
+                        ),
                       ),
                       Row(
                         children: [
@@ -6259,16 +8342,34 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               onPressed: () {
                                 setS(() {
                                   for (final a in nearbyItems) {
-                                    final nm = (a['name'] ?? '').toString().trim();
+                                    final nm = (a['name'] ?? '')
+                                        .toString()
+                                        .trim();
                                     if (nm.isNotEmpty) selectedAreas.add(nm);
                                   }
                                 });
                               },
-                              child: const Text('Select All', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                              child: const Text(
+                                'Select All',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
                           TextButton(
-                            onPressed: () => setS(() => selectedAreas.clear()),
-                            child: const Text('Clear', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.red)),
+                            onPressed: () => setS(() {
+                              selectedAreas.clear();
+                              extraTokens.clear();
+                            }),
+                            child: const Text(
+                              'Clear',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.red,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -6277,12 +8378,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   Flexible(
                     child: allChips.isEmpty
                         ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 20),
+                            padding: EdgeInsets.symmetric(vertical: 18),
                             child: Center(
                               child: Text(
-                                'Search any area above to auto-select all nearby areas within radius',
+                                'Search any area above or tap a 1-Tap Hub / City Pack',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF6B7280),
+                                ),
                               ),
                             ),
                           )
@@ -6293,20 +8397,39 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               children: allChips.map((area) {
                                 final isChecked = selectedAreas.contains(area);
                                 final meta = nearbyItems.firstWhere(
-                                  (m) => (m['name'] ?? '').toString().trim().toLowerCase() == area.toLowerCase(),
+                                  (m) =>
+                                      (m['name'] ?? '')
+                                          .toString()
+                                          .trim()
+                                          .toLowerCase() ==
+                                      area.toLowerCase(),
                                   orElse: () => <String, dynamic>{},
                                 );
-                                final dist = num.tryParse('${meta['distanceKm']}');
-                                final label = dist != null && dist > 0 ? '$area (${dist.toStringAsFixed(1)}km)' : area;
+                                final dist = num.tryParse(
+                                  '${meta['distanceKm']}',
+                                );
+                                final label = dist != null && dist > 0
+                                    ? '$area (${dist.toStringAsFixed(1)}km)'
+                                    : area;
                                 return FilterChip(
                                   selected: isChecked,
                                   selectedColor: orangeAccent.withOpacity(0.16),
                                   checkmarkColor: orangeAccent,
                                   backgroundColor: Colors.white,
-                                  side: BorderSide(color: isChecked ? orangeAccent : const Color(0xFFD1D5DB)),
+                                  side: BorderSide(
+                                    color: isChecked
+                                        ? orangeAccent
+                                        : const Color(0xFFD1D5DB),
+                                  ),
                                   label: Text(
                                     label,
-                                    style: TextStyle(fontSize: 11.5, fontWeight: isChecked ? FontWeight.w800 : FontWeight.w600, color: navyDark),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isChecked
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: navyDark,
+                                    ),
                                   ),
                                   onSelected: (v) => setS(() {
                                     if (v) {
@@ -6326,17 +8449,94 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       backgroundColor: navyDark,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    onPressed: () {
+                    onPressed: () async {
+                      final prefs = await SharedPreferences.getInstance();
+                      if (isHomeMode) {
+                        final areasList = selectedAreas.toList();
+                        final tokensList = extraTokens.toList();
+                        final homeTitle = activeCenterName.isNotEmpty
+                            ? activeCenterName
+                            : (areasList.isNotEmpty ? areasList.first : 'Home');
+                        final hLat =
+                            num.tryParse('${activePin?['lat']}')?.toDouble() ??
+                            _homeAreaLat;
+                        final hLng =
+                            num.tryParse('${activePin?['lng']}')?.toDouble() ??
+                            _homeAreaLng;
+                        await prefs.setString('home_area_name', homeTitle);
+                        if (hLat != null)
+                          await prefs.setString(
+                            'home_area_lat',
+                            hLat.toString(),
+                          );
+                        if (hLng != null)
+                          await prefs.setString(
+                            'home_area_lng',
+                            hLng.toString(),
+                          );
+                        await prefs.setString(
+                          'home_radius_km',
+                          selectedKm.toString(),
+                        );
+                        await prefs.setString(
+                          'home_expanded_areas',
+                          areasList.join(','),
+                        );
+                        await prefs.setString(
+                          'home_extra_tokens',
+                          tokensList.join(','),
+                        );
+                        await prefs.setBool(
+                          'go_home_mode_active',
+                          areasList.isNotEmpty,
+                        );
+                        if (mounted) {
+                          setState(() {
+                            _homeAreaName = homeTitle;
+                            _homeAreaLat = hLat;
+                            _homeAreaLng = hLng;
+                            _homeRadiusKm = selectedKm;
+                            _homeExpandedAreas = areasList;
+                            _homeExtraTokens = tokensList;
+                            _goHomeModeActive = areasList.isNotEmpty;
+                          });
+                        }
+                        if (sCtx.mounted) Navigator.pop(sCtx);
+                        return;
+                      }
+
+                      if (extraTokensPrefKey != null &&
+                          extraTokensPrefKey.isNotEmpty) {
+                        final tokensList = selectedAreas.isEmpty
+                            ? <String>[]
+                            : extraTokens.toList();
+                        await prefs.setString(
+                          extraTokensPrefKey,
+                          tokensList.join(','),
+                        );
+                        _extraTokenCache[extraTokensPrefKey] = tokensList;
+                      }
                       final joined = selectedAreas.join(', ');
                       controller?.text = joined;
                       onChanged(joined);
-                      Navigator.pop(sCtx);
-                      setState(() {});
+                      if (sCtx.mounted) Navigator.pop(sCtx);
+                      if (mounted) setState(() {});
                     },
-                    icon: const Icon(Icons.check_circle_rounded, size: 18, color: orangeAccent),
-                    label: Text('Apply ${selectedAreas.length} Areas', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    icon: const Icon(
+                      Icons.check_circle_rounded,
+                      size: 18,
+                      color: orangeAccent,
+                    ),
+                    label: Text(
+                      isHomeMode
+                          ? 'Save Home & Activate Go-Home (${selectedAreas.length} areas)'
+                          : 'Apply ${selectedAreas.length} Areas',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
                   ),
                 ],
               ),
@@ -6367,7 +8567,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navyDark)),
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: navyDark,
+            ),
+          ),
           content: SizedBox(
             width: double.maxFinite,
             height: 320,
@@ -6379,7 +8586,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 return CheckboxListTile(
                   dense: true,
                   activeColor: orangeAccent,
-                  title: Text(area, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  title: Text(
+                    area,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   value: isChecked,
                   onChanged: (v) => setDlgState(() {
                     if (v == true) {
@@ -6402,7 +8615,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: navyDark,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () {
                 final joined = selected.join(', ');
                 controller?.text = joined;
@@ -6420,6 +8636,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Widget _buildPorterAreaFilterRow({
     required PlatformConfig p,
+    required bool isPickup,
     required String localizedPlat,
     required bool enabled,
     required TextEditingController? controller,
@@ -6433,6 +8650,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     required ValueChanged<String> onTextChanged,
   }) {
     final active = RidovexaCloudService.instance.canUseAutoAccept && enabled;
+    final extraKey =
+        '${p.keyName}_${isPickup ? 'pickup' : 'drop'}_extra_tokens';
+    final extraList = _extraTokenCache[extraKey] ?? const <String>[];
     return Column(
       children: [
         const Divider(height: 1, color: Color(0xFFECEAE4)),
@@ -6471,7 +8691,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   ),
                   _CustomPillSwitch(
                     value: active,
-                    onChanged: (val) => _handleGuardedSwitch(val, () => onToggle(val)),
+                    onChanged: (val) =>
+                        _handleGuardedSwitch(val, () => onToggle(val)),
                   ),
                   const SizedBox(width: 2),
                   const Icon(
@@ -6497,18 +8718,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ),
                           decoration: InputDecoration(
                             hintText: hint,
-                            hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                            prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
+                            hintStyle: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey.shade500,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              color: orangeAccent,
+                              size: 18,
+                            ),
                             filled: true,
                             fillColor: bgCream,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 0,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFE2DFD7),
+                              ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFE2DFD7),
+                              ),
                             ),
                           ),
                           onChanged: onTextChanged,
@@ -6520,34 +8755,46 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       height: 38,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                          backgroundColor:
+                              RidovexaCloudService.instance
+                                  .isSmartLocationEnabledForPlatform(p.keyName)
                               ? orangeAccent
                               : Colors.white,
-                          foregroundColor: RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                          foregroundColor:
+                              RidovexaCloudService.instance
+                                  .isSmartLocationEnabledForPlatform(p.keyName)
                               ? Colors.white
                               : orangeAccent,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           side: const BorderSide(color: orangeAccent),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         onPressed: () => _showPorterAreaPickerDialog(
                           platform: p,
                           title: title,
                           controller: controller,
                           onChanged: onTextChanged,
+                          extraTokensPrefKey: extraKey,
                         ),
                         icon: Icon(
-                          RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                          RidovexaCloudService.instance
+                                  .isSmartLocationEnabledForPlatform(p.keyName)
                               ? Icons.map_rounded
                               : Icons.add_rounded,
                           size: 15,
                         ),
                         label: Text(
-                          RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                          RidovexaCloudService.instance
+                                  .isSmartLocationEnabledForPlatform(p.keyName)
                               ? 'Map ${RidovexaCloudService.instance.locationDefaultRadiusKm % 1 == 0 ? RidovexaCloudService.instance.locationDefaultRadiusKm.toInt() : RidovexaCloudService.instance.locationDefaultRadiusKm}km'
                               : 'Areas',
-                          style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                            fontSize: 11.2,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
@@ -6569,19 +8816,34 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           spacing: 5,
                           runSpacing: 5,
                           children: [
-                            ...tags.take(12).map(
+                            ...tags
+                                .take(12)
+                                .map(
                                   (t) => InputChip(
                                     visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                     backgroundColor: Colors.white,
-                                    side: BorderSide(color: orangeAccent.withOpacity(0.5)),
+                                    side: BorderSide(
+                                      color: orangeAccent.withOpacity(0.5),
+                                    ),
                                     label: Text(
                                       t,
-                                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: navyDark),
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: navyDark,
+                                      ),
                                     ),
-                                    deleteIcon: const Icon(Icons.close_rounded, size: 13, color: navyDark),
+                                    deleteIcon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 13,
+                                      color: navyDark,
+                                    ),
                                     onDeleted: () {
-                                      final next = tags.where((x) => x != t).join(', ');
+                                      final next = tags
+                                          .where((x) => x != t)
+                                          .join(', ');
                                       controller?.text = next;
                                       onTextChanged(next);
                                     },
@@ -6589,14 +8851,76 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 ),
                             if (tags.length > 12)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: navyDark.withOpacity(0.08),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
                                   '+${tags.length - 12} more',
-                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: navyDark),
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: navyDark,
+                                  ),
+                                ),
+                              ),
+                            if (extraList.isNotEmpty &&
+                                RidovexaCloudService
+                                    .instance
+                                    .pincodeAliasEnabled)
+                              GestureDetector(
+                                onTap: () {
+                                  showDialog<void>(
+                                    context: context,
+                                    builder: (dCtx) => AlertDialog(
+                                      title: const Text(
+                                        '📮 Synced Pincodes & OSM Aliases',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      content: Text(
+                                        extraList.join(', '),
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(dCtx),
+                                          child: const Text('OK'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFECFDF5),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFF10B981)
+                                          .withOpacity(0.45),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '📮 ${extraList.length} Pins & Aliases',
+                                    style: const TextStyle(
+                                      fontSize: 10.2,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF065F46),
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],
@@ -6619,7 +8943,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ? DateTime.fromMillisecondsSinceEpoch(raw).toLocal()
         : DateTime.tryParse(raw.toString())?.toLocal();
     if (dt == null) return raw.toString();
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final hr12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
     final ap = dt.hour >= 12 ? 'PM' : 'AM';
     final min = dt.minute.toString().padLeft(2, '0');
@@ -6633,7 +8970,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final seen = <String>{};
 
     void addItem(Map<String, dynamic> m) {
-      final cid = (m['clientEventId'] ?? m['client_event_id'] ?? '').toString().trim();
+      final cid = (m['clientEventId'] ?? m['client_event_id'] ?? '')
+          .toString()
+          .trim();
       final lt = (m['logText'] ?? m['log_text'] ?? '').toString().trim();
       final key = cid.isNotEmpty ? cid : lt;
       if (key.isNotEmpty && !seen.add(key)) return;
@@ -6653,12 +8992,22 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final plat = (o['platform'] ?? 'ORDER').toString().toUpperCase();
     final subType = (o['subType'] ?? o['sub_type'] ?? '').toString().trim();
     final fareRaw = o['fare'];
-    final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}' : 'Any';
-    final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '').toString().trim();
-    final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '').toString().trim();
+    final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty
+        ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}'
+        : 'Any';
+    final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '')
+        .toString()
+        .trim();
+    final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '')
+        .toString()
+        .trim();
     final pickKm = (o['pickupKm'] ?? o['pickup_km'])?.toString() ?? '';
     final dropKm = (o['dropKm'] ?? o['drop_km'])?.toString() ?? '';
-    final timeRaw = o['acceptedAt'] ?? o['accepted_at'] ?? o['acceptedAtMs'] ?? o['created_at'];
+    final timeRaw =
+        o['acceptedAt'] ??
+        o['accepted_at'] ??
+        o['acceptedAtMs'] ??
+        o['created_at'];
     final timeStr = _formatOrderTime(timeRaw);
     final logText = (o['logText'] ?? o['log_text'] ?? '').toString().trim();
 
@@ -6670,7 +9019,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             const Icon(Icons.receipt_long_rounded, color: orangeAccent),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('$plat Order Details', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+              child: Text(
+                '$plat Order Details',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                  color: navyDark,
+                ),
+              ),
             ),
           ],
         ),
@@ -6682,17 +9038,34 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               _orderDetailRow('💰 Fare', fareTxt),
               if (subType.isNotEmpty) _orderDetailRow('🛵 Mode', subType),
               _orderDetailRow('🕒 Accepted Time', timeStr),
-              _orderDetailRow('📍 Pickup Address', pickAddr.isNotEmpty ? pickAddr : 'Not captured'),
-              if (pickKm.isNotEmpty) _orderDetailRow('📏 Pickup Distance', '$pickKm km'),
-              _orderDetailRow('🏁 Drop Address', dropAddr.isNotEmpty ? dropAddr : 'Not captured'),
-              if (dropKm.isNotEmpty) _orderDetailRow('📏 Drop Distance', '$dropKm km'),
+              _orderDetailRow(
+                '📍 Pickup Address',
+                pickAddr.isNotEmpty ? pickAddr : 'Not captured',
+              ),
+              if (pickKm.isNotEmpty)
+                _orderDetailRow('📏 Pickup Distance', '$pickKm km'),
+              _orderDetailRow(
+                '🏁 Drop Address',
+                dropAddr.isNotEmpty ? dropAddr : 'Not captured',
+              ),
+              if (dropKm.isNotEmpty)
+                _orderDetailRow('📏 Drop Distance', '$dropKm km'),
               if (logText.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: bgCream, borderRadius: BorderRadius.circular(8)),
-                  child: Text(logText, style: const TextStyle(fontSize: 11, color: Color(0xFF4B5563))),
+                  decoration: BoxDecoration(
+                    color: bgCream,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    logText,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF4B5563),
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -6700,7 +9073,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ),
         actions: [
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: navyDark,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Close'),
           ),
@@ -6715,9 +9091,23 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280))),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF6B7280),
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: navyDark)),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: navyDark,
+            ),
+          ),
         ],
       ),
     );
@@ -6726,7 +9116,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Widget _buildOrdersTab() {
     final structuredOrders = _mergedDriverOrders();
     final acceptedLogs = _logs.where((e) => e.contains('ACCEPTED')).toList();
-    final totalShown = _totalAccepted > structuredOrders.length ? _totalAccepted : structuredOrders.length;
+    final totalShown = _totalAccepted > structuredOrders.length
+        ? _totalAccepted
+        : structuredOrders.length;
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -6739,7 +9131,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ),
           child: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: orangeAccent, size: 34),
+              const Icon(
+                Icons.check_circle_rounded,
+                color: orangeAccent,
+                size: 34,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -6747,7 +9143,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   children: [
                     Text(
                       AppLang.tr(_lang, 'total_accepted'),
-                      style: const TextStyle(color: Colors.white70, fontSize: 12.2),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12.2,
+                      ),
                     ),
                     Text(
                       '$totalShown ${AppLang.tr(_lang, 'orders_unit')}',
@@ -6794,7 +9193,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 Text(
                   AppLang.tr(_lang, 'no_orders'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: navyDark, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    color: navyDark,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -6802,16 +9204,27 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         else if (structuredOrders.isNotEmpty)
           ...structuredOrders.map((o) {
             final plat = (o['platform'] ?? 'ORDER').toString().toUpperCase();
-            final subType = (o['subType'] ?? o['sub_type'] ?? '').toString().trim();
+            final subType = (o['subType'] ?? o['sub_type'] ?? '')
+                .toString()
+                .trim();
             final fareRaw = o['fare'];
             final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty
                 ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}'
                 : 'Any';
-            final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '').toString().trim();
-            final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '').toString().trim();
+            final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '')
+                .toString()
+                .trim();
+            final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '')
+                .toString()
+                .trim();
             final pickKm = (o['pickupKm'] ?? o['pickup_km'])?.toString() ?? '';
             final dropKm = (o['dropKm'] ?? o['drop_km'])?.toString() ?? '';
-            final timeStr = _formatOrderTime(o['acceptedAt'] ?? o['accepted_at'] ?? o['acceptedAtMs'] ?? o['created_at']);
+            final timeStr = _formatOrderTime(
+              o['acceptedAt'] ??
+                  o['accepted_at'] ??
+                  o['acceptedAtMs'] ??
+                  o['created_at'],
+            );
 
             return GestureDetector(
               onTap: () => _showOrderDetailDialog(o),
@@ -6829,52 +9242,85 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: navyDark,
                             borderRadius: BorderRadius.circular(7),
                           ),
                           child: Text(
                             plat,
-                            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
                         if (subType.isNotEmpty) ...[
                           const SizedBox(width: 6),
                           Text(
                             subType,
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF4B5563)),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF4B5563),
+                            ),
                           ),
                         ],
                         const Spacer(),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFFE8F5E9),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             fareTxt,
-                            style: const TextStyle(color: greenActive, fontWeight: FontWeight.w900, fontSize: 13),
+                            style: const TextStyle(
+                              color: greenActive,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text('🕒 $timeStr', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
+                    Text(
+                      '🕒 $timeStr',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF6B7280),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       '📍 Pickup: ${pickAddr.isNotEmpty ? pickAddr : "Detected at accept"}${pickKm.isNotEmpty ? " ($pickKm km)" : ""}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: navyDark),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: navyDark,
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       '🏁 Drop: ${dropAddr.isNotEmpty ? dropAddr : ((o['logText'] ?? o['log_text'] ?? 'Not specified').toString())}${dropKm.isNotEmpty ? " ($dropKm km)" : ""}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF374151)),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF374151),
+                      ),
                     ),
                   ],
                 ),
@@ -6882,31 +9328,37 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             );
           })
         else
-          ...acceptedLogs.map((item) => Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE7E5DF)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.verified_rounded, color: greenActive, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        item,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: navyDark,
-                        ),
+          ...acceptedLogs.map(
+            (item) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE7E5DF)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.verified_rounded,
+                    color: greenActive,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      item,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: navyDark,
                       ),
                     ),
-                  ],
-                ),
-              )),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -6977,7 +9429,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: accepted ? const Color(0xFF1B5E20) : navyDark,
+                              color: accepted
+                                  ? const Color(0xFF1B5E20)
+                                  : navyDark,
                             ),
                           ),
                         );
@@ -7003,9 +9457,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           final p = plans[idx];
           final name = (p['name'] ?? p['code'] ?? 'Plan').toString();
           final badge = (p['badge'] ?? '').toString();
-          final priceNum = num.tryParse((p['price_inr'] ?? '0').toString()) ?? 0;
-          final priceLabel = priceNum % 1 == 0 ? priceNum.toInt().toString() : priceNum.toStringAsFixed(0);
-          final days = int.tryParse((p['duration_days'] ?? '30').toString()) ?? 30;
+          final priceNum =
+              num.tryParse((p['price_inr'] ?? '0').toString()) ?? 0;
+          final priceLabel = priceNum % 1 == 0
+              ? priceNum.toInt().toString()
+              : priceNum.toStringAsFixed(0);
+          final days =
+              int.tryParse((p['duration_days'] ?? '30').toString()) ?? 30;
           final isVip = (p['grant_plan'] ?? '') == 'vip';
           return GestureDetector(
             onTap: _showSubscriptionPlansSheet,
@@ -7040,7 +9498,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                       if (badge.isNotEmpty)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
                           decoration: BoxDecoration(
                             color: orangeAccent.withOpacity(0.18),
                             borderRadius: BorderRadius.circular(5),
@@ -7080,7 +9541,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: isVip ? Colors.white70 : const Color(0xFF6B7280),
+                            color: isVip
+                                ? Colors.white70
+                                : const Color(0xFF6B7280),
                           ),
                         ),
                       ),
@@ -7109,10 +9572,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final cloud = RidovexaCloudService.instance;
     final user = cloud.remoteUser;
     final hasPlan = cloud.canUseAutoAccept;
-    final isFreeOrExpired = !hasPlan || cloud.userPlan == 'free' || cloud.isPlanExpiredLocally;
-    final effectivePlan = isFreeOrExpired ? 'FREE' : cloud.userPlan.toUpperCase();
-    final photoStatus = (user?['photo_status'] ?? 'pending').toString().toUpperCase();
-    final effectiveCity = cloud.driverCity.isNotEmpty ? cloud.driverCity : _selectedCity;
+    final isFreeOrExpired =
+        !hasPlan || cloud.userPlan == 'free' || cloud.isPlanExpiredLocally;
+    final effectivePlan = isFreeOrExpired
+        ? 'FREE'
+        : cloud.userPlan.toUpperCase();
+    final photoStatus = (user?['photo_status'] ?? 'pending')
+        .toString()
+        .toUpperCase();
+    final effectiveCity = cloud.driverCity.isNotEmpty
+        ? cloud.driverCity
+        : _selectedCity;
     final localizedApps = _visiblePlatforms
         .map((e) => AppLang.platformName(_lang, e.keyName))
         .join(', ');
@@ -7131,7 +9601,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: orangeAccent.withOpacity(0.45), width: 1.2),
+            border: Border.all(
+              color: orangeAccent.withOpacity(0.45),
+              width: 1.2,
+            ),
             boxShadow: [
               BoxShadow(
                 color: navyDark.withOpacity(0.18),
@@ -7154,12 +9627,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             children: [
                               Text(
                                 'Welcome to RIDOVEXA',
-                                style: TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w900),
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                               SizedBox(height: 2),
                               Text(
                                 'Sign in with Google to activate plan & auto accept',
-                                style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11.5,
+                                ),
                               ),
                             ],
                           ),
@@ -7171,7 +9651,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       style: ElevatedButton.styleFrom(
                         backgroundColor: orangeAccent,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         padding: const EdgeInsets.symmetric(vertical: 11),
                       ),
                       onPressed: () async {
@@ -7183,13 +9665,22 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             SnackBar(
                               backgroundColor: navyDark,
                               behavior: SnackBarBehavior.floating,
-                              content: Text((res['error'] ?? 'Google login failed').toString()),
+                              content: Text(
+                                (res['error'] ?? 'Google login failed')
+                                    .toString(),
+                              ),
                             ),
                           );
                         }
                       },
                       icon: const Icon(Icons.login_rounded, size: 20),
-                      label: const Text('Sign in with Google', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+                      label: const Text(
+                        'Sign in with Google',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13.5,
+                        ),
+                      ),
                     ),
                   ],
                 )
@@ -7203,18 +9694,25 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: photoStatus == 'APPROVED' ? greenActive : orangeAccent,
+                              color: photoStatus == 'APPROVED'
+                                  ? greenActive
+                                  : orangeAccent,
                               width: 2,
                             ),
                           ),
                           child: CircleAvatar(
                             radius: 28,
                             backgroundColor: Colors.white12,
-                            backgroundImage: (user['photo_url'] ?? '').toString().isNotEmpty
+                            backgroundImage:
+                                (user['photo_url'] ?? '').toString().isNotEmpty
                                 ? NetworkImage(user['photo_url'].toString())
                                 : null,
                             child: (user['photo_url'] ?? '').toString().isEmpty
-                                ? const Icon(Icons.person_rounded, color: Colors.white, size: 28)
+                                ? const Icon(
+                                    Icons.person_rounded,
+                                    color: Colors.white,
+                                    size: 28,
+                                  )
                                 : null,
                           ),
                         ),
@@ -7227,7 +9725,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      (user['display_name'] ?? 'Driver').toString(),
+                                      (user['display_name'] ?? 'Driver')
+                                          .toString(),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -7239,19 +9738,26 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   ),
                                   const SizedBox(width: 6),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: photoStatus == 'APPROVED'
                                           ? greenActive.withOpacity(0.22)
                                           : orangeAccent.withOpacity(0.22),
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
-                                        color: photoStatus == 'APPROVED' ? greenActive : orangeAccent,
+                                        color: photoStatus == 'APPROVED'
+                                            ? greenActive
+                                            : orangeAccent,
                                         width: 0.8,
                                       ),
                                     ),
                                     child: Text(
-                                      photoStatus == 'APPROVED' ? '✓ Verified' : photoStatus,
+                                      photoStatus == 'APPROVED'
+                                          ? '✓ Verified'
+                                          : photoStatus,
                                       style: TextStyle(
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w900,
@@ -7268,7 +9774,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 (user['email'] ?? '').toString(),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11.5,
+                                ),
                               ),
                               if ((user['mobile'] ?? '').toString().isNotEmpty)
                                 Padding(
@@ -7291,7 +9800,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             await cloud.signOut();
                             if (mounted) setState(() {});
                           },
-                          icon: const Icon(Icons.logout_rounded, color: Color(0xFFFCA5A5), size: 21),
+                          icon: const Icon(
+                            Icons.logout_rounded,
+                            color: Color(0xFFFCA5A5),
+                            size: 21,
+                          ),
                         ),
                       ],
                     ),
@@ -7303,7 +9816,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 210),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.white.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(10),
@@ -7311,14 +9827,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.location_on_rounded, color: orangeAccent, size: 14),
+                                const Icon(
+                                  Icons.location_on_rounded,
+                                  color: orangeAccent,
+                                  size: 14,
+                                ),
                                 const SizedBox(width: 5),
                                 Flexible(
                                   child: Text(
-                                    effectiveCity.isNotEmpty ? effectiveCity : AppLang.tr(_lang, 'select_city_hint'),
+                                    effectiveCity.isNotEmpty
+                                        ? effectiveCity
+                                        : AppLang.tr(_lang, 'select_city_hint'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -7326,7 +9852,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.1),
                             borderRadius: BorderRadius.circular(10),
@@ -7334,11 +9863,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(_currentVehicleInfo.icon, color: orangeAccent, size: 14),
+                              Icon(
+                                _currentVehicleInfo.icon,
+                                color: orangeAccent,
+                                size: 14,
+                              ),
                               const SizedBox(width: 5),
                               Text(
                                 AppLang.vehicleLabel(_lang, _selectedVehicleId),
-                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ],
                           ),
@@ -7346,32 +9883,49 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         if (cloud.referralCode.isNotEmpty)
                           GestureDetector(
                             onTap: () {
-                              Clipboard.setData(ClipboardData(text: cloud.referralCode));
+                              Clipboard.setData(
+                                ClipboardData(text: cloud.referralCode),
+                              );
                               ScaffoldMessenger.of(context)
                                 ..hideCurrentSnackBar()
                                 ..showSnackBar(
                                   SnackBar(
                                     backgroundColor: greenActive,
                                     behavior: SnackBarBehavior.floating,
-                                    content: Text('Referral Code ${cloud.referralCode} copied! (${cloud.referralCount} joined)'),
+                                    content: Text(
+                                      'Referral Code ${cloud.referralCode} copied! (${cloud.referralCount} joined)',
+                                    ),
                                   ),
                                 );
                             },
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
                               decoration: BoxDecoration(
                                 color: orangeAccent.withOpacity(0.2),
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: orangeAccent.withOpacity(0.45)),
+                                border: Border.all(
+                                  color: orangeAccent.withOpacity(0.45),
+                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.card_giftcard_rounded, color: orangeAccent, size: 14),
+                                  const Icon(
+                                    Icons.card_giftcard_rounded,
+                                    color: orangeAccent,
+                                    size: 14,
+                                  ),
                                   const SizedBox(width: 5),
                                   Text(
                                     'Ref: ${cloud.referralCode} 📋',
-                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -7394,8 +9948,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               color: isFreeOrExpired
                   ? Colors.red.withOpacity(0.35)
                   : cloud.isNearExpiry
-                      ? orangeAccent
-                      : greenActive.withOpacity(0.45),
+                  ? orangeAccent
+                  : greenActive.withOpacity(0.45),
               width: 1.4,
             ),
             boxShadow: [
@@ -7417,21 +9971,21 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       color: isFreeOrExpired
                           ? const Color(0xFFFEE2E2)
                           : cloud.isNearExpiry
-                              ? const Color(0xFFFFF3E0)
-                              : const Color(0xFFE8F5E9),
+                          ? const Color(0xFFFFF3E0)
+                          : const Color(0xFFE8F5E9),
                       borderRadius: BorderRadius.circular(11),
                     ),
                     child: Icon(
                       isFreeOrExpired
                           ? Icons.lock_clock_rounded
                           : cloud.isNearExpiry
-                              ? Icons.warning_amber_rounded
-                              : Icons.verified_rounded,
+                          ? Icons.warning_amber_rounded
+                          : Icons.verified_rounded,
                       color: isFreeOrExpired
                           ? Colors.red
                           : cloud.isNearExpiry
-                              ? orangeAccent
-                              : greenActive,
+                          ? orangeAccent
+                          : greenActive,
                       size: 22,
                     ),
                   ),
@@ -7458,29 +10012,38 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: isFreeOrExpired ? const Color(0xFFB91C1C) : const Color(0xFF4B5563),
+                            color: isFreeOrExpired
+                                ? const Color(0xFFB91C1C)
+                                : const Color(0xFF4B5563),
                           ),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3.5,
+                    ),
                     decoration: BoxDecoration(
                       color: isFreeOrExpired
                           ? Colors.red
                           : cloud.isNearExpiry
-                              ? orangeAccent
-                              : greenActive,
+                          ? orangeAccent
+                          : greenActive,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       isFreeOrExpired
                           ? 'INACTIVE'
                           : cloud.isNearExpiry
-                              ? 'EXPIRING'
-                              : 'ACTIVE',
-                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                          ? 'EXPIRING'
+                          : 'ACTIVE',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ],
@@ -7491,10 +10054,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: cloud.isNearExpiry ? const Color(0xFFFFF8E1) : const Color(0xFFF8FAFC),
+                    color: cloud.isNearExpiry
+                        ? const Color(0xFFFFF8E1)
+                        : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: cloud.isNearExpiry ? orangeAccent.withOpacity(0.4) : const Color(0xFFE2E8F0),
+                      color: cloud.isNearExpiry
+                          ? orangeAccent.withOpacity(0.4)
+                          : const Color(0xFFE2E8F0),
                     ),
                   ),
                   child: Column(
@@ -7528,7 +10095,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
-                          color: cloud.isNearExpiry ? const Color(0xFFD97706) : navyDark,
+                          color: cloud.isNearExpiry
+                              ? const Color(0xFFD97706)
+                              : navyDark,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -7565,17 +10134,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       style: ElevatedButton.styleFrom(
                         backgroundColor: orangeAccent,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 11,
+                        ),
                       ),
                       onPressed: _showSubscriptionPlansSheet,
-                      icon: const Icon(Icons.workspace_premium_rounded, size: 18),
+                      icon: const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 18,
+                      ),
                       label: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          isFreeOrExpired ? 'View All Plans ⚡' : (cloud.isNearExpiry ? 'Renew Plan Now ⚡' : 'Extend / Plans'),
+                          isFreeOrExpired
+                              ? 'View All Plans ⚡'
+                              : (cloud.isNearExpiry
+                                    ? 'Renew Plan Now ⚡'
+                                    : 'Extend / Plans'),
                           maxLines: 1,
-                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12.5,
+                          ),
                         ),
                       ),
                     ),
@@ -7585,12 +10169,27 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     style: OutlinedButton.styleFrom(
                       foregroundColor: navyDark,
                       side: const BorderSide(color: navyDark),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
                     ),
                     onPressed: _showSubscriptionPlansSheet,
-                    icon: const Icon(Icons.vpn_key_rounded, color: orangeAccent, size: 17),
-                    label: const Text('Use Key', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                    icon: const Icon(
+                      Icons.vpn_key_rounded,
+                      color: orangeAccent,
+                      size: 17,
+                    ),
+                    label: const Text(
+                      'Use Key',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -7602,7 +10201,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   cloud.isNearExpiry
                       ? '⚠️ Plan Expiring Soon — All Plans Ready to Renew:'
                       : '⚡ Available Unlimited Plans:',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: navyDark),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: navyDark,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 _buildInlinePlansQuickStrip(cloud),
@@ -7626,7 +10229,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 iconBg: const Color(0xFFFDECD8),
                 iconColor: orangeAccent,
                 title: 'City, Vehicle & Driver Apps',
-                subtitle: '${effectiveCity.isNotEmpty ? effectiveCity : AppLang.tr(_lang, 'select_city_hint')} • ${AppLang.vehicleLabel(_lang, _selectedVehicleId)} • $localizedApps',
+                subtitle:
+                    '${effectiveCity.isNotEmpty ? effectiveCity : AppLang.tr(_lang, 'select_city_hint')} • ${AppLang.vehicleLabel(_lang, _selectedVehicleId)} • $localizedApps',
                 trailingText: AppLang.tr(_lang, 'change_btn'),
                 onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
               ),
@@ -7646,7 +10250,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   iconBg: const Color(0xFFE8F5E9),
                   iconColor: greenActive,
                   title: 'Refer Drivers & Earn Free Days',
-                  subtitle: 'Your Code: ${cloud.referralCode} • ${cloud.referralCount} friends joined',
+                  subtitle:
+                      'Your Code: ${cloud.referralCode} • ${cloud.referralCount} friends joined',
                   trailingText: 'Copy',
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: cloud.referralCode));
@@ -7656,7 +10261,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         SnackBar(
                           backgroundColor: greenActive,
                           behavior: SnackBarBehavior.floating,
-                          content: Text('Referral Code ${cloud.referralCode} copied!'),
+                          content: Text(
+                            'Referral Code ${cloud.referralCode} copied!',
+                          ),
                         ),
                       );
                   },
@@ -7670,11 +10277,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 title: AppLang.tr(_lang, 'perm_acc_title'),
                 subtitle: !hasPlan
                     ? 'Paused (Plan required)'
-                    : (_accessibilityEnabled ? AppLang.tr(_lang, 'perm_acc_on') : AppLang.tr(_lang, 'perm_acc_off')),
-                trailingText: !hasPlan ? 'Locked' : (_accessibilityEnabled ? 'ON' : 'Enable'),
+                    : (_accessibilityEnabled
+                          ? AppLang.tr(_lang, 'perm_acc_on')
+                          : AppLang.tr(_lang, 'perm_acc_off')),
+                trailingText: !hasPlan
+                    ? 'Locked'
+                    : (_accessibilityEnabled ? 'ON' : 'Enable'),
                 onTap: () {
                   if (!hasPlan) {
-                    _promptPlanRequired('Activate a plan first to use Auto Accept Service.');
+                    _promptPlanRequired(
+                      'Activate a plan first to use Auto Accept Service.',
+                    );
                     return;
                   }
                   _channel.invokeMethod('openAccessibilitySettings');
@@ -7686,9 +10299,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 iconBg: const Color(0xFFFFF3E0),
                 iconColor: orangeAccent,
                 title: AppLang.tr(_lang, 'perm_bat_title'),
-                subtitle: _batteryIgnored ? AppLang.tr(_lang, 'perm_bat_on') : AppLang.tr(_lang, 'perm_bat_off'),
-                trailingText: _batteryIgnored ? 'OK' : AppLang.tr(_lang, 'allow_btn'),
-                onTap: () => _channel.invokeMethod('requestIgnoreBatteryOptimization'),
+                subtitle: _batteryIgnored
+                    ? AppLang.tr(_lang, 'perm_bat_on')
+                    : AppLang.tr(_lang, 'perm_bat_off'),
+                trailingText: _batteryIgnored
+                    ? 'OK'
+                    : AppLang.tr(_lang, 'allow_btn'),
+                onTap: () =>
+                    _channel.invokeMethod('requestIgnoreBatteryOptimization'),
               ),
               if (cloud.floatingHudEnabled) ...[
                 const Divider(height: 1, indent: 56),
@@ -7698,7 +10316,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   iconColor: greenActive,
                   title: 'Floating Control HUD',
                   subtitle: _hudRunning
-                      ? (_hudPaused ? 'Overlay running (Paused)' : 'Overlay pill active over apps')
+                      ? (_hudPaused
+                            ? 'Overlay running (Paused)'
+                            : 'Overlay pill active over apps')
                       : 'Pin draggable pause/launch pill on screen',
                   trailingText: _hudRunning ? 'Hide' : 'Launch',
                   onTap: () => _toggleFloatingHud(!_hudRunning),
@@ -7711,12 +10331,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   iconBg: const Color(0xFFEEF2FF),
                   iconColor: navyDark,
                   title: 'Phone Health & Autostart Guide',
-                  subtitle: '${cloud.deviceName.isNotEmpty ? cloud.deviceName : 'Device'} • ${_batteryIgnored && _accessibilityEnabled ? 'Healthy ✓' : 'Check Settings'}',
+                  subtitle:
+                      '${cloud.deviceName.isNotEmpty ? cloud.deviceName : 'Device'} • ${_batteryIgnored && _accessibilityEnabled ? 'Healthy ✓' : 'Check Settings'}',
                   trailingText: 'Check',
                   onTap: _showPhoneHealthSheet,
                 ),
               ],
-              if (cloud.isSignedIn && cloud.singleDeviceLockEnabled && cloud.deviceName.isNotEmpty) ...[
+              if (cloud.isSignedIn &&
+                  cloud.singleDeviceLockEnabled &&
+                  cloud.deviceName.isNotEmpty) ...[
                 const Divider(height: 1, indent: 56),
                 _buildProfileMenuTile(
                   icon: Icons.phonelink_lock_rounded,
@@ -7726,7 +10349,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   subtitle: (cloud.remoteUser?['device_lock_exempt'] == true)
                       ? 'Multi-device unlocked by Admin'
                       : 'Bound to ${cloud.deviceName}',
-                  trailingText: (cloud.remoteUser?['device_lock_exempt'] == true) ? 'EXEMPT' : 'LOCKED',
+                  trailingText:
+                      (cloud.remoteUser?['device_lock_exempt'] == true)
+                      ? 'EXEMPT'
+                      : 'LOCKED',
                   onTap: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -7764,16 +10390,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       'RIDOVEXA v${cloud.appVersionName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: navyDark),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                        color: navyDark,
+                      ),
                     ),
                     Text(
-                      cloud.lastBootstrapOk ? 'Cloud Sync: Connected Live' : 'Cloud Sync: Offline Cache',
+                      cloud.lastBootstrapOk
+                          ? 'Cloud Sync: Connected Live'
+                          : 'Cloud Sync: Offline Cache',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
-                        color: cloud.lastBootstrapOk ? greenActive : const Color(0xFF6B7280),
+                        color: cloud.lastBootstrapOk
+                            ? greenActive
+                            : const Color(0xFF6B7280),
                       ),
                     ),
                   ],
@@ -7783,10 +10417,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: navyDark,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
                 ),
                 onPressed: () async {
                   final ok = await cloud.refreshBootstrap();
@@ -7797,21 +10436,35 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       SnackBar(
                         backgroundColor: ok ? greenActive : navyDark,
                         behavior: SnackBarBehavior.floating,
-                        content: Text(ok ? 'Synced live with RIDOVEXA cloud' : 'Server unreachable — using local settings'),
+                        content: Text(
+                          ok
+                              ? 'Synced live with RIDOVEXA cloud'
+                              : 'Server unreachable — using local settings',
+                        ),
                       ),
                     );
                 },
-                child: const Text('Sync', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
+                child: const Text(
+                  'Sync',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+                ),
               ),
               const SizedBox(width: 6),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: cloud.hasUpdateAvailable ? orangeAccent : navyDark,
+                  backgroundColor: cloud.hasUpdateAvailable
+                      ? orangeAccent
+                      : navyDark,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
                 ),
                 onPressed: () async {
                   await cloud.refreshBootstrap();
@@ -7819,7 +10472,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 },
                 child: Text(
                   cloud.hasUpdateAvailable ? 'Update!' : 'Check Update',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
             ],
@@ -7844,12 +10500,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       leading: Container(
         width: 38,
         height: 38,
-        decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(11)),
+        decoration: BoxDecoration(
+          color: iconBg,
+          borderRadius: BorderRadius.circular(11),
+        ),
         child: Icon(icon, color: iconColor, size: 20),
       ),
       title: Text(
         title,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark),
+        style: const TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 13.5,
+          color: navyDark,
+        ),
       ),
       subtitle: Text(
         subtitle,
@@ -7867,7 +10530,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
               child: Text(
                 trailingText,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: navyDark),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: navyDark,
+                ),
               ),
             )
           : const Icon(Icons.chevron_right_rounded, color: Color(0xFF9CA3AF)),
@@ -7884,7 +10551,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           const SnackBar(
             backgroundColor: navyDark,
             behavior: SnackBarBehavior.floating,
-            content: Text('Please sign in with Google & activate a plan to use services.'),
+            content: Text(
+              'Please sign in with Google & activate a plan to use services.',
+            ),
           ),
         );
       setState(() => _bottomNavIdx = 3);
@@ -7925,14 +10594,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Future<void> _openSupportTicketsSheet({int? highlightTicketId}) async {
     final cloud = RidovexaCloudService.instance;
-    if (!cloud.isSignedIn && !cloud.callSupportEnabled && !cloud.whatsappSupportEnabled) {
+    if (!cloud.isSignedIn &&
+        !cloud.callSupportEnabled &&
+        !cloud.whatsappSupportEnabled) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
             backgroundColor: navyDark,
             behavior: SnackBarBehavior.floating,
-            content: Text('Please sign in with Google first to open a support ticket.'),
+            content: Text(
+              'Please sign in with Google first to open a support ticket.',
+            ),
           ),
         );
       return;
@@ -7973,17 +10646,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.support_agent_rounded, color: orangeAccent, size: 24),
+                    const Icon(
+                      Icons.support_agent_rounded,
+                      color: orangeAccent,
+                      size: 24,
+                    ),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
                         'Help & Support Center',
-                        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: navyDark),
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w900,
+                          color: navyDark,
+                        ),
                       ),
                     ),
                     if (cloud.isSignedIn && cloud.ticketSupportEnabled)
                       IconButton(
-                        icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: navyDark,
+                        ),
                         onPressed: () async {
                           final list = await cloud.fetchMyTickets();
                           if (sheetCtx.mounted) setS(() => tickets = list);
@@ -7999,7 +10683,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 Expanded(
                   child: ListView(
                     children: [
-                      if (cloud.callSupportEnabled || cloud.whatsappSupportEnabled) ...[
+                      if (cloud.callSupportEnabled ||
+                          cloud.whatsappSupportEnabled) ...[
                         Container(
                           padding: const EdgeInsets.all(14),
                           margin: const EdgeInsets.only(bottom: 12),
@@ -8013,7 +10698,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             children: [
                               const Text(
                                 'Instant Support',
-                                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
+                                  color: navyDark,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               Row(
@@ -8024,20 +10713,39 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: navyDark,
                                           foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(vertical: 11),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 11,
+                                          ),
                                         ),
                                         onPressed: () async {
-                                          final clean = cloud.supportPhone.replaceAll(RegExp(r'[^0-9+]'), '');
-                                          await _channel.invokeMethod('openExternalUrl', {'url': 'tel:$clean'});
+                                          final clean = cloud.supportPhone
+                                              .replaceAll(
+                                                RegExp(r'[^0-9+]'),
+                                                '',
+                                              );
+                                          await _channel.invokeMethod(
+                                            'openExternalUrl',
+                                            {'url': 'tel:$clean'},
+                                          );
                                         },
-                                        icon: const Icon(Icons.call_rounded, size: 18, color: orangeAccent),
+                                        icon: const Icon(
+                                          Icons.call_rounded,
+                                          size: 18,
+                                          color: orangeAccent,
+                                        ),
                                         label: const FittedBox(
                                           fit: BoxFit.scaleDown,
-                                          child: Text('Call Me', style: TextStyle(fontWeight: FontWeight.w900)),
+                                          child: Text(
+                                            'Call Me',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  if (cloud.callSupportEnabled && cloud.whatsappSupportEnabled)
+                                  if (cloud.callSupportEnabled &&
+                                      cloud.whatsappSupportEnabled)
                                     const SizedBox(width: 8),
                                   if (cloud.whatsappSupportEnabled)
                                     Expanded(
@@ -8045,20 +10753,43 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: greenActive,
                                           foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 11,
+                                            horizontal: 8,
+                                          ),
                                         ),
                                         onPressed: () async {
-                                          final digits = cloud.supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
-                                          final email = (cloud.remoteUser?['email'] ?? '').toString();
+                                          final digits = cloud.supportWhatsapp
+                                              .replaceAll(
+                                                RegExp(r'[^0-9]'),
+                                                '',
+                                              );
+                                          final email =
+                                              (cloud.remoteUser?['email'] ?? '')
+                                                  .toString();
                                           final baseMsg = cloud.whatsappPrefill;
-                                          final fullMsg = email.isNotEmpty ? '$baseMsg ($email)' : baseMsg;
-                                          final url = 'https://wa.me/$digits?text=${Uri.encodeComponent(fullMsg)}';
-                                          await _channel.invokeMethod('openExternalUrl', {'url': url});
+                                          final fullMsg = email.isNotEmpty
+                                              ? '$baseMsg ($email)'
+                                              : baseMsg;
+                                          final url =
+                                              'https://wa.me/$digits?text=${Uri.encodeComponent(fullMsg)}';
+                                          await _channel.invokeMethod(
+                                            'openExternalUrl',
+                                            {'url': url},
+                                          );
                                         },
-                                        icon: const Icon(Icons.chat_rounded, size: 18),
+                                        icon: const Icon(
+                                          Icons.chat_rounded,
+                                          size: 18,
+                                        ),
                                         label: const FittedBox(
                                           fit: BoxFit.scaleDown,
-                                          child: Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.w900)),
+                                          child: Text(
+                                            'WhatsApp',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -8068,7 +10799,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ),
                         ),
                       ],
-                      if (!cloud.ticketSupportEnabled && !cloud.callSupportEnabled && !cloud.whatsappSupportEnabled)
+                      if (!cloud.ticketSupportEnabled &&
+                          !cloud.callSupportEnabled &&
+                          !cloud.whatsappSupportEnabled)
                         const Padding(
                           padding: EdgeInsets.all(24),
                           child: Center(
@@ -8088,255 +10821,410 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ),
                           child: const Text(
                             'Sign in with Google from Profile tab to submit & track support tickets.',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: navyDark),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: navyDark,
+                            ),
                           ),
                         ),
                       if (cloud.ticketSupportEnabled && cloud.isSignedIn) ...[
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE5E7EB)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text('Create New Ticket', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark)),
-                            const SizedBox(height: 8),
-                            DropdownButtonFormField<String>(
-                              value: category,
-                              decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
-                              items: const [
-                                DropdownMenuItem(value: 'payment', child: Text('Payment / Plan')),
-                                DropdownMenuItem(value: 'photo', child: Text('Photo Verification')),
-                                DropdownMenuItem(value: 'app', child: Text('App / Auto-Accept')),
-                                DropdownMenuItem(value: 'general', child: Text('Other')),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Create New Ticket',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
+                                  color: navyDark,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              DropdownButtonFormField<String>(
+                                value: category,
+                                decoration: const InputDecoration(
+                                  labelText: 'Category',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'payment',
+                                    child: Text('Payment / Plan'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'photo',
+                                    child: Text('Photo Verification'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'app',
+                                    child: Text('App / Auto-Accept'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'general',
+                                    child: Text('Other'),
+                                  ),
+                                ],
+                                onChanged: (v) =>
+                                    setS(() => category = v ?? 'payment'),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: subjectCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Subject',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: msgCtrl,
+                                maxLines: 3,
+                                decoration: const InputDecoration(
+                                  labelText: 'Describe your issue',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              if (inlineError != null) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEE2E2),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    inlineError!,
+                                    style: const TextStyle(
+                                      color: Color(0xFFB91C1C),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
                               ],
-                              onChanged: (v) => setS(() => category = v ?? 'payment'),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: subjectCtrl,
-                              decoration: const InputDecoration(labelText: 'Subject', border: OutlineInputBorder()),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: msgCtrl,
-                              maxLines: 3,
-                              decoration: const InputDecoration(labelText: 'Describe your issue', border: OutlineInputBorder()),
-                            ),
-                            if (inlineError != null) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEE2E2),
-                                  borderRadius: BorderRadius.circular(10),
+                              if (inlineSuccess != null) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFDCFCE7),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    inlineSuccess!,
+                                    style: const TextStyle(
+                                      color: Color(0xFF15803D),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
-                                child: Text(
-                                  inlineError!,
-                                  style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12, fontWeight: FontWeight.w700),
+                              ],
+                              const SizedBox(height: 10),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: orangeAccent,
+                                  foregroundColor: Colors.white,
                                 ),
-                              ),
-                            ],
-                            if (inlineSuccess != null) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFDCFCE7),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  inlineSuccess!,
-                                  style: const TextStyle(color: Color(0xFF15803D), fontSize: 12, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 10),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
-                              onPressed: submitting
-                                  ? null
-                                  : () async {
-                                      final sub = subjectCtrl.text.trim();
-                                      final msg = msgCtrl.text.trim();
-                                      if (sub.isEmpty || msg.isEmpty) {
+                                onPressed: submitting
+                                    ? null
+                                    : () async {
+                                        final sub = subjectCtrl.text.trim();
+                                        final msg = msgCtrl.text.trim();
+                                        if (sub.isEmpty || msg.isEmpty) {
+                                          setS(() {
+                                            inlineError = 'Please enter both Subject and issue details.';
+                                            inlineSuccess = null;
+                                          });
+                                          return;
+                                        }
                                         setS(() {
-                                          inlineError = 'Please enter both Subject and issue details.';
+                                          submitting = true;
+                                          inlineError = null;
                                           inlineSuccess = null;
                                         });
-                                        return;
-                                      }
-                                      setS(() {
-                                        submitting = true;
-                                        inlineError = null;
-                                        inlineSuccess = null;
-                                      });
-                                      final res = await cloud.createSupportTicket(
-                                        category: category,
-                                        subject: sub,
-                                        message: msg,
-                                      );
-                                      if (!sheetCtx.mounted) return;
-                                      if (res['ok'] == true) {
-                                        subjectCtrl.clear();
-                                        msgCtrl.clear();
-                                        final updated = await cloud.fetchMyTickets();
-                                        if (sheetCtx.mounted) {
+                                        final res = await cloud
+                                            .createSupportTicket(
+                                              category: category,
+                                              subject: sub,
+                                              message: msg,
+                                            );
+                                        if (!sheetCtx.mounted) return;
+                                        if (res['ok'] == true) {
+                                          subjectCtrl.clear();
+                                          msgCtrl.clear();
+                                          final updated = await cloud
+                                              .fetchMyTickets();
+                                          if (sheetCtx.mounted) {
+                                            setS(() {
+                                              tickets = updated;
+                                              submitting = false;
+                                              inlineError = null;
+                                              inlineSuccess =
+                                                  'Ticket #${res['ticket']?['id'] ?? ''} submitted! Admin will reply soon.';
+                                            });
+                                          }
+                                        } else {
                                           setS(() {
-                                            tickets = updated;
                                             submitting = false;
-                                            inlineError = null;
-                                            inlineSuccess = 'Ticket #${res['ticket']?['id'] ?? ''} submitted! Admin will reply soon.';
+                                            inlineSuccess = null;
+                                            inlineError =
+                                                (res['error'] ??
+                                                        'Could not submit ticket. Try again.')
+                                                    .toString();
                                           });
                                         }
-                                      } else {
-                                        setS(() {
-                                          submitting = false;
-                                          inlineSuccess = null;
-                                          inlineError = (res['error'] ?? 'Could not submit ticket. Try again.').toString();
-                                        });
-                                      }
-                                    },
-                              child: Text(submitting ? 'Submitting...' : 'Submit Support Ticket', style: const TextStyle(fontWeight: FontWeight.w900)),
-                            ),
-                          ],
+                                      },
+                                child: Text(
+                                  submitting
+                                      ? 'Submitting...'
+                                      : 'Submit Support Ticket',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text('My Tickets', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark)),
-                      const SizedBox(height: 6),
-                      if (tickets.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Center(child: Text('No support tickets yet.', style: TextStyle(color: Color(0xFF6B7280)))),
-                        )
-                      else
-                        ...tickets.map((t) {
-                          final tid = int.tryParse((t['id'] ?? '0').toString()) ?? 0;
-                          final msgs = (t['messages'] is List) ? t['messages'] as List : [];
-                          final st = (t['status'] ?? 'open').toString().toUpperCase();
-                          final isHighlighted = highlightTicketId != null && highlightTicketId == tid;
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isHighlighted ? orangeAccent : const Color(0xFFE5E7EB),
-                                width: isHighlighted ? 1.8 : 1,
+                        const SizedBox(height: 12),
+                        const Text(
+                          'My Tickets',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                            color: navyDark,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        if (tickets.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(
+                              child: Text(
+                                'No support tickets yet.',
+                                style: TextStyle(color: Color(0xFF6B7280)),
                               ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text('#$tid • ${t['subject']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: navyDark)),
-                                    ),
-                                    Text(
-                                      st,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w900,
-                                        color: st == 'REPLIED'
-                                            ? greenActive
-                                            : st == 'CLOSED'
-                                                ? const Color(0xFF6B7280)
-                                                : orangeAccent,
-                                      ),
-                                    ),
-                                  ],
+                          )
+                        else
+                          ...tickets.map((t) {
+                            final tid =
+                                int.tryParse((t['id'] ?? '0').toString()) ?? 0;
+                            final msgs = (t['messages'] is List)
+                                ? t['messages'] as List
+                                : [];
+                            final st = (t['status'] ?? 'open')
+                                .toString()
+                                .toUpperCase();
+                            final isHighlighted =
+                                highlightTicketId != null &&
+                                highlightTicketId == tid;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isHighlighted
+                                      ? orangeAccent
+                                      : const Color(0xFFE5E7EB),
+                                  width: isHighlighted ? 1.8 : 1,
                                 ),
-                                const SizedBox(height: 6),
-                                ...msgs.map((m) => Container(
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '#$tid • ${t['subject']}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 13.5,
+                                            color: navyDark,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        st,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: st == 'REPLIED'
+                                              ? greenActive
+                                              : st == 'CLOSED'
+                                              ? const Color(0xFF6B7280)
+                                              : orangeAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ...msgs.map(
+                                    (m) => Container(
                                       width: double.infinity,
                                       margin: const EdgeInsets.only(bottom: 4),
                                       padding: const EdgeInsets.all(8),
                                       decoration: BoxDecoration(
-                                        color: m['sender_role'] == 'admin' ? const Color(0xFFFFF3E0) : bgCream,
+                                        color: m['sender_role'] == 'admin'
+                                            ? const Color(0xFFFFF3E0)
+                                            : bgCream,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Text(
                                         '${m['sender_role'] == 'admin' ? 'Admin' : 'You'}: ${m['message']}',
                                         style: const TextStyle(fontSize: 12),
                                       ),
-                                    )),
-                                const SizedBox(height: 6),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: OutlinedButton.icon(
-                                    onPressed: () async {
-                                      final replyCtrl = TextEditingController();
-                                      String? replyErr;
-                                      final sent = await showDialog<bool>(
-                                        context: ctx,
-                                        builder: (dCtx) => StatefulBuilder(
-                                          builder: (dCtx, setD) => AlertDialog(
-                                            title: Text('Reply to Ticket #$tid', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark)),
-                                            content: SingleChildScrollView(
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  TextField(
-                                                    controller: replyCtrl,
-                                                    maxLines: 3,
-                                                    decoration: const InputDecoration(
-                                                      labelText: 'Your reply message',
-                                                      border: OutlineInputBorder(),
-                                                    ),
-                                                  ),
-                                                  if (replyErr != null)
-                                                    Padding(
-                                                      padding: const EdgeInsets.only(top: 8),
-                                                      child: Text(replyErr!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                            actions: [
-                                              TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
-                                              ElevatedButton(
-                                                style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
-                                                onPressed: () async {
-                                                  final txt = replyCtrl.text.trim();
-                                                  if (txt.isEmpty) {
-                                                    setD(() => replyErr = 'Write a message first.');
-                                                    return;
-                                                  }
-                                                  final r = await cloud.replySupportTicket(tid, txt);
-                                                  if (!dCtx.mounted) return;
-                                                  if (r['ok'] == true) {
-                                                    Navigator.pop(dCtx, true);
-                                                  } else {
-                                                    setD(() => replyErr = (r['error'] ?? 'Failed to reply').toString());
-                                                  }
-                                                },
-                                                child: const Text('Send Reply'),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                      replyCtrl.dispose();
-                                      if (sent == true && sheetCtx.mounted) {
-                                        final updated = await cloud.fetchMyTickets();
-                                        if (sheetCtx.mounted) {
-                                          setS(() {
-                                            tickets = updated;
-                                            inlineSuccess = 'Reply sent on Ticket #$tid!';
-                                          });
-                                        }
-                                      }
-                                    },
-                                    icon: const Icon(Icons.reply_rounded, size: 15),
-                                    label: const Text('Reply', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(height: 6),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final replyCtrl =
+                                            TextEditingController();
+                                        String? replyErr;
+                                        final sent = await showDialog<bool>(
+                                          context: ctx,
+                                          builder: (dCtx) => StatefulBuilder(
+                                            builder: (dCtx, setD) => AlertDialog(
+                                              title: Text(
+                                                'Reply to Ticket #$tid',
+                                                style: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: navyDark,
+                                                ),
+                                              ),
+                                              content: SingleChildScrollView(
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    TextField(
+                                                      controller: replyCtrl,
+                                                      maxLines: 3,
+                                                      decoration:
+                                                          const InputDecoration(
+                                                            labelText: 'Your reply message',
+                                                            border:
+                                                                OutlineInputBorder(),
+                                                          ),
+                                                    ),
+                                                    if (replyErr != null)
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                              top: 8,
+                                                            ),
+                                                        child: Text(
+                                                          replyErr!,
+                                                          style:
+                                                              const TextStyle(
+                                                                color:
+                                                                    Colors.red,
+                                                                fontSize: 12,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(
+                                                        dCtx,
+                                                        false,
+                                                      ),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                ElevatedButton(
+                                                  style:
+                                                      ElevatedButton.styleFrom(
+                                                        backgroundColor:
+                                                            orangeAccent,
+                                                        foregroundColor:
+                                                            Colors.white,
+                                                      ),
+                                                  onPressed: () async {
+                                                    final txt = replyCtrl.text
+                                                        .trim();
+                                                    if (txt.isEmpty) {
+                                                      setD(
+                                                        () => replyErr = 'Write a message first.',
+                                                      );
+                                                      return;
+                                                    }
+                                                    final r = await cloud
+                                                        .replySupportTicket(
+                                                          tid,
+                                                          txt,
+                                                        );
+                                                    if (!dCtx.mounted) return;
+                                                    if (r['ok'] == true) {
+                                                      Navigator.pop(dCtx, true);
+                                                    } else {
+                                                      setD(
+                                                        () => replyErr =
+                                                            (r['error'] ??
+                                                                    'Failed to reply')
+                                                                .toString(),
+                                                      );
+                                                    }
+                                                  },
+                                                  child: const Text(
+                                                    'Send Reply',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                        replyCtrl.dispose();
+                                        if (sent == true && sheetCtx.mounted) {
+                                          final updated = await cloud
+                                              .fetchMyTickets();
+                                          if (sheetCtx.mounted) {
+                                            setS(() {
+                                              tickets = updated;
+                                              inlineSuccess =
+                                                  'Reply sent on Ticket #$tid!';
+                                            });
+                                          }
+                                        }
+                                      },
+                                      icon: const Icon(
+                                        Icons.reply_rounded,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Reply',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ),
                             );
@@ -8358,7 +11246,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Future<void> _showSubscriptionPlansSheet() async {
     final cloud = RidovexaCloudService.instance;
     final prefs = await SharedPreferences.getInstance();
-    final mobileController = TextEditingController(text: prefs.getString('payment_mobile') ?? '');
+    final mobileController = TextEditingController(
+      text: prefs.getString('payment_mobile') ?? '',
+    );
     final keyController = TextEditingController();
     final couponController = TextEditingController();
     bool redeemingKey = false;
@@ -8389,7 +11279,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             sheetTicker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-              if (sheetCtx.mounted && cloud.canUseAutoAccept && cloud.planExpiresAt != null) {
+              if (sheetCtx.mounted &&
+                  cloud.canUseAutoAccept &&
+                  cloud.planExpiresAt != null) {
                 setSheetState(() {});
               }
             });
@@ -8413,7 +11305,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       'duration_days': 30,
                       'badge': 'STARTER',
                       'description': 'Start automatic order accept on all apps',
-                      'features': ['All 4 apps auto accept', 'Fare & range filters'],
+                      'features': [
+                        'All 4 apps auto accept',
+                        'Fare & range filters',
+                      ],
                     },
                     {
                       'code': 'vip',
@@ -8423,7 +11318,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       'duration_days': 90,
                       'badge': 'POPULAR',
                       'description': '3 months unlimited auto accept',
-                      'features': ['Unlimited daily orders', 'Priority cloud updates'],
+                      'features': [
+                        'Unlimited daily orders',
+                        'Priority cloud updates',
+                      ],
                     },
                     {
                       'code': 'vip_yearly',
@@ -8433,11 +11331,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       'duration_days': 365,
                       'badge': 'BEST VALUE',
                       'description': 'Full 1 year VIP pass',
-                      'features': ['365 days VIP access', 'All upcoming updates'],
+                      'features': [
+                        '365 days VIP access',
+                        'All upcoming updates',
+                      ],
                     },
                   ];
 
-            final currentPlan = (cloud.isPlanExpiredLocally || cloud.userPlan == 'free')
+            final currentPlan =
+                (cloud.isPlanExpiredLocally || cloud.userPlan == 'free')
                 ? 'FREE'
                 : cloud.userPlan.toUpperCase();
             final exp = cloud.isPlanExpiredLocally ? null : cloud.planExpiresAt;
@@ -8455,19 +11357,30 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 if (signRes['ok'] != true) {
                   setSheetState(() {
                     creatingPlanCode = null;
-                    inlineError = (signRes['error'] ?? 'Please sign in with Google first.').toString();
+                    inlineError =
+                        (signRes['error'] ??
+                                'Please sign in with Google first.')
+                            .toString();
                   });
                   return;
                 }
                 if (mounted) setState(() {});
               }
 
-              final mobileText = mobileController.text.replaceAll(RegExp(r'\D'), '');
+              final mobileText = mobileController.text.replaceAll(
+                RegExp(r'\D'),
+                '',
+              );
               if (mobileText.length >= 10) {
-                await prefs.setString('payment_mobile', mobileText.substring(mobileText.length - 10));
+                await prefs.setString(
+                  'payment_mobile',
+                  mobileText.substring(mobileText.length - 10),
+                );
               }
 
-              final activeCouponForPlan = (appliedCouponCode != null && couponByPlan.containsKey(planCode))
+              final activeCouponForPlan =
+                  (appliedCouponCode != null &&
+                      couponByPlan.containsKey(planCode))
                   ? appliedCouponCode
                   : null;
               final res = await cloud.createPaymentOrder(
@@ -8481,7 +11394,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
               if (res['ok'] != true) {
                 setSheetState(() {
-                  inlineError = (res['error'] ?? 'Payment creation failed.').toString();
+                  inlineError = (res['error'] ?? 'Payment creation failed.')
+                      .toString();
                 });
                 return;
               }
@@ -8495,15 +11409,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             }
 
             final mq = MediaQuery.of(ctx);
-            final bottomSafe = math.max(mq.viewInsets.bottom, mq.padding.bottom);
+            final bottomSafe = math.max(
+              mq.viewInsets.bottom,
+              mq.padding.bottom,
+            );
             return Container(
               height: mq.size.height * 0.88,
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                16 + bottomSafe,
-              ),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottomSafe),
               decoration: const BoxDecoration(
                 color: bgCream,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -8530,7 +11442,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           color: navyDark,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.workspace_premium_rounded, color: orangeAccent, size: 22),
+                        child: const Icon(
+                          Icons.workspace_premium_rounded,
+                          color: orangeAccent,
+                          size: 22,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       const Expanded(
@@ -8547,7 +11463,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             ),
                             Text(
                               'Instant activation via GPay, PhonePe, Paytm or UPI QR',
-                              style: TextStyle(fontSize: 11, color: Color(0xFF5E6D82)),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF5E6D82),
+                              ),
                             ),
                           ],
                         ),
@@ -8568,7 +11487,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           decoration: BoxDecoration(
                             color: navyDark,
                             borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: orangeAccent.withOpacity(0.45)),
+                            border: Border.all(
+                              color: orangeAccent.withOpacity(0.45),
+                            ),
                           ),
                           child: Row(
                             children: [
@@ -8585,7 +11506,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         fontSize: 12,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: 0.4,
-                                        fontFeatures: [FontFeature.tabularFigures()],
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                     const SizedBox(height: 3),
@@ -8593,11 +11516,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       !cloud.isSignedIn
                                           ? 'Sign in with Google to link your subscription'
                                           : exp != null && currentPlan != 'FREE'
-                                              ? '${cloud.planDisplayOrigin}\nValid till: ${cloud.formattedExpiryDateTime} • Unlimited Orders'
-                                              : cloud.requireSubscription
-                                                  ? 'Plan inactive / expired — Activate an Unlimited plan or key below'
-                                                  : 'Unlimited orders active on ${cloud.remoteUser?['email'] ?? 'Account'}',
-                                      style: const TextStyle(color: Colors.white70, fontSize: 11.3, height: 1.3),
+                                          ? '${cloud.planDisplayOrigin}\nValid till: ${cloud.formattedExpiryDateTime} • Unlimited Orders'
+                                          : cloud.requireSubscription
+                                          ? 'Plan inactive / expired — Activate an Unlimited plan or key below'
+                                          : 'Unlimited orders active on ${cloud.remoteUser?['email'] ?? 'Account'}',
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 11.3,
+                                        height: 1.3,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -8607,20 +11534,33 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: orangeAccent,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
                                   ),
                                   onPressed: () async {
                                     final r = await cloud.signInWithGoogle();
                                     if (!sheetCtx.mounted) return;
                                     setSheetState(() {
                                       if (r['ok'] != true) {
-                                        inlineError = (r['error'] ?? 'Login failed').toString();
+                                        inlineError =
+                                            (r['error'] ?? 'Login failed')
+                                                .toString();
                                       }
                                     });
                                     if (mounted) setState(() {});
                                   },
-                                  child: const Text('Sign In', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                  child: const Text(
+                                    'Sign In',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ),
                             ],
                           ),
@@ -8638,11 +11578,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               Expanded(
                                 child: TextField(
                                   controller: keyController,
-                                  textCapitalization: TextCapitalization.characters,
+                                  textCapitalization:
+                                      TextCapitalization.characters,
                                   decoration: const InputDecoration(
                                     isDense: true,
-                                    prefixIcon: Icon(Icons.vpn_key_rounded, color: orangeAccent, size: 19),
-                                    hintText: 'Activation Key (e.g. RDX-XXXX-XXXX)',
+                                    prefixIcon: Icon(
+                                      Icons.vpn_key_rounded,
+                                      color: orangeAccent,
+                                      size: 19,
+                                    ),
+                                    hintText:
+                                        'Activation Key (e.g. RDX-XXXX-XXXX)',
                                     border: InputBorder.none,
                                   ),
                                 ),
@@ -8651,7 +11597,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: navyDark,
                                   foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
                                 onPressed: redeemingKey
                                     ? null
@@ -8662,27 +11610,44 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                           inlineError = null;
                                           redeemingKey = true;
                                         });
-                                        final r = await cloud.redeemActivationKey(code);
+                                        final r = await cloud
+                                            .redeemActivationKey(code);
                                         if (!sheetCtx.mounted) return;
-                                        setSheetState(() => redeemingKey = false);
+                                        setSheetState(
+                                          () => redeemingKey = false,
+                                        );
                                         if (r['ok'] == true) {
                                           keyController.clear();
                                           if (mounted) setState(() {});
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              backgroundColor: greenActive,
-                                              behavior: SnackBarBehavior.floating,
-                                              content: Text((r['message'] ?? 'Key activated!').toString()),
-                                            ),
-                                          );
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                SnackBar(
+                                                  backgroundColor: greenActive,
+                                                  behavior:
+                                                      SnackBarBehavior.floating,
+                                                  content: Text(
+                                                    (r['message'] ??
+                                                            'Key activated!')
+                                                        .toString(),
+                                                  ),
+                                                ),
+                                              );
                                           Navigator.pop(sheetCtx);
                                         } else {
                                           setSheetState(() {
-                                            inlineError = (r['error'] ?? 'Invalid key').toString();
+                                            inlineError =
+                                                (r['error'] ?? 'Invalid key')
+                                                    .toString();
                                           });
                                         }
                                       },
-                                child: Text(redeemingKey ? '...' : 'Redeem', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                child: Text(
+                                  redeemingKey ? '...' : 'Redeem',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -8696,14 +11661,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             counterText: '',
                             filled: true,
                             fillColor: Colors.white,
-                            prefixIcon: const Icon(Icons.phone_android_rounded, color: orangeAccent, size: 19),
-                            labelText: 'Mobile Number for UPI Receipt (Optional)',
+                            prefixIcon: const Icon(
+                              Icons.phone_android_rounded,
+                              color: orangeAccent,
+                              size: 19,
+                            ),
+                            labelText:
+                                'Mobile Number for UPI Receipt (Optional)',
                             hintText: '10-digit mobile number',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFE5E7EB),
+                              ),
                             ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -8716,8 +11691,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               color: appliedCouponCode != null
                                   ? greenActive
                                   : couponIsError
-                                      ? Colors.redAccent
-                                      : const Color(0xFFE5E7EB),
+                                  ? Colors.redAccent
+                                  : const Color(0xFFE5E7EB),
                             ),
                           ),
                           child: Column(
@@ -8728,12 +11703,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   Expanded(
                                     child: TextField(
                                       controller: couponController,
-                                      textCapitalization: TextCapitalization.characters,
+                                      textCapitalization:
+                                          TextCapitalization.characters,
                                       readOnly: appliedCouponCode != null,
                                       decoration: const InputDecoration(
                                         isDense: true,
-                                        prefixIcon: Icon(Icons.local_offer_rounded, color: orangeAccent, size: 18),
-                                        hintText: 'Promo / Coupon Code (Optional)',
+                                        prefixIcon: Icon(
+                                          Icons.local_offer_rounded,
+                                          color: orangeAccent,
+                                          size: 18,
+                                        ),
+                                        hintText:
+                                            'Promo / Coupon Code (Optional)',
                                         border: InputBorder.none,
                                       ),
                                     ),
@@ -8749,27 +11730,44 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                           couponIsError = false;
                                         });
                                       },
-                                      child: const Text('Remove', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w800, fontSize: 12)),
+                                      child: const Text(
+                                        'Remove',
+                                        style: TextStyle(
+                                          color: Colors.red,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                        ),
+                                      ),
                                     )
                                   else
                                     ElevatedButton(
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: orangeAccent,
                                         foregroundColor: Colors.white,
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
                                       ),
                                       onPressed: checkingCoupon
                                           ? null
                                           : () async {
-                                              final raw = couponController.text.trim().toUpperCase();
+                                              final raw = couponController.text
+                                                  .trim()
+                                                  .toUpperCase();
                                               if (raw.isEmpty) return;
                                               if (!cloud.isSignedIn) {
-                                                final s = await cloud.signInWithGoogle();
+                                                final s = await cloud
+                                                    .signInWithGoogle();
                                                 if (!sheetCtx.mounted) return;
                                                 if (s['ok'] != true) {
                                                   setSheetState(() {
                                                     couponIsError = true;
-                                                    couponStatusText = (s['error'] ?? 'Sign in first to apply coupon.').toString();
+                                                    couponStatusText =
+                                                        (s['error'] ??
+                                                                'Sign in first to apply coupon.')
+                                                            .toString();
                                                   });
                                                   return;
                                                 }
@@ -8781,19 +11779,30 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                               });
                                               final checks = await Future.wait(
                                                 plans.map((pl) async {
-                                                  final pc = (pl['code'] ?? '').toString();
-                                                  final r = await cloud.validateCoupon(code: raw, planCode: pc);
+                                                  final pc = (pl['code'] ?? '')
+                                                      .toString();
+                                                  final r = await cloud
+                                                      .validateCoupon(
+                                                        code: raw,
+                                                        planCode: pc,
+                                                      );
                                                   return MapEntry(pc, r);
                                                 }),
                                               );
                                               if (!sheetCtx.mounted) return;
-                                              final validMap = <String, Map<String, dynamic>>{};
+                                              final validMap =
+                                                  <
+                                                    String,
+                                                    Map<String, dynamic>
+                                                  >{};
                                               String? firstError;
                                               for (final e in checks) {
                                                 if (e.value['ok'] == true) {
                                                   validMap[e.key] = e.value;
                                                 } else {
-                                                  firstError ??= (e.value['error'] ?? '').toString();
+                                                  firstError ??=
+                                                      (e.value['error'] ?? '')
+                                                          .toString();
                                                 }
                                               }
                                               setSheetState(() {
@@ -8802,16 +11811,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                                   appliedCouponCode = raw;
                                                   couponByPlan = validMap;
                                                   couponIsError = false;
-                                                  couponStatusText = '✓ Coupon "$raw" applied to eligible plans!';
+                                                  couponStatusText =
+                                                      '✓ Coupon "$raw" applied to eligible plans!';
                                                 } else {
                                                   appliedCouponCode = null;
                                                   couponByPlan = {};
                                                   couponIsError = true;
-                                                  couponStatusText = (firstError ?? 'Coupon not valid').isEmpty ? 'Invalid coupon' : firstError;
+                                                  couponStatusText =
+                                                      (firstError ??
+                                                              'Coupon not valid')
+                                                          .isEmpty
+                                                      ? 'Invalid coupon'
+                                                      : firstError;
                                                 }
                                               });
                                             },
-                                      child: Text(checkingCoupon ? '...' : 'Apply', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                      child: Text(
+                                        checkingCoupon ? '...' : 'Apply',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                        ),
+                                      ),
                                     ),
                                 ],
                               ),
@@ -8822,7 +11843,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   style: TextStyle(
                                     fontSize: 11.2,
                                     fontWeight: FontWeight.w800,
-                                    color: couponIsError ? const Color(0xFFB91C1C) : greenActive,
+                                    color: couponIsError
+                                        ? const Color(0xFFB91C1C)
+                                        : greenActive,
                                   ),
                                 ),
                               ],
@@ -8836,7 +11859,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             decoration: BoxDecoration(
                               color: const Color(0xFFFEE2E2),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                              border: Border.all(
+                                color: const Color(0xFFFCA5A5),
+                              ),
                             ),
                             child: Text(
                               inlineError!,
@@ -8853,30 +11878,55 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           final code = (p['code'] ?? '').toString();
                           final name = (p['name'] ?? code).toString();
                           final badge = (p['badge'] ?? '').toString().trim();
-                          final desc = (p['description'] ?? '').toString().trim();
-                          final priceNum = num.tryParse((p['price_inr'] ?? '0').toString()) ?? 0;
+                          final desc = (p['description'] ?? '')
+                              .toString()
+                              .trim();
+                          final priceNum =
+                              num.tryParse(
+                                (p['price_inr'] ?? '0').toString(),
+                              ) ??
+                              0;
                           final priceLabel = priceNum % 1 == 0
                               ? priceNum.toInt().toString()
                               : priceNum.toStringAsFixed(2);
-                          final cCalc = appliedCouponCode != null ? couponByPlan[code] : null;
+                          final cCalc = appliedCouponCode != null
+                              ? couponByPlan[code]
+                              : null;
                           final finalPriceNum = cCalc != null
-                              ? (num.tryParse((cCalc['finalPrice'] ?? priceNum).toString()) ?? priceNum)
+                              ? (num.tryParse(
+                                      (cCalc['finalPrice'] ?? priceNum)
+                                          .toString(),
+                                    ) ??
+                                    priceNum)
                               : priceNum;
                           final finalPriceLabel = finalPriceNum % 1 == 0
                               ? finalPriceNum.toInt().toString()
                               : finalPriceNum.toStringAsFixed(2);
                           final couponDiscountNum = cCalc != null
-                              ? (num.tryParse((cCalc['discountInr'] ?? '0').toString()) ?? 0)
+                              ? (num.tryParse(
+                                      (cCalc['discountInr'] ?? '0').toString(),
+                                    ) ??
+                                    0)
                               : 0;
                           final bonusDays = cCalc != null
-                              ? (int.tryParse((cCalc['bonusDays'] ?? '0').toString()) ?? 0)
+                              ? (int.tryParse(
+                                      (cCalc['bonusDays'] ?? '0').toString(),
+                                    ) ??
+                                    0)
                               : 0;
-                          final days = int.tryParse((p['duration_days'] ?? '30').toString()) ?? 30;
+                          final days =
+                              int.tryParse(
+                                (p['duration_days'] ?? '30').toString(),
+                              ) ??
+                              30;
                           final features = (p['features'] is List)
-                              ? (p['features'] as List).map((e) => e.toString()).toList()
+                              ? (p['features'] as List)
+                                    .map((e) => e.toString())
+                                    .toList()
                               : <String>[];
                           final isBusy = creatingPlanCode == code;
-                          final isPopular = badge.toUpperCase().contains('POPULAR') ||
+                          final isPopular =
+                              badge.toUpperCase().contains('POPULAR') ||
                               badge.toUpperCase().contains('BEST') ||
                               (p['grant_plan'] ?? '') == 'vip';
 
@@ -8887,7 +11937,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: isPopular ? orangeAccent : const Color(0xFFE5E7EB),
+                                color: isPopular
+                                    ? orangeAccent
+                                    : const Color(0xFFE5E7EB),
                                 width: isPopular ? 1.6 : 1,
                               ),
                               boxShadow: [
@@ -8915,19 +11967,26 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                     ),
                                     if (badge.isNotEmpty)
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: isPopular
                                               ? orangeAccent.withOpacity(0.15)
                                               : const Color(0xFFEFF6FF),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           badge.toUpperCase(),
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.w900,
-                                            color: isPopular ? orangeAccent : navyDark,
+                                            color: isPopular
+                                                ? orangeAccent
+                                                : navyDark,
                                           ),
                                         ),
                                       ),
@@ -8939,14 +11998,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   children: [
                                     if (couponDiscountNum > 0) ...[
                                       Padding(
-                                        padding: const EdgeInsets.only(bottom: 4, right: 6),
+                                        padding: const EdgeInsets.only(
+                                          bottom: 4,
+                                          right: 6,
+                                        ),
                                         child: Text(
                                           '₹$priceLabel',
                                           style: const TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w800,
                                             color: Color(0xFF9CA3AF),
-                                            decoration: TextDecoration.lineThrough,
+                                            decoration:
+                                                TextDecoration.lineThrough,
                                           ),
                                         ),
                                       ),
@@ -8956,18 +12019,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       style: TextStyle(
                                         fontSize: 24,
                                         fontWeight: FontWeight.w900,
-                                        color: couponDiscountNum > 0 ? greenActive : orangeAccent,
+                                        color: couponDiscountNum > 0
+                                            ? greenActive
+                                            : orangeAccent,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 3),
                                       child: Text(
-                                        bonusDays > 0 ? '/ $days + ${bonusDays}d Bonus' : '/ $days Days',
+                                        bonusDays > 0
+                                            ? '/ $days + ${bonusDays}d Bonus'
+                                            : '/ $days Days',
                                         style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w800,
-                                          color: bonusDays > 0 ? greenActive : const Color(0xFF6B7280),
+                                          color: bonusDays > 0
+                                              ? greenActive
+                                              : const Color(0xFF6B7280),
                                         ),
                                       ),
                                     ),
@@ -8977,7 +12046,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   const SizedBox(height: 4),
                                   Text(
                                     desc,
-                                    style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF4B5563),
+                                    ),
                                   ),
                                 ],
                                 if (features.isNotEmpty) ...[
@@ -8987,7 +12059,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                       padding: const EdgeInsets.only(bottom: 3),
                                       child: Row(
                                         children: [
-                                          const Icon(Icons.check_circle_rounded, color: greenActive, size: 15),
+                                          const Icon(
+                                            Icons.check_circle_rounded,
+                                            color: greenActive,
+                                            size: 15,
+                                          ),
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
@@ -9009,22 +12085,41 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                   width: double.infinity,
                                   child: ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: isPopular ? orangeAccent : navyDark,
+                                      backgroundColor: isPopular
+                                          ? orangeAccent
+                                          : navyDark,
                                       foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                      padding: const EdgeInsets.symmetric(vertical: 11),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 11,
+                                      ),
                                     ),
-                                    onPressed: creatingPlanCode != null ? null : () => startCheckout(p),
+                                    onPressed: creatingPlanCode != null
+                                        ? null
+                                        : () => startCheckout(p),
                                     icon: isBusy
                                         ? const SizedBox(
                                             width: 16,
                                             height: 16,
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
                                           )
-                                        : const Icon(Icons.bolt_rounded, size: 18),
+                                        : const Icon(
+                                            Icons.bolt_rounded,
+                                            size: 18,
+                                          ),
                                     label: Text(
-                                      isBusy ? 'Creating UPI Order...' : 'Pay ₹$finalPriceLabel with UPI',
-                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                                      isBusy
+                                          ? 'Creating UPI Order...'
+                                          : 'Pay ₹$finalPriceLabel with UPI',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 13,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -9036,50 +12131,75 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           const SizedBox(height: 6),
                           const Text(
                             'Recent Transactions',
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: navyDark),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w900,
+                              color: navyDark,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           ...history.take(5).map((h) {
                             final st = (h['status'] ?? 'pending').toString();
-                            final stColor = st == 'success' || st == 'admin_grant'
+                            final stColor =
+                                st == 'success' || st == 'admin_grant'
                                 ? greenActive
                                 : st == 'pending'
-                                    ? orangeAccent
-                                    : Colors.red;
+                                ? orangeAccent
+                                : Colors.red;
                             return Container(
                               margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: const Color(0xFFE5E7EB)),
+                                border: Border.all(
+                                  color: const Color(0xFFE5E7EB),
+                                ),
                               ),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           '${(h['plan_code'] ?? h['plan'] ?? '').toString().toUpperCase()} • ₹${h['amount'] ?? 0}',
-                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: navyDark),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 12.5,
+                                            color: navyDark,
+                                          ),
                                         ),
                                         Text(
                                           (h['client_txn_id'] ?? '').toString(),
-                                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: Color(0xFF6B7280),
+                                          ),
                                         ),
                                       ],
                                     ),
                                   ),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: stColor.withOpacity(0.12),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       st.toUpperCase(),
-                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: stColor),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        color: stColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -9111,7 +12231,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final clientTxnId = (order['client_txn_id'] ?? '').toString();
     final paymentUrl = (order['payment_url'] ?? '').toString().trim();
     final upiIntent = (order['upi_intent'] ?? '').toString().trim();
-    final amountStr = (order['amount'] ?? planObj['price_inr'] ?? '').toString();
+    final amountStr = (order['amount'] ?? planObj['price_inr'] ?? '')
+        .toString();
     final planName = (planObj['name'] ?? 'Plan').toString();
 
     String status = 'pending';
@@ -9126,11 +12247,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         return StatefulBuilder(
           builder: (ctx, setDlgState) {
             Future<void> pollNow() async {
-              if (checking || status != 'pending' || clientTxnId.isEmpty) return;
+              if (checking || status != 'pending' || clientTxnId.isEmpty)
+                return;
               if (dlgCtx.mounted) setDlgState(() => checking = true);
               final res = await cloud.checkPaymentStatus(clientTxnId);
               if (!dlgCtx.mounted) return;
-              final nextStatus = (res['status'] ?? 'pending').toString().toLowerCase();
+              final nextStatus = (res['status'] ?? 'pending')
+                  .toString()
+                  .toLowerCase();
               setDlgState(() {
                 checking = false;
                 if (nextStatus == 'success' || nextStatus == 'failed') {
@@ -9145,7 +12269,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
             if (!launchedOnce) {
               launchedOnce = true;
-              pollTimer = Timer.periodic(const Duration(seconds: 4), (_) => pollNow());
+              pollTimer = Timer.periodic(
+                const Duration(seconds: 4),
+                (_) => pollNow(),
+              );
               Future.microtask(() async {
                 if (upiIntent.isNotEmpty) {
                   final ok = await cloud.openExternalUrl(upiIntent);
@@ -9162,119 +12289,164 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             final isFailed = status == 'failed';
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                title: Row(
-                  children: [
-                    Icon(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Row(
+                children: [
+                  Icon(
+                    isSuccess
+                        ? Icons.verified_rounded
+                        : isFailed
+                        ? Icons.error_outline_rounded
+                        : Icons.qr_code_2_rounded,
+                    color: isSuccess
+                        ? greenActive
+                        : isFailed
+                        ? Colors.red
+                        : orangeAccent,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
                       isSuccess
-                          ? Icons.verified_rounded
+                          ? 'Plan Activated!'
                           : isFailed
-                              ? Icons.error_outline_rounded
-                              : Icons.qr_code_2_rounded,
-                      color: isSuccess ? greenActive : isFailed ? Colors.red : orangeAccent,
-                      size: 26,
+                          ? 'Payment Failed'
+                          : 'Complete UPI Payment',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 17,
+                        color: navyDark,
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isSuccess
+                          ? 'Thank you! Your $planName (₹$amountStr) is now active.'
+                          : isFailed
+                          ? 'Payment did not go through. Please try again.'
+                          : 'Complete ₹$amountStr payment for $planName in your UPI app, then return here. Status verifies automatically every 4s.',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: Color(0xFF374151),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F4F6),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                       child: Text(
-                        isSuccess
-                            ? 'Plan Activated!'
-                            : isFailed
-                                ? 'Payment Failed'
-                                : 'Complete UPI Payment',
+                        'Order ID: $clientTxnId',
                         style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 17,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                           color: navyDark,
                         ),
                       ),
                     ),
-                  ],
-                ),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isSuccess
-                            ? 'Thank you! Your $planName (₹$amountStr) is now active.'
-                            : isFailed
-                                ? 'Payment did not go through. Please try again.'
-                                : 'Complete ₹$amountStr payment for $planName in your UPI app, then return here. Status verifies automatically every 4s.',
-                        style: const TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF374151)),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF3F4F6),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Order ID: $clientTxnId',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: navyDark),
-                        ),
-                      ),
-                      if (!isSuccess && !isFailed) ...[
-                        const SizedBox(height: 12),
-                        if (upiIntent.isNotEmpty)
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: orangeAccent,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    if (!isSuccess && !isFailed) ...[
+                      const SizedBox(height: 12),
+                      if (upiIntent.isNotEmpty)
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: orangeAccent,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              onPressed: () => cloud.openExternalUrl(upiIntent),
-                              icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
-                              label: const Text('Open UPI App (GPay / PhonePe)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                            ),
+                            onPressed: () => cloud.openExternalUrl(upiIntent),
+                            icon: const Icon(
+                              Icons.account_balance_wallet_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Open UPI App (GPay / PhonePe)',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ),
-                        if (paymentUrl.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: navyDark,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      if (paymentUrl.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: navyDark,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              onPressed: () => cloud.openExternalUrl(paymentUrl),
-                              icon: const Icon(Icons.open_in_browser_rounded, size: 18),
-                              label: const Text('Open EkQR / QR Checkout Page', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                            ),
+                            onPressed: () => cloud.openExternalUrl(paymentUrl),
+                            icon: const Icon(
+                              Icons.open_in_browser_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Open EkQR / QR Checkout Page',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ),
-                        ],
+                        ),
                       ],
                     ],
-                  ),
+                  ],
                 ),
-                actions: [
-                  if (!isSuccess && !isFailed)
-                    TextButton.icon(
-                      onPressed: checking ? null : pollNow,
-                      icon: checking
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(checking ? 'Checking...' : 'Verify Status'),
-                    ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isSuccess ? greenActive : navyDark,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      pollTimer?.cancel();
-                      Navigator.pop(dlgCtx);
-                    },
-                    child: Text(isSuccess ? 'Awesome!' : 'Close'),
+              ),
+              actions: [
+                if (!isSuccess && !isFailed)
+                  TextButton.icon(
+                    onPressed: checking ? null : pollNow,
+                    icon: checking
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(checking ? 'Checking...' : 'Verify Status'),
                   ),
-                ],
-              );
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isSuccess ? greenActive : navyDark,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () {
+                    pollTimer?.cancel();
+                    Navigator.pop(dlgCtx);
+                  },
+                  child: Text(isSuccess ? 'Awesome!' : 'Close'),
+                ),
+              ],
+            );
           },
         );
       },
@@ -9305,11 +12477,47 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         children: [
           Row(
             children: [
-              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(0, Icons.home_rounded, AppLang.tr(_lang, 'nav_home')))),
-              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(1, Icons.assignment_outlined, AppLang.tr(_lang, 'nav_orders')))),
+              Expanded(
+                child: Center(
+                  heightFactor: 1.0,
+                  child: _buildNavItem(
+                    0,
+                    Icons.home_rounded,
+                    AppLang.tr(_lang, 'nav_home'),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  heightFactor: 1.0,
+                  child: _buildNavItem(
+                    1,
+                    Icons.assignment_outlined,
+                    AppLang.tr(_lang, 'nav_orders'),
+                  ),
+                ),
+              ),
               const SizedBox(width: 62),
-              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(2, Icons.bar_chart_rounded, AppLang.tr(_lang, 'nav_logs')))),
-              Expanded(child: Center(heightFactor: 1.0, child: _buildNavItem(3, Icons.person_outline_rounded, AppLang.tr(_lang, 'nav_profile')))),
+              Expanded(
+                child: Center(
+                  heightFactor: 1.0,
+                  child: _buildNavItem(
+                    2,
+                    Icons.bar_chart_rounded,
+                    AppLang.tr(_lang, 'nav_logs'),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  heightFactor: 1.0,
+                  child: _buildNavItem(
+                    3,
+                    Icons.person_outline_rounded,
+                    AppLang.tr(_lang, 'nav_profile'),
+                  ),
+                ),
+              ),
             ],
           ),
           Positioned(
@@ -9410,10 +12618,7 @@ class _LanguageHeaderButton extends StatelessWidget {
   final String langCode;
   final VoidCallback onTap;
 
-  const _LanguageHeaderButton({
-    required this.langCode,
-    required this.onTap,
-  });
+  const _LanguageHeaderButton({required this.langCode, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -9436,7 +12641,11 @@ class _LanguageHeaderButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.translate_rounded, color: Color(0xFFF47B1E), size: 15),
+            const Icon(
+              Icons.translate_rounded,
+              color: Color(0xFFF47B1E),
+              size: 15,
+            ),
             const SizedBox(width: 3.5),
             Text(
               AppLang.badgeFor(langCode),
@@ -9463,7 +12672,8 @@ class _LiveAutomationHeroBanner extends StatefulWidget {
   });
 
   @override
-  State<_LiveAutomationHeroBanner> createState() => _LiveAutomationHeroBannerState();
+  State<_LiveAutomationHeroBanner> createState() =>
+      _LiveAutomationHeroBannerState();
 }
 
 class _LiveAutomationHeroBannerState extends State<_LiveAutomationHeroBanner>
@@ -9588,7 +12798,11 @@ class _LiveAutomationHeroBannerState extends State<_LiveAutomationHeroBanner>
       children: [
         const Padding(
           padding: EdgeInsets.only(top: 1),
-          child: Icon(Icons.check_circle_rounded, color: Color(0xFFF47B1E), size: 14),
+          child: Icon(
+            Icons.check_circle_rounded,
+            color: Color(0xFFF47B1E),
+            size: 14,
+          ),
         ),
         const SizedBox(width: 5),
         Expanded(
@@ -9612,10 +12826,7 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
   final double t;
   final String vehicleId;
 
-  _AdvancedVehicleScenePainter({
-    required this.t,
-    required this.vehicleId,
-  });
+  _AdvancedVehicleScenePainter({required this.t, required this.vehicleId});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -9625,7 +12836,8 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     final wheelAngle = -t * twoPi * 3.0;
     final bounce = math.sin(t * twoPi * 4.0) * 1.4;
 
-    final skylinePaint = Paint()..color = const Color(0xFFE7DEC9).withOpacity(0.75);
+    final skylinePaint = Paint()
+      ..color = const Color(0xFFE7DEC9).withOpacity(0.75);
     final shift = (t * 48.0) % 48.0;
     final buildings = [
       [10.0, 32.0, 20.0],
@@ -9659,7 +12871,11 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final dashShift = (t * 60.0) % 24.0;
     for (double dx = -24.0 + dashShift; dx < w; dx += 24.0) {
-      canvas.drawLine(Offset(dx, roadY + 6.5), Offset(dx + 11.0, roadY + 6.5), dashPaint);
+      canvas.drawLine(
+        Offset(dx, roadY + 6.5),
+        Offset(dx + 11.0, roadY + 6.5),
+        dashPaint,
+      );
     }
 
     final pinBob = math.sin(t * twoPi * 2.0) * 3.0;
@@ -9689,18 +12905,36 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
       ..strokeWidth = 1.8
       ..strokeCap = StrokeCap.round;
     final windOffset = (t * 45.0) % 30.0;
-    canvas.drawLine(Offset(135 + windOffset, 46), Offset(154 + windOffset, 46), windPaint);
-    canvas.drawLine(Offset(142 + windOffset, 60), Offset(164 + windOffset, 60), windPaint);
+    canvas.drawLine(
+      Offset(135 + windOffset, 46),
+      Offset(154 + windOffset, 46),
+      windPaint,
+    );
+    canvas.drawLine(
+      Offset(142 + windOffset, 60),
+      Offset(164 + windOffset, 60),
+      windPaint,
+    );
 
     canvas.save();
     canvas.translate(0, bounce);
 
     if (vehicleId == 'cab_mini' || vehicleId == 'cab_suv') {
-      _drawAnimatedCab(canvas, roadY, wheelAngle, isSuv: vehicleId == 'cab_suv');
+      _drawAnimatedCab(
+        canvas,
+        roadY,
+        wheelAngle,
+        isSuv: vehicleId == 'cab_suv',
+      );
     } else if (vehicleId == '3w') {
       _drawAnimatedAutoRickshaw(canvas, roadY, wheelAngle);
     } else if (vehicleId == 'truck_mini' || vehicleId == 'truck_heavy') {
-      _drawAnimatedTruck(canvas, roadY, wheelAngle, isHeavy: vehicleId == 'truck_heavy');
+      _drawAnimatedTruck(
+        canvas,
+        roadY,
+        wheelAngle,
+        isHeavy: vehicleId == 'truck_heavy',
+      );
     } else {
       _drawAnimatedTwoWheeler(canvas, roadY, wheelAngle);
     }
@@ -9723,21 +12957,40 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     );
   }
 
-  void _drawSpinningWheel(Canvas canvas, Offset center, double radius, double angle) {
+  void _drawSpinningWheel(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double angle,
+  ) {
     canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF162B49));
-    canvas.drawCircle(center, radius * 0.54, Paint()..color = const Color(0xFFE2E8F0));
+    canvas.drawCircle(
+      center,
+      radius * 0.54,
+      Paint()..color = const Color(0xFFE2E8F0),
+    );
     final spokePaint = Paint()
       ..color = const Color(0xFF162B49)
       ..strokeWidth = 1.6;
     for (int i = 0; i < 4; i++) {
       final a = angle + i * (math.pi / 4);
       canvas.drawLine(
-        Offset(center.dx + math.cos(a) * radius * 0.5, center.dy + math.sin(a) * radius * 0.5),
-        Offset(center.dx - math.cos(a) * radius * 0.5, center.dy - math.sin(a) * radius * 0.5),
+        Offset(
+          center.dx + math.cos(a) * radius * 0.5,
+          center.dy + math.sin(a) * radius * 0.5,
+        ),
+        Offset(
+          center.dx - math.cos(a) * radius * 0.5,
+          center.dy - math.sin(a) * radius * 0.5,
+        ),
         spokePaint,
       );
     }
-    canvas.drawCircle(center, radius * 0.22, Paint()..color = const Color(0xFFF47B1E));
+    canvas.drawCircle(
+      center,
+      radius * 0.22,
+      Paint()..color = const Color(0xFFF47B1E),
+    );
   }
 
   void _drawHeadlightCone(Canvas canvas, Offset origin) {
@@ -9778,7 +13031,10 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     canvas.drawPath(scoot, orangePaint);
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(64, 49, 14, 5), const Radius.circular(2.5)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(64, 49, 14, 5),
+        const Radius.circular(2.5),
+      ),
       navyPaint,
     );
 
@@ -9798,22 +13054,42 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    canvas.drawCircle(const Offset(87, 25), 9.5, Paint()..color = const Color(0xFFF1C29B));
-    final helm = Path()..addArc(Rect.fromCircle(center: const Offset(88, 24), radius: 10.5), 2.8, 3.6);
+    canvas.drawCircle(
+      const Offset(87, 25),
+      9.5,
+      Paint()..color = const Color(0xFFF1C29B),
+    );
+    final helm = Path()
+      ..addArc(
+        Rect.fromCircle(center: const Offset(88, 24), radius: 10.5),
+        2.8,
+        3.6,
+      );
     canvas.drawPath(helm, Paint()..color = const Color(0xFFFFB300));
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(102, 31, 32, 37), const Radius.circular(6)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(102, 31, 32, 37),
+        const Radius.circular(6),
+      ),
       orangePaint,
     );
-    canvas.drawCircle(const Offset(118, 49), 5.5, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      const Offset(118, 49),
+      5.5,
+      Paint()..color = Colors.white,
+    );
     canvas.drawCircle(const Offset(118, 49), 2.5, orangePaint);
 
     _drawSpinningWheel(canvas, Offset(64, roadY - 11), 11, wheelAngle);
     _drawSpinningWheel(canvas, Offset(132, roadY - 11), 11, wheelAngle);
   }
 
-  void _drawAnimatedAutoRickshaw(Canvas canvas, double roadY, double wheelAngle) {
+  void _drawAnimatedAutoRickshaw(
+    Canvas canvas,
+    double roadY,
+    double wheelAngle,
+  ) {
     _drawHeadlightCone(canvas, const Offset(54, 68));
 
     final roof = Path()
@@ -9834,7 +13110,10 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     canvas.drawPath(body, Paint()..color = const Color(0xFF162B49));
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(96, 36, 36, 18), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(96, 36, 36, 18),
+        const Radius.circular(4),
+      ),
       Paint()..color = const Color(0xFFFFF8E7),
     );
     canvas.drawLine(
@@ -9849,7 +13128,12 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     _drawSpinningWheel(canvas, Offset(134, roadY - 10), 10, wheelAngle);
   }
 
-  void _drawAnimatedCab(Canvas canvas, double roadY, double wheelAngle, {required bool isSuv}) {
+  void _drawAnimatedCab(
+    Canvas canvas,
+    double roadY,
+    double wheelAngle, {
+    required bool isSuv,
+  }) {
     _drawHeadlightCone(canvas, const Offset(46, 68));
 
     final bodyPaint = Paint()..color = const Color(0xFF162B49);
@@ -9869,7 +13153,10 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     canvas.drawPath(car, bodyPaint);
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(52, 65, rearX - 58, 5), const Radius.circular(2.5)),
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(52, 65, rearX - 58, 5),
+        const Radius.circular(2.5),
+      ),
       Paint()..color = const Color(0xFFF47B1E),
     );
 
@@ -9882,7 +13169,10 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     canvas.drawPath(win, glassPaint);
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(102, roofTop - 6, 20, 6), const Radius.circular(3)),
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(102, roofTop - 6, 20, 6),
+        const Radius.circular(3),
+      ),
       Paint()..color = const Color(0xFFFFC107),
     );
 
@@ -9890,13 +13180,21 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
     _drawSpinningWheel(canvas, Offset(134, roadY - 11.5), 11.5, wheelAngle);
   }
 
-  void _drawAnimatedTruck(Canvas canvas, double roadY, double wheelAngle, {required bool isHeavy}) {
+  void _drawAnimatedTruck(
+    Canvas canvas,
+    double roadY,
+    double wheelAngle, {
+    required bool isHeavy,
+  }) {
     _drawHeadlightCone(canvas, const Offset(46, 68));
 
     final boxLeft = isHeavy ? 80.0 : 84.0;
     final boxWidth = isHeavy ? 76.0 : 68.0;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(boxLeft, 28, boxWidth, 50), const Radius.circular(5)),
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(boxLeft, 28, boxWidth, 50),
+        const Radius.circular(5),
+      ),
       Paint()..color = const Color(0xFFF47B1E),
     );
 
@@ -9934,7 +13232,8 @@ class _AdvancedVehicleScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _AdvancedVehicleScenePainter oldDelegate) => true;
+  bool shouldRepaint(covariant _AdvancedVehicleScenePainter oldDelegate) =>
+      true;
 }
 
 class _HeaderIconButton extends StatelessWidget {
@@ -10098,7 +13397,8 @@ class _RangeSliderWithBubble extends StatelessWidget {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => _updateFromLocalX(d.localPosition.dx, width),
-          onHorizontalDragUpdate: (d) => _updateFromLocalX(d.localPosition.dx, width),
+          onHorizontalDragUpdate: (d) =>
+              _updateFromLocalX(d.localPosition.dx, width),
           child: Column(
             children: [
               SizedBox(
@@ -10299,7 +13599,9 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
       return;
     }
     if (_photoBase64.isEmpty) {
-      setState(() => _error = 'Please capture a real-time human selfie using camera.');
+      setState(
+        () => _error = 'Please capture a real-time human selfie using camera.',
+      );
       return;
     }
 
@@ -10321,7 +13623,9 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
     if (res['ok'] == true) {
       widget.onCompleted();
     } else {
-      setState(() => _error = (res['error'] ?? 'Could not save profile').toString());
+      setState(
+        () => _error = (res['error'] ?? 'Could not save profile').toString(),
+      );
     }
   }
 
@@ -10345,7 +13649,11 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                 children: [
                   const Text(
                     'Complete Driver Profile',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF162B49)),
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF162B49),
+                    ),
                   ),
                   const SizedBox(height: 4),
                   const Text(
@@ -10362,16 +13670,35 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: const Color(0xFFF6F5F0),
-                          border: Border.all(color: const Color(0xFFF47B1E), width: 2.5),
+                          border: Border.all(
+                            color: const Color(0xFFF47B1E),
+                            width: 2.5,
+                          ),
                         ),
                         child: _photoBytes != null
-                            ? ClipOval(child: Image.memory(_photoBytes!, fit: BoxFit.cover))
+                            ? ClipOval(
+                                child: Image.memory(
+                                  _photoBytes!,
+                                  fit: BoxFit.cover,
+                                ),
+                              )
                             : const Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.camera_alt_rounded, color: Color(0xFFF47B1E), size: 32),
+                                  Icon(
+                                    Icons.camera_alt_rounded,
+                                    color: Color(0xFFF47B1E),
+                                    size: 32,
+                                  ),
                                   SizedBox(height: 4),
-                                  Text('Take Selfie', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF162B49))),
+                                  Text(
+                                    'Take Selfie',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF162B49),
+                                    ),
+                                  ),
                                 ],
                               ),
                       ),
@@ -10383,8 +13710,13 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                       onPressed: _captureSelfie,
                       icon: const Icon(Icons.camera_front_rounded, size: 17),
                       label: Text(
-                        _photoBytes == null ? 'Open Front Camera (Human Photo Only)' : 'Retake Live Selfie',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                        _photoBytes == null
+                            ? 'Open Front Camera (Human Photo Only)'
+                            : 'Retake Live Selfie',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ),
@@ -10412,11 +13744,19 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                   const SizedBox(height: 10),
                   Builder(
                     builder: (_) {
-                      final cities = List<String>.from(RidovexaCloudService.instance.cities);
-                      if (_selectedCity != null && _selectedCity!.isNotEmpty && !cities.contains(_selectedCity)) {
+                      final cities = List<String>.from(
+                        RidovexaCloudService.instance.cities,
+                      );
+                      if (_selectedCity != null &&
+                          _selectedCity!.isNotEmpty &&
+                          !cities.contains(_selectedCity)) {
                         cities.insert(0, _selectedCity!);
                       }
-                      final safeVal = (_selectedCity != null && cities.contains(_selectedCity)) ? _selectedCity : null;
+                      final safeVal =
+                          (_selectedCity != null &&
+                              cities.contains(_selectedCity))
+                          ? _selectedCity
+                          : null;
                       return DropdownButtonFormField<String>(
                         value: safeVal,
                         isExpanded: true,
@@ -10426,7 +13766,12 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                           border: OutlineInputBorder(),
                         ),
                         items: cities
-                            .map((c) => DropdownMenuItem<String>(value: c, child: Text(c)))
+                            .map(
+                              (c) => DropdownMenuItem<String>(
+                                value: c,
+                                child: Text(c),
+                              ),
+                            )
                             .toList(),
                         onChanged: (val) => setState(() => _selectedCity = val),
                       );
@@ -10444,7 +13789,14 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 10),
-                    Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: Colors.red,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 16),
                   ElevatedButton(
@@ -10452,12 +13804,17 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                       backgroundColor: const Color(0xFFF47B1E),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: _submitting ? null : _submit,
                     child: Text(
                       _submitting ? 'Saving Profile...' : 'Save & Continue',
-                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
                     ),
                   ),
                   TextButton(
@@ -10465,7 +13822,10 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                       await RidovexaCloudService.instance.signOut();
                       widget.onCompleted();
                     },
-                    child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+                    child: const Text(
+                      'Sign Out',
+                      style: TextStyle(color: Colors.red),
+                    ),
                   ),
                 ],
               ),
@@ -10510,7 +13870,9 @@ class _PhotoRejectedScreenState extends State<_PhotoRejectedScreen> {
         _error = null;
       });
       final bytes = await picked.readAsBytes();
-      final res = await RidovexaCloudService.instance.reuploadSelfiePhoto(base64Encode(bytes));
+      final res = await RidovexaCloudService.instance.reuploadSelfiePhoto(
+        base64Encode(bytes),
+      );
       if (!mounted) return;
       setState(() => _uploading = false);
       if (res['ok'] == true) {
@@ -10539,26 +13901,48 @@ class _PhotoRejectedScreenState extends State<_PhotoRejectedScreen> {
             child: Container(
               constraints: const BoxConstraints(maxWidth: 400),
               padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.no_photography_rounded, color: Colors.red, size: 52),
+                  const Icon(
+                    Icons.no_photography_rounded,
+                    color: Colors.red,
+                    size: 52,
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'Real Human Photo Required',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF162B49)),
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF162B49),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     widget.reason,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF4B5563), height: 1.4),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF4B5563),
+                      height: 1.4,
+                    ),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 10),
-                    Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: Colors.red,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 16),
                   SizedBox(
@@ -10568,24 +13952,37 @@ class _PhotoRejectedScreenState extends State<_PhotoRejectedScreen> {
                         backgroundColor: const Color(0xFFF47B1E),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: _uploading ? null : _captureAndUpload,
                       icon: const Icon(Icons.camera_front_rounded),
-                      label: Text(_uploading ? 'Uploading...' : 'Capture Real Human Selfie 📸', style: const TextStyle(fontWeight: FontWeight.w900)),
+                      label: Text(
+                        _uploading
+                            ? 'Uploading...'
+                            : 'Capture Real Human Selfie 📸',
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TextButton(onPressed: widget.onSupport, child: const Text('Contact Support')),
+                      TextButton(
+                        onPressed: widget.onSupport,
+                        child: const Text('Contact Support'),
+                      ),
                       TextButton(
                         onPressed: () async {
                           await RidovexaCloudService.instance.signOut();
                           widget.onUploaded();
                         },
-                        child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+                        child: const Text(
+                          'Sign Out',
+                          style: TextStyle(color: Colors.red),
+                        ),
                       ),
                     ],
                   ),

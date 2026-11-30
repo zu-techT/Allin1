@@ -992,10 +992,58 @@ class OrderAccessibilityService : AccessibilityService() {
         }
         if (!smartAllowed) return LocationFilterOutcome(active = false, passed = true)
 
+        val pincodeAliasAllowed = prefs.getBoolean("flutter.remote_pincode_alias_enabled", true)
+        val goHomeAllowed = prefs.getBoolean("flutter.remote_go_home_enabled", true)
+        val goHomeActive = goHomeAllowed && prefs.getBoolean("flutter.go_home_mode_active", false)
+
+        // Feature 2: Go-Home ("Ghar Wapsi") Drop Mode temporarily overrides normal Drop/Pickup filters
+        if (goHomeActive) {
+            val homeLabel = (prefs.getString("flutter.home_area_name", "") ?: "").trim()
+            val homeExpandedRaw = prefs.getString("flutter.home_expanded_areas", "") ?: ""
+            val homeExtraRaw = if (pincodeAliasAllowed) {
+                prefs.getString("flutter.home_extra_tokens", "") ?: ""
+            } else ""
+            val homeKeys = buildList {
+                if (homeLabel.isNotEmpty()) add(homeLabel)
+                addAll(homeExpandedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+                addAll(homeExtraRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+            }.distinct()
+
+            if (homeKeys.isEmpty()) {
+                return LocationFilterOutcome(
+                    active = true,
+                    passed = false,
+                    skipReason = "$displayTitle SKIP: Go-Home Mode ON hai par Home Area set nahi hai"
+                )
+            }
+            val dropPool = locationSplit?.dropBlock?.takeIf { it.isNotBlank() }
+                ?: locationSplit?.fallbackCombined?.takeIf { it.isNotBlank() }
+                ?: lowerCombined
+            val matchedHome = homeKeys.firstOrNull { matchesAreaInAddressBlock(dropPool, it) }
+            if (matchedHome == null) {
+                return LocationFilterOutcome(
+                    active = true,
+                    passed = false,
+                    skipReason = "$displayTitle SKIP: Go-Home Drop area match nahi hua (Home: ${homeLabel.ifEmpty { homeKeys.first() }})"
+                )
+            }
+            return LocationFilterOutcome(
+                active = true,
+                passed = true,
+                matchedHint = "🏠 Home → $matchedHome"
+            )
+        }
+
         val pickupLocEnabled = prefs.getBoolean("flutter.${appKey}_pickup_loc_enabled", false)
         val pickupLocationsRaw = prefs.getString("flutter.${appKey}_pickup_locations", "") ?: ""
+        val pickupExtraRaw = if (pincodeAliasAllowed) {
+            prefs.getString("flutter.${appKey}_pickup_extra_tokens", "") ?: ""
+        } else ""
         val dropLocEnabled = prefs.getBoolean("flutter.${appKey}_drop_loc_enabled", false)
         val dropLocationsRaw = prefs.getString("flutter.${appKey}_drop_locations", "") ?: ""
+        val dropExtraRaw = if (pincodeAliasAllowed) {
+            prefs.getString("flutter.${appKey}_drop_extra_tokens", "") ?: ""
+        } else ""
 
         if (!pickupLocEnabled && !dropLocEnabled) {
             return LocationFilterOutcome(active = false, passed = true)
@@ -1003,7 +1051,10 @@ class OrderAccessibilityService : AccessibilityService() {
 
         var matchedAreaHint: String? = null
         if (pickupLocEnabled) {
-            val pickupKeys = pickupLocationsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val pickupKeys = (pickupLocationsRaw.split(",") + pickupExtraRaw.split(","))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
             if (pickupKeys.isEmpty()) {
                 return LocationFilterOutcome(
                     active = true,
@@ -1024,7 +1075,10 @@ class OrderAccessibilityService : AccessibilityService() {
         }
 
         if (dropLocEnabled) {
-            val dropKeys = dropLocationsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val dropKeys = (dropLocationsRaw.split(",") + dropExtraRaw.split(","))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
             if (dropKeys.isEmpty()) {
                 return LocationFilterOutcome(
                     active = true,
@@ -1068,6 +1122,8 @@ class OrderAccessibilityService : AccessibilityService() {
             "j p " to "jp ",
             "r r " to "rr ",
             "s r " to "sr ",
+            "v v " to "vv ",
+            "b d a" to "bda",
             "a j c" to "ajc"
         )) {
             norm = norm.replace(spaced, compact)
@@ -1079,8 +1135,14 @@ class OrderAccessibilityService : AccessibilityService() {
         if (addressBlock.isBlank() || selectedArea.isBlank()) return false
         val normalizedBlock = normalizeLocationText(addressBlock)
         val cleanAreaKey = normalizeLocationText(selectedArea)
+        if (cleanAreaKey.isEmpty()) return false
 
-        if (cleanAreaKey.isNotEmpty() && normalizedBlock.contains(cleanAreaKey)) return true
+        // Exact 6-digit Indian pincode word-boundary match prevents partial numeric collisions
+        if (cleanAreaKey.matches(Regex("""^\d{6}$"""))) {
+            return Regex("""\b${Regex.escape(cleanAreaKey)}\b""").containsMatchIn(normalizedBlock)
+        }
+
+        if (normalizedBlock.contains(cleanAreaKey)) return true
 
         val aliases = areaAliases[cleanAreaKey]
         if (aliases != null) {

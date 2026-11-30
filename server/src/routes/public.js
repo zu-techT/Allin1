@@ -688,7 +688,13 @@ router.get('/locations/nearby', optionalDriverAuth, async (req, res) => {
         message: 'Smart nearby map selection is disabled by Admin.',
       });
     }
-    if (platform && cfg.smart_location_platforms && cfg.smart_location_platforms[platform] === false) {
+    if (platform === 'home' && cfg.go_home_enabled === false) {
+      return res.status(403).json({
+        error: 'GO_HOME_DISABLED',
+        message: 'Go-Home Mode is disabled by Admin.',
+      });
+    }
+    if (platform && platform !== 'home' && cfg.smart_location_platforms && cfg.smart_location_platforms[platform] === false) {
       return res.status(403).json({
         error: 'SMART_LOCATION_PLATFORM_DISABLED',
         message: `Smart nearby map selection is disabled for ${platform.toUpperCase()} by Admin.`,
@@ -716,18 +722,167 @@ router.get('/locations/nearby', optionalDriverAuth, async (req, res) => {
       maxAreas: Number(cfg.location_max_areas || 20),
     });
 
+    const includePinAlias = cfg.pincode_alias_enabled !== false;
+    const pincodes = includePinAlias ? expanded.pincodes || [] : [];
+    const aliases = includePinAlias ? expanded.aliases || [] : [];
+
+    if (db.isDbReady() && centerName) {
+      db.query(
+        `INSERT INTO location_search_logs (user_id, city, query_text, selected_name, lat, lng, radius_km, action_type, platform, areas_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          req.driver?.id || null,
+          String(req.query.city || req.driver?.city || '').trim().slice(0, 60),
+          centerName,
+          centerName,
+          lat,
+          lng,
+          effectiveRadius,
+          platform === 'home' ? 'home' : 'expand',
+          platform || 'all',
+          expanded.areas.length,
+        ]
+      ).catch(() => {});
+    }
+
     return res.json({
       ok: true,
       radiusKm: effectiveRadius,
       allowDriverRadius,
+      pincodeAliasEnabled: includePinAlias,
       center: { name: centerName, lat, lng },
       areas: expanded.areas,
+      pincodes,
+      aliases,
       count: expanded.areas.length,
       cached: expanded.cached,
       source: expanded.source,
     });
   } catch (err) {
     res.status(500).json({ error: 'NEARBY_EXPAND_FAILED', message: err.message });
+  }
+});
+
+router.get('/locations/hubs', optionalDriverAuth, async (req, res) => {
+  try {
+    const city = String(req.query.city || req.driver?.city || 'Bengaluru').trim();
+    const category = String(req.query.category || 'tech_parks').trim().toLowerCase();
+    const platform = String(req.query.platform || '').trim().toLowerCase();
+    const lat = req.query.lat != null ? Number(req.query.lat) : undefined;
+    const lng = req.query.lng != null ? Number(req.query.lng) : undefined;
+    const radiusKm = Math.max(2, Math.min(25, Number(req.query.radiusKm || 12)));
+
+    const cfg = await db.getRemoteConfig();
+    if (cfg.smart_location_enabled === false || cfg.hub_presets_enabled === false) {
+      return res.status(403).json({
+        error: 'HUB_PRESETS_DISABLED',
+        message: '1-Tap Hub Presets feature is currently disabled by Admin.',
+      });
+    }
+    if (platform && cfg.smart_location_platforms && cfg.smart_location_platforms[platform] === false) {
+      return res.status(403).json({
+        error: 'SMART_LOCATION_PLATFORM_DISABLED',
+        message: `Smart Location is disabled for ${platform.toUpperCase()} by Admin.`,
+      });
+    }
+
+    const result = await locations.getOsmHubs({ lat, lng, city, category, radiusKm, maxItems: 25 });
+
+    if (db.isDbReady()) {
+      db.query(
+        `INSERT INTO location_search_logs (user_id, city, query_text, selected_name, lat, lng, radius_km, action_type, platform, areas_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'hub', $8, $9)`,
+        [
+          req.driver?.id || null,
+          city.slice(0, 60),
+          category,
+          result.label || category,
+          result.center?.lat || 0,
+          result.center?.lng || 0,
+          radiusKm,
+          platform || 'all',
+          result.hubs.length,
+        ]
+      ).catch(() => {});
+    }
+
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: 'HUBS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.get('/locations/hotspots', optionalDriverAuth, async (req, res) => {
+  try {
+    const city = String(req.query.city || req.driver?.city || 'Bengaluru').trim();
+    const lat = req.query.lat != null ? Number(req.query.lat) : undefined;
+    const lng = req.query.lng != null ? Number(req.query.lng) : undefined;
+    const radiusKm = Math.max(2, Math.min(20, Number(req.query.radiusKm || 8)));
+
+    const cfg = await db.getRemoteConfig();
+    if (cfg.hotspot_finder_enabled === false) {
+      return res.status(403).json({
+        error: 'HOTSPOT_FINDER_DISABLED',
+        message: 'Demand Hotspot Finder is disabled by Admin.',
+      });
+    }
+
+    const result = await locations.findDemandHotspots({ lat, lng, city, radiusKm, maxItems: 15 });
+
+    if (db.isDbReady()) {
+      db.query(
+        `INSERT INTO location_search_logs (user_id, city, query_text, selected_name, lat, lng, radius_km, action_type, platform, areas_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'hotspot', 'all', $8)`,
+        [
+          req.driver?.id || null,
+          city.slice(0, 60),
+          city,
+          result.center?.label || city,
+          result.center?.lat || 0,
+          result.center?.lng || 0,
+          radiusKm,
+          result.hotspots.length,
+        ]
+      ).catch(() => {});
+    }
+
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: 'HOTSPOTS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.get('/locations/packs', optionalDriverAuth, async (req, res) => {
+  try {
+    const city = String(req.query.city || req.driver?.city || '').trim().toLowerCase();
+    const platform = String(req.query.platform || '').trim().toLowerCase();
+    const cfg = await db.getRemoteConfig();
+    if (cfg.city_packs_enabled === false || !db.isDbReady()) {
+      return res.json({ ok: true, enabled: cfg.city_packs_enabled !== false, packs: [] });
+    }
+    const resDb = await db.query(
+      `SELECT id, city, pack_name, badge, description, center_name, radius_km, areas, pincodes, platform_scope
+       FROM city_preset_packs
+       WHERE is_active = TRUE
+       ORDER BY sort_order ASC, id DESC`
+    );
+    let packs = resDb.rows || [];
+    if (city) {
+      const cityMatched = packs.filter(
+        (p) =>
+          String(p.city || '').toLowerCase().includes(city) ||
+          city.includes(String(p.city || '').toLowerCase())
+      );
+      if (cityMatched.length > 0) {
+        packs = cityMatched;
+      }
+    }
+    if (platform) {
+      packs = packs.filter((p) => !p.platform_scope || p.platform_scope === 'all' || p.platform_scope === platform);
+    }
+    res.json({ ok: true, enabled: true, packs });
+  } catch (err) {
+    res.status(500).json({ error: 'PACKS_FETCH_FAILED', message: err.message });
   }
 });
 
