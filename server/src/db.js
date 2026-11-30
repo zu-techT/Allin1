@@ -53,6 +53,17 @@ const DEFAULT_REMOTE_CONFIG = {
   latest_admin_version_name: '1.0.0',
   admin_force_update: false,
   admin_apk_download_url: '',
+  smart_location_enabled: true,
+  location_default_radius_km: 5,
+  location_allow_driver_radius: true,
+  location_radius_presets: '2,5,6,10',
+  location_max_areas: 20,
+  smart_location_platforms: {
+    porter: true,
+    rapido: true,
+    ola: true,
+    uber: true,
+  },
   updated_at: new Date().toISOString(),
 };
 
@@ -339,6 +350,12 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS latest_admin_version_name TEXT NOT NULL DEFAULT '1.0.0';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_force_update BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_apk_download_url TEXT NOT NULL DEFAULT '';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS smart_location_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS location_default_radius_km NUMERIC(5,1) NOT NULL DEFAULT 5;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS location_allow_driver_radius BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS location_radius_presets TEXT NOT NULL DEFAULT '2,5,6,10';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS location_max_areas INTEGER NOT NULL DEFAULT 20;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS smart_location_platforms JSONB NOT NULL DEFAULT '{"porter":true,"rapido":true,"ola":true,"uber":true}'::jsonb;
 
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS pickup_address TEXT DEFAULT '';
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS drop_address TEXT DEFAULT '';
@@ -490,6 +507,16 @@ async function initDb() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_user ON coupon_redemptions(coupon_id, user_id);
+
+      CREATE TABLE IF NOT EXISTS location_radius_cache (
+        cache_key TEXT PRIMARY KEY,
+        center_name TEXT DEFAULT '',
+        lat DOUBLE PRECISION NOT NULL DEFAULT 0,
+        lng DOUBLE PRECISION NOT NULL DEFAULT 0,
+        radius_km NUMERIC(5,1) NOT NULL DEFAULT 5,
+        areas JSONB NOT NULL DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
     `);
 
     const cityCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM cities`);
@@ -607,12 +634,20 @@ async function getRemoteConfig() {
     row.admin_alert_settings && typeof row.admin_alert_settings === 'object'
       ? row.admin_alert_settings
       : {};
+  const rawLocPlatforms =
+    row.smart_location_platforms && typeof row.smart_location_platforms === 'object'
+      ? row.smart_location_platforms
+      : {};
   return {
     ...DEFAULT_REMOTE_CONFIG,
     ...row,
     admin_alert_settings: {
       ...DEFAULT_REMOTE_CONFIG.admin_alert_settings,
       ...rawAlerts,
+    },
+    smart_location_platforms: {
+      ...DEFAULT_REMOTE_CONFIG.smart_location_platforms,
+      ...rawLocPlatforms,
     },
   };
 }

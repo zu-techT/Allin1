@@ -44,6 +44,13 @@ class OrderAccessibilityService : AccessibilityService() {
 
     data class FareMatch(val amount: Double, val bottomY: Int)
 
+    data class LocationFilterOutcome(
+        val active: Boolean,
+        val passed: Boolean,
+        val matchedHint: String? = null,
+        val skipReason: String? = null
+    )
+
     private val areaAliases = mapOf(
         // Bengaluru
         "krishnarajapuram" to listOf("krishnarajapuram", "kr puram", "k r puram", "medahalli", "battarahalli", "bhattarahalli", "tc palya", "devasandra", "kithaganur", "kittaganuru", "560036", "560049"),
@@ -338,7 +345,20 @@ class OrderAccessibilityService : AccessibilityService() {
                 matchedSubLabel = "${detectedSub.label} | "
             }
 
-            if (minFareEnabled) {
+            val cardCombinedLower = evalNodes.joinToString(" | ") { it.text }.lowercase(Locale.getDefault())
+            val locOutcome = evaluatePickupDropFilter(
+                prefs = prefs,
+                appKey = appKey,
+                displayTitle = displayTitle,
+                lowerCombined = cardCombinedLower,
+                locationSplit = locSplit
+            )
+            if (locOutcome.active) {
+                if (!locOutcome.passed) {
+                    lastSkipReason = locOutcome.skipReason
+                    continue
+                }
+            } else if (minFareEnabled) {
                 if (fare == null) {
                     lastSkipReason = "$displayTitle WAIT: Fare detect nahi ho paya"
                     continue
@@ -368,7 +388,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 dropKm = dropKm,
                 pickupAddr = pickupAddr,
                 dropAddr = dropAddr,
-                areaHint = null
+                areaHint = locOutcome.matchedHint
             )
             return true
         }
@@ -455,59 +475,19 @@ class OrderAccessibilityService : AccessibilityService() {
             matchedSubLabel = "${detectedSub.label} | "
         }
 
-        // Filter D (Porter): Pickup & Drop Location Filters (auto-bypass Min Fare when enabled)
-        var matchedAreaHint: String? = null
-        if (appKey == "porter") {
-            val pickupLocEnabled = prefs.getBoolean("flutter.porter_pickup_loc_enabled", false)
-            val pickupLocationsRaw = prefs.getString("flutter.porter_pickup_locations", "") ?: ""
-            val dropLocEnabled = prefs.getBoolean("flutter.porter_drop_loc_enabled", false)
-            val dropLocationsRaw = prefs.getString("flutter.porter_drop_locations", "") ?: ""
-
-            if (pickupLocEnabled || dropLocEnabled) {
-                if (pickupLocEnabled) {
-                    val pickupKeys = pickupLocationsRaw.split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                    if (pickupKeys.isEmpty()) {
-                        logOnce(prefs, "PORTER SKIP: Pickup Location ON hai par area empty hai")
-                        return
-                    }
-                    val pickupPool = locationSplit?.pickupBlock?.takeIf { it.isNotBlank() } ?: lowerCombined
-                    val matchedPick = pickupKeys.firstOrNull { matchesAreaInAddressBlock(pickupPool, it) }
-                    if (matchedPick == null) {
-                        logOnce(prefs, "PORTER SKIP: Pickup area match nahi hua ($pickupLocationsRaw)")
-                        return
-                    }
-                    matchedAreaHint = matchedPick
-                }
-
-                if (dropLocEnabled) {
-                    val dropKeys = dropLocationsRaw.split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                    if (dropKeys.isEmpty()) {
-                        logOnce(prefs, "PORTER SKIP: Drop Location ON hai par area empty hai")
-                        return
-                    }
-                    val dropPool = locationSplit?.dropBlock?.takeIf { it.isNotBlank() }
-                        ?: locationSplit?.fallbackCombined?.takeIf { it.isNotBlank() }
-                        ?: lowerCombined
-                    val matchedDrop = dropKeys.firstOrNull { matchesAreaInAddressBlock(dropPool, it) }
-                    if (matchedDrop == null) {
-                        logOnce(prefs, "PORTER SKIP: Drop area match nahi hua ($dropLocationsRaw)")
-                        return
-                    }
-                    matchedAreaHint = if (matchedAreaHint != null) "$matchedAreaHint → $matchedDrop" else matchedDrop
-                }
-            } else if (minFareEnabled) {
-                if (fare == null) {
-                    logOnce(prefs, "PORTER WAIT: Fare detect nahi ho paya")
-                    return
-                }
-                if (fare < minFare) {
-                    logOnce(prefs, "PORTER SKIP: Fare ₹${fare.toInt()} < ₹${minFare.toInt()}")
-                    return
-                }
+        // Filter D: Unified Pickup & Drop Location Filters (auto-bypass Min Fare when ON)
+        val locOutcome = evaluatePickupDropFilter(
+            prefs = prefs,
+            appKey = appKey,
+            displayTitle = displayTitle,
+            lowerCombined = lowerCombined,
+            locationSplit = locationSplit
+        )
+        val matchedAreaHint = locOutcome.matchedHint
+        if (locOutcome.active) {
+            if (!locOutcome.passed) {
+                logOnce(prefs, locOutcome.skipReason ?: "$displayTitle SKIP: Location match nahi hua")
+                return
             }
         } else if (minFareEnabled) {
             if (fare == null) {
@@ -998,33 +978,114 @@ class OrderAccessibilityService : AccessibilityService() {
         return stripped.take(220)
     }
 
-    private fun matchesAreaInAddressBlock(addressBlock: String, selectedArea: String): Boolean {
-        if (addressBlock.isBlank() || selectedArea.isBlank()) return false
-        val normalizedBlock = addressBlock.lowercase(Locale.getDefault())
+    private fun evaluatePickupDropFilter(
+        prefs: SharedPreferences,
+        appKey: String,
+        displayTitle: String,
+        lowerCombined: String,
+        locationSplit: PorterLocationsSplit?
+    ): LocationFilterOutcome {
+        val smartAllowed = if (appKey == "porter") {
+            true
+        } else {
+            prefs.getBoolean("flutter.remote_smart_loc_$appKey", false)
+        }
+        if (!smartAllowed) return LocationFilterOutcome(active = false, passed = true)
+
+        val pickupLocEnabled = prefs.getBoolean("flutter.${appKey}_pickup_loc_enabled", false)
+        val pickupLocationsRaw = prefs.getString("flutter.${appKey}_pickup_locations", "") ?: ""
+        val dropLocEnabled = prefs.getBoolean("flutter.${appKey}_drop_loc_enabled", false)
+        val dropLocationsRaw = prefs.getString("flutter.${appKey}_drop_locations", "") ?: ""
+
+        if (!pickupLocEnabled && !dropLocEnabled) {
+            return LocationFilterOutcome(active = false, passed = true)
+        }
+
+        var matchedAreaHint: String? = null
+        if (pickupLocEnabled) {
+            val pickupKeys = pickupLocationsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (pickupKeys.isEmpty()) {
+                return LocationFilterOutcome(
+                    active = true,
+                    passed = false,
+                    skipReason = "$displayTitle SKIP: Pickup Location ON hai par area empty hai"
+                )
+            }
+            val pickupPool = locationSplit?.pickupBlock?.takeIf { it.isNotBlank() } ?: lowerCombined
+            val matchedPick = pickupKeys.firstOrNull { matchesAreaInAddressBlock(pickupPool, it) }
+            if (matchedPick == null) {
+                return LocationFilterOutcome(
+                    active = true,
+                    passed = false,
+                    skipReason = "$displayTitle SKIP: Pickup area match nahi hua ($pickupLocationsRaw)"
+                )
+            }
+            matchedAreaHint = matchedPick
+        }
+
+        if (dropLocEnabled) {
+            val dropKeys = dropLocationsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (dropKeys.isEmpty()) {
+                return LocationFilterOutcome(
+                    active = true,
+                    passed = false,
+                    skipReason = "$displayTitle SKIP: Drop Location ON hai par area empty hai"
+                )
+            }
+            val dropPool = locationSplit?.dropBlock?.takeIf { it.isNotBlank() }
+                ?: locationSplit?.fallbackCombined?.takeIf { it.isNotBlank() }
+                ?: lowerCombined
+            val matchedDrop = dropKeys.firstOrNull { matchesAreaInAddressBlock(dropPool, it) }
+            if (matchedDrop == null) {
+                return LocationFilterOutcome(
+                    active = true,
+                    passed = false,
+                    skipReason = "$displayTitle SKIP: Drop area match nahi hua ($dropLocationsRaw)"
+                )
+            }
+            matchedAreaHint = if (matchedAreaHint != null) "$matchedAreaHint → $matchedDrop" else matchedDrop
+        }
+
+        return LocationFilterOutcome(active = true, passed = true, matchedHint = matchedAreaHint)
+    }
+
+    private fun normalizeLocationText(raw: String): String {
+        var norm = raw.lowercase(Locale.getDefault())
             .replace(".", " ")
             .replace("-", " ")
             .replace(",", " ")
             .replace("/", " ")
+            .replace("(", " ")
+            .replace(")", " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
+        for ((spaced, compact) in listOf(
+            "c v raman" to "cv raman",
+            "h a l " to "hal ",
+            "h s r" to "hsr",
+            "b t m" to "btm",
+            "k r " to "kr ",
+            "j p " to "jp ",
+            "r r " to "rr ",
+            "s r " to "sr ",
+            "a j c" to "ajc"
+        )) {
+            norm = norm.replace(spaced, compact)
+        }
+        return norm
+    }
 
-        val cleanAreaKey = selectedArea.lowercase(Locale.getDefault())
-            .replace(".", " ")
-            .replace("-", " ")
-            .replace("/", " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
+    private fun matchesAreaInAddressBlock(addressBlock: String, selectedArea: String): Boolean {
+        if (addressBlock.isBlank() || selectedArea.isBlank()) return false
+        val normalizedBlock = normalizeLocationText(addressBlock)
+        val cleanAreaKey = normalizeLocationText(selectedArea)
 
         if (cleanAreaKey.isNotEmpty() && normalizedBlock.contains(cleanAreaKey)) return true
 
         val aliases = areaAliases[cleanAreaKey]
         if (aliases != null) {
             for (alias in aliases) {
-                val normalizedAlias = alias.lowercase(Locale.getDefault())
-                    .replace(".", " ")
-                    .replace("-", " ")
-                    .replace(Regex("""\s+"""), " ")
-                    .trim()
+                val normalizedAlias = normalizeLocationText(alias)
                 if (normalizedAlias.isNotEmpty() && normalizedBlock.contains(normalizedAlias)) return true
             }
         }

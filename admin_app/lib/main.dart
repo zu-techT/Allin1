@@ -1988,6 +1988,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 const SizedBox(width: 6),
                 _subTabBtn('⏳ Expiry Cron', _controlSubTab == 9, () => setState(() => _controlSubTab = 9)),
                 const SizedBox(width: 6),
+                _subTabBtn('📍 Map Radius', _controlSubTab == 10, () => setState(() => _controlSubTab = 10)),
+                const SizedBox(width: 6),
                 _subTabBtn('🔔 Alert Rules', _controlSubTab == 8, () => setState(() => _controlSubTab = 8)),
                 const SizedBox(width: 6),
                 _subTabBtn('📣 Push', _controlSubTab == 2, () => setState(() => _controlSubTab = 2)),
@@ -2027,7 +2029,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                                           ? _buildAlertRulesView()
                                           : _controlSubTab == 9
                                               ? _buildExpiryRemindersView()
-                                              : _buildSupportTicketsView(),
+                                              : _controlSubTab == 10
+                                                  ? _buildSmartLocationControlView()
+                                                  : _buildSupportTicketsView(),
         ),
       ],
     );
@@ -2953,6 +2957,26 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               final res = await AdminApi.instance.runRemindersNow();
               final r = res['result'] is Map ? Map<String, dynamic>.from(res['result']) : <String, dynamic>{};
               _toast('Reminders sent: ${r['sentCount'] ?? 0} (checked ${r['checkedUsers'] ?? 0} due drivers)');
+              await _loadAll(silent: true);
+            } catch (e) {
+              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSmartLocationControlView() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        _SmartLocationEditor(
+          config: _config,
+          onSave: (payload) async {
+            try {
+              await AdminApi.instance.updateConfig(payload);
+              _toast('Smart OSM Map & Radius settings updated live!');
               await _loadAll(silent: true);
             } catch (e) {
               _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -4655,6 +4679,184 @@ class _ExpiryReminderEditorState extends State<_ExpiryReminderEditor> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SmartLocationEditor extends StatefulWidget {
+  final Map<String, dynamic> config;
+  final Future<void> Function(Map<String, dynamic> payload) onSave;
+
+  const _SmartLocationEditor({required this.config, required this.onSave});
+
+  @override
+  State<_SmartLocationEditor> createState() => _SmartLocationEditorState();
+}
+
+class _SmartLocationEditorState extends State<_SmartLocationEditor> {
+  late bool _enabled;
+  late bool _allowDriverRadius;
+  late bool _porterOn;
+  late bool _rapidoOn;
+  late bool _olaOn;
+  late bool _uberOn;
+  late TextEditingController _defRadiusCtrl;
+  late TextEditingController _presetsCtrl;
+  late TextEditingController _maxAreasCtrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.config;
+    _enabled = c['smart_location_enabled'] != false;
+    _allowDriverRadius = c['location_allow_driver_radius'] != false;
+    final plats = c['smart_location_platforms'] is Map
+        ? Map<String, dynamic>.from(c['smart_location_platforms'])
+        : <String, dynamic>{};
+    _porterOn = plats['porter'] != false;
+    _rapidoOn = plats['rapido'] != false;
+    _olaOn = plats['ola'] != false;
+    _uberOn = plats['uber'] != false;
+    _defRadiusCtrl = TextEditingController(text: (c['location_default_radius_km'] ?? 5).toString());
+    _presetsCtrl = TextEditingController(text: (c['location_radius_presets'] ?? '2,5,6,10').toString());
+    _maxAreasCtrl = TextEditingController(text: (c['location_max_areas'] ?? 20).toString());
+  }
+
+  @override
+  void dispose() {
+    _defRadiusCtrl.dispose();
+    _presetsCtrl.dispose();
+    _maxAreasCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            '📍 Smart OpenStreetMap Radius Control',
+            style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navyDark),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Let drivers search any area (e.g. Indiranagar, Hoodi) and auto-select all nearby areas within X km on Pickup & Drop filters.',
+            style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Smart Map Autocomplete + Nearby Radius ON', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+            value: _enabled,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _enabled = v),
+          ),
+          const Divider(),
+          const Text('Per-App Activation (Which Apps Get This Feature)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: navyDark)),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('🚚 Porter', style: TextStyle(fontWeight: FontWeight.w800)),
+            value: _porterOn,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _porterOn = v),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('⚡ Rapido', style: TextStyle(fontWeight: FontWeight.w800)),
+            value: _rapidoOn,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _rapidoOn = v),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('🚖 Ola', style: TextStyle(fontWeight: FontWeight.w800)),
+            value: _olaOn,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _olaOn = v),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('🚗 Uber', style: TextStyle(fontWeight: FontWeight.w800)),
+            value: _uberOn,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _uberOn = v),
+          ),
+          const Divider(),
+          TextField(
+            controller: _defRadiusCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Default / Fixed Radius (km, e.g. 5)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Allow Driver to Choose Radius', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+            subtitle: const Text('OFF = strictly locked to Admin Default Radius above', style: TextStyle(fontSize: 11)),
+            value: _allowDriverRadius,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _allowDriverRadius = v),
+          ),
+          TextField(
+            controller: _presetsCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Driver Radius Presets (km, comma separated)',
+              hintText: '2,5,6,10',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _maxAreasCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Max Nearby Areas Auto-Selected (5 - 50)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: orangeAccent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+            ),
+            onPressed: _saving
+                ? null
+                : () async {
+                    setState(() => _saving = true);
+                    await widget.onSave({
+                      'smart_location_enabled': _enabled,
+                      'location_default_radius_km': num.tryParse(_defRadiusCtrl.text.trim()) ?? 5,
+                      'location_allow_driver_radius': _allowDriverRadius,
+                      'location_radius_presets': _presetsCtrl.text.trim(),
+                      'location_max_areas': int.tryParse(_maxAreasCtrl.text.trim()) ?? 20,
+                      'smart_location_platforms': {
+                        'porter': _porterOn,
+                        'rapido': _rapidoOn,
+                        'ola': _olaOn,
+                        'uber': _uberOn,
+                      },
+                    });
+                    if (mounted) setState(() => _saving = false);
+                  },
+            child: Text(_saving ? 'Saving...' : 'Save Smart Location Rules Live', style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
     );
   }
 }

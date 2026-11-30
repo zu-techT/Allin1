@@ -6,6 +6,7 @@ const db = require('../db');
 const firebase = require('../firebase');
 const { notifyAdmin } = require('../notify');
 const { evaluateUserPlan, buildAccessStatus } = require('../access');
+const locations = require('../locations');
 const {
   signSessionToken,
   getIncomingDeviceId,
@@ -643,6 +644,90 @@ router.post('/driver/coupons/validate', requireDriverAuth, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'COUPON_CHECK_FAILED', message: err.message });
+  }
+});
+
+// ── Free OpenStreetMap Smart Location Suggest & Nearby Radius Expander ───────
+
+router.get('/locations/suggest', optionalDriverAuth, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const city = String(req.query.city || req.driver?.city || '').trim();
+    const platform = String(req.query.platform || '').trim().toLowerCase();
+    const cfg = await db.getRemoteConfig();
+    if (cfg.smart_location_enabled === false) {
+      return res.json({ ok: true, enabled: false, suggestions: [] });
+    }
+    if (platform && cfg.smart_location_platforms && cfg.smart_location_platforms[platform] === false) {
+      return res.json({ ok: true, enabled: false, suggestions: [] });
+    }
+    if (q.length < 2) {
+      return res.json({ ok: true, enabled: true, suggestions: [] });
+    }
+    const suggestions = await locations.suggestLocations(q, city);
+    res.json({ ok: true, enabled: true, suggestions });
+  } catch (err) {
+    res.status(500).json({ error: 'LOCATION_SUGGEST_FAILED', message: err.message });
+  }
+});
+
+router.get('/locations/nearby', optionalDriverAuth, async (req, res) => {
+  try {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const centerName = String(req.query.name || '').trim().slice(0, 80);
+    const platform = String(req.query.platform || '').trim().toLowerCase();
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: 'INVALID_COORDS', message: 'Valid lat & lng required.' });
+    }
+
+    const cfg = await db.getRemoteConfig();
+    if (cfg.smart_location_enabled === false) {
+      return res.status(403).json({
+        error: 'SMART_LOCATION_DISABLED',
+        message: 'Smart nearby map selection is disabled by Admin.',
+      });
+    }
+    if (platform && cfg.smart_location_platforms && cfg.smart_location_platforms[platform] === false) {
+      return res.status(403).json({
+        error: 'SMART_LOCATION_PLATFORM_DISABLED',
+        message: `Smart nearby map selection is disabled for ${platform.toUpperCase()} by Admin.`,
+      });
+    }
+
+    const allowDriverRadius = cfg.location_allow_driver_radius !== false;
+    const defaultRadius = Math.max(1, Math.min(25, Number(cfg.location_default_radius_km || 5)));
+    const presets = locations.parseRadiusPresets(cfg.location_radius_presets || '2,5,6,10');
+    const maxPresetKm = presets.length > 0 ? Math.max(...presets, defaultRadius) : defaultRadius;
+
+    let effectiveRadius = defaultRadius;
+    if (allowDriverRadius && req.query.radiusKm != null) {
+      const requested = Number(req.query.radiusKm);
+      if (Number.isFinite(requested) && requested >= 1) {
+        effectiveRadius = Math.min(requested, maxPresetKm, 25);
+      }
+    }
+
+    const expanded = await locations.expandNearbyLocations({
+      lat,
+      lng,
+      radiusKm: effectiveRadius,
+      centerName,
+      maxAreas: Number(cfg.location_max_areas || 20),
+    });
+
+    return res.json({
+      ok: true,
+      radiusKm: effectiveRadius,
+      allowDriverRadius,
+      center: { name: centerName, lat, lng },
+      areas: expanded.areas,
+      count: expanded.areas.length,
+      cached: expanded.cached,
+      source: expanded.source,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'NEARBY_EXPAND_FAILED', message: err.message });
   }
 });
 

@@ -5747,8 +5747,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ],
 
-            // 5. Porter Zone Filters (Pickup + Drop) & Swipe Speed
-            if (p.keyName == 'porter') ...[
+            // 5. Location Area Filters (Pickup + Drop: Smart Map + Radius for enabled apps) & Porter Swipe Speed
+            if (p.keyName == 'porter' ||
+                RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)) ...[
               _buildPorterAreaFilterRow(
                 p: p,
                 localizedPlat: localizedPlat,
@@ -5768,7 +5769,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   _savePlatform(p);
                 },
                 onTextChanged: (val) {
-                  p.pickupLocations = val;
+                  setState(() => p.pickupLocations = val);
                   _savePlatform(p);
                 },
               ),
@@ -5801,10 +5802,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   }
                 },
                 onTextChanged: (val) {
-                  p.dropLocations = val;
+                  setState(() => p.dropLocations = val);
                   _savePlatform(p);
                 },
               ),
+            ],
+            if (p.keyName == 'porter') ...[
               const Divider(height: 1, color: Color(0xFFECEAE4)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 9, 14, 11),
@@ -5951,6 +5954,402 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Future<void> _showPorterAreaPickerDialog({
+    required PlatformConfig platform,
+    required String title,
+    required TextEditingController? controller,
+    required ValueChanged<String> onChanged,
+  }) async {
+    final cloud = RidovexaCloudService.instance;
+    final smartEnabled = cloud.isSmartLocationEnabledForPlatform(platform.keyName);
+    if (!smartEnabled) {
+      await _showOfflineAreaPickerDialog(
+        title: title,
+        controller: controller,
+        onChanged: onChanged,
+      );
+      return;
+    }
+
+    final presetsKm = cloud.locationRadiusPresets;
+    final defaultKm = cloud.locationDefaultRadiusKm;
+    double selectedKm = presetsKm.contains(defaultKm) ? defaultKm : (presetsKm.isNotEmpty ? presetsKm.first : defaultKm);
+    final allowDriverRadius = cloud.locationAllowDriverRadius;
+    if (!allowDriverRadius) selectedKm = defaultKm;
+
+    final existing = (controller?.text ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final selectedAreas = <String>{...existing};
+
+    final searchCtrl = TextEditingController();
+    Timer? debounce;
+    bool searching = false;
+    bool expanding = false;
+    String? infoMsg;
+    String? errMsg;
+    List<Map<String, dynamic>> suggestions = [];
+    Map<String, dynamic>? activePin;
+    List<Map<String, dynamic>> nearbyItems = [];
+
+    String fmtKm(double km) => km % 1 == 0 ? '${km.toInt()} km' : '${km.toStringAsFixed(1)} km';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setS) {
+            Future<void> runExpand(Map<String, dynamic> pin, double radiusKm) async {
+              final lat = num.tryParse('${pin['lat']}')?.toDouble();
+              final lng = num.tryParse('${pin['lng']}')?.toDouble();
+              if (lat == null || lng == null) return;
+              setS(() {
+                expanding = true;
+                errMsg = null;
+                activePin = pin;
+                suggestions = [];
+              });
+              final res = await cloud.expandNearbyLocations(
+                lat: lat,
+                lng: lng,
+                radiusKm: radiusKm,
+                name: (pin['name'] ?? '').toString(),
+                platform: platform.keyName,
+              );
+              if (!sCtx.mounted) return;
+              if (res['ok'] == true && res['areas'] is List) {
+                final list = (res['areas'] as List)
+                    .whereType<Map>()
+                    .map((e) => Map<String, dynamic>.from(e))
+                    .toList();
+                final effectiveKm = num.tryParse('${res['radiusKm']}')?.toDouble() ?? radiusKm;
+                setS(() {
+                  expanding = false;
+                  selectedKm = effectiveKm;
+                  nearbyItems = list;
+                  for (final a in list) {
+                    final nm = (a['name'] ?? '').toString().trim();
+                    if (nm.isNotEmpty) selectedAreas.add(nm);
+                  }
+                  infoMsg =
+                      '✓ Auto-selected ${list.length} areas within ${fmtKm(effectiveKm)} of ${pin['name']}';
+                });
+              } else {
+                final pinName = (pin['name'] ?? '').toString().trim();
+                setS(() {
+                  expanding = false;
+                  if (pinName.isNotEmpty) selectedAreas.add(pinName);
+                  errMsg = (res['error'] ?? 'Could not expand nearby areas').toString();
+                });
+              }
+            }
+
+            final mq = MediaQuery.of(ctx);
+            final allChips = <String>{
+              ...nearbyItems.map((e) => (e['name'] ?? '').toString().trim()).where((e) => e.isNotEmpty),
+              ...selectedAreas,
+            }.toList();
+
+            return Container(
+              constraints: BoxConstraints(maxHeight: mq.size.height * 0.90),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 14 + math.max(mq.viewInsets.bottom, mq.padding.bottom)),
+              decoration: const BoxDecoration(
+                color: bgCream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4.5,
+                      decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.travel_explore_rounded, color: orangeAccent, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark),
+                            ),
+                            Text(
+                              'Free OpenStreetMap • Type area & auto-select nearby within ${fmtKm(selectedKm)}',
+                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280), fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(sCtx);
+                          _showOfflineAreaPickerDialog(
+                            title: title,
+                            controller: controller,
+                            onChanged: onChanged,
+                          );
+                        },
+                        child: const Text('Presets', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  // Radius Control Row
+                  if (allowDriverRadius)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          const Text('Radius:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: navyDark)),
+                          const SizedBox(width: 6),
+                          ...presetsKm.map((km) {
+                            final isSel = (selectedKm - km).abs() < 0.05;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(fmtKm(km), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: isSel ? Colors.white : navyDark)),
+                                selected: isSel,
+                                selectedColor: orangeAccent,
+                                backgroundColor: Colors.white,
+                                onSelected: (_) async {
+                                  setS(() => selectedKm = km);
+                                  if (activePin != null) {
+                                    await runExpand(activePin!, km);
+                                  }
+                                },
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.lock_clock_rounded, size: 15, color: navyDark),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Admin Fixed Radius: ${fmtKm(selectedKm)} around selected area',
+                            style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w800, color: navyDark),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  // Real-Time OSM Search Input
+                  TextField(
+                    controller: searchCtrl,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: Colors.white,
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 20),
+                      suffixIcon: searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                            )
+                          : (searchCtrl.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded, size: 18),
+                                  onPressed: () {
+                                    searchCtrl.clear();
+                                    setS(() => suggestions = []);
+                                  },
+                                )
+                              : null),
+                      hintText: 'Type area e.g. Indiranagar, Hoodi${cloud.driverCity.isNotEmpty ? ' (${cloud.driverCity})' : ''}',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onChanged: (val) {
+                      debounce?.cancel();
+                      final q = val.trim();
+                      if (q.length < 2) {
+                        setS(() {
+                          suggestions = [];
+                          searching = false;
+                        });
+                        return;
+                      }
+                      setS(() => searching = true);
+                      debounce = Timer(const Duration(milliseconds: 350), () async {
+                        final res = await cloud.suggestLocations(q, platform: platform.keyName);
+                        if (sCtx.mounted) {
+                          setS(() {
+                            searching = false;
+                            suggestions = res;
+                          });
+                        }
+                      });
+                    },
+                  ),
+                  if (suggestions.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 165),
+                      child: Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        elevation: 2,
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: suggestions.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final s = suggestions[idx];
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.location_on_rounded, color: orangeAccent, size: 20),
+                              title: Text((s['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                              subtitle: Text((s['displayName'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                              trailing: Text('+ ${fmtKm(selectedKm)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: greenActive)),
+                              onTap: () => runExpand(s, selectedKm),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (expanding) ...[
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(color: orangeAccent),
+                    const SizedBox(height: 4),
+                    const Text('Fetching nearby areas from OpenStreetMap...', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  ],
+                  if ((infoMsg ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(infoMsg!, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: greenActive)),
+                  ],
+                  if ((errMsg ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(errMsg!, style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: Colors.red)),
+                  ],
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Selected Areas (${selectedAreas.length})',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: navyDark),
+                      ),
+                      Row(
+                        children: [
+                          if (nearbyItems.isNotEmpty)
+                            TextButton(
+                              onPressed: () {
+                                setS(() {
+                                  for (final a in nearbyItems) {
+                                    final nm = (a['name'] ?? '').toString().trim();
+                                    if (nm.isNotEmpty) selectedAreas.add(nm);
+                                  }
+                                });
+                              },
+                              child: const Text('Select All', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                            ),
+                          TextButton(
+                            onPressed: () => setS(() => selectedAreas.clear()),
+                            child: const Text('Clear', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.red)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: allChips.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: Text(
+                                'Search any area above to auto-select all nearby areas within radius',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                              ),
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: allChips.map((area) {
+                                final isChecked = selectedAreas.contains(area);
+                                final meta = nearbyItems.firstWhere(
+                                  (m) => (m['name'] ?? '').toString().trim().toLowerCase() == area.toLowerCase(),
+                                  orElse: () => <String, dynamic>{},
+                                );
+                                final dist = num.tryParse('${meta['distanceKm']}');
+                                final label = dist != null && dist > 0 ? '$area (${dist.toStringAsFixed(1)}km)' : area;
+                                return FilterChip(
+                                  selected: isChecked,
+                                  selectedColor: orangeAccent.withOpacity(0.16),
+                                  checkmarkColor: orangeAccent,
+                                  backgroundColor: Colors.white,
+                                  side: BorderSide(color: isChecked ? orangeAccent : const Color(0xFFD1D5DB)),
+                                  label: Text(
+                                    label,
+                                    style: TextStyle(fontSize: 11.5, fontWeight: isChecked ? FontWeight.w800 : FontWeight.w600, color: navyDark),
+                                  ),
+                                  onSelected: (v) => setS(() {
+                                    if (v) {
+                                      selectedAreas.add(area);
+                                    } else {
+                                      selectedAreas.remove(area);
+                                    }
+                                  }),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 10),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: navyDark,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      final joined = selectedAreas.join(', ');
+                      controller?.text = joined;
+                      onChanged(joined);
+                      Navigator.pop(sCtx);
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.check_circle_rounded, size: 18, color: orangeAccent),
+                    label: Text('Apply ${selectedAreas.length} Areas', style: const TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    debounce?.cancel();
+    searchCtrl.dispose();
+  }
+
+  Future<void> _showOfflineAreaPickerDialog({
     required String title,
     required TextEditingController? controller,
     required ValueChanged<String> onChanged,
@@ -6119,25 +6518,93 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     const SizedBox(width: 6),
                     SizedBox(
                       height: 38,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                              ? orangeAccent
+                              : Colors.white,
+                          foregroundColor: RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                              ? Colors.white
+                              : orangeAccent,
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           side: const BorderSide(color: orangeAccent),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         onPressed: () => _showPorterAreaPickerDialog(
+                          platform: p,
                           title: title,
                           controller: controller,
                           onChanged: onTextChanged,
                         ),
-                        child: const Text(
-                          '+ Areas',
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: orangeAccent),
+                        icon: Icon(
+                          RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                              ? Icons.map_rounded
+                              : Icons.add_rounded,
+                          size: 15,
+                        ),
+                        label: Text(
+                          RidovexaCloudService.instance.isSmartLocationEnabledForPlatform(p.keyName)
+                              ? 'Map ${RidovexaCloudService.instance.locationDefaultRadiusKm % 1 == 0 ? RidovexaCloudService.instance.locationDefaultRadiusKm.toInt() : RidovexaCloudService.instance.locationDefaultRadiusKm}km'
+                              : 'Areas',
+                          style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
                   ],
                 ),
+                if ((controller?.text ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Builder(
+                    builder: (_) {
+                      final tags = (controller?.text ?? '')
+                          .split(',')
+                          .map((e) => e.trim())
+                          .where((e) => e.isNotEmpty)
+                          .toList();
+                      if (tags.isEmpty) return const SizedBox.shrink();
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 5,
+                          runSpacing: 5,
+                          children: [
+                            ...tags.take(12).map(
+                                  (t) => InputChip(
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    backgroundColor: Colors.white,
+                                    side: BorderSide(color: orangeAccent.withOpacity(0.5)),
+                                    label: Text(
+                                      t,
+                                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: navyDark),
+                                    ),
+                                    deleteIcon: const Icon(Icons.close_rounded, size: 13, color: navyDark),
+                                    onDeleted: () {
+                                      final next = tags.where((x) => x != t).join(', ');
+                                      controller?.text = next;
+                                      onTextChanged(next);
+                                    },
+                                  ),
+                                ),
+                            if (tags.length > 12)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: navyDark.withOpacity(0.08),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '+${tags.length - 12} more',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: navyDark),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ],
             ],
           ),

@@ -7,6 +7,7 @@ const firebase = require('../firebase');
 const { notifyDriver, alertEmitter } = require('../notify');
 const { expireStalePlans, evaluateUserPlan } = require('../access');
 const { runExpiryReminderJob, getReminderStatus, parseReminderStagesAsc } = require('../reminders');
+const { parseRadiusPresets } = require('../locations');
 const {
   signSessionToken,
   safeEqual,
@@ -464,6 +465,12 @@ router.put('/config', async (req, res) => {
         latest_admin_version_name = COALESCE($38, latest_admin_version_name),
         admin_force_update = COALESCE($39, admin_force_update),
         admin_apk_download_url = COALESCE($40, admin_apk_download_url),
+        smart_location_enabled = COALESCE($41, smart_location_enabled),
+        location_default_radius_km = COALESCE($42, location_default_radius_km),
+        location_allow_driver_radius = COALESCE($43, location_allow_driver_radius),
+        location_radius_presets = COALESCE($44, location_radius_presets),
+        location_max_areas = COALESCE($45, location_max_areas),
+        smart_location_platforms = COALESCE($46::jsonb, smart_location_platforms),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -524,6 +531,25 @@ router.put('/config', async (req, res) => {
         body.latest_admin_version_name !== undefined ? String(body.latest_admin_version_name).trim() : null,
         typeof body.admin_force_update === 'boolean' ? body.admin_force_update : null,
         body.admin_apk_download_url !== undefined ? String(body.admin_apk_download_url).trim() : null,
+        typeof body.smart_location_enabled === 'boolean' ? body.smart_location_enabled : null,
+        body.location_default_radius_km != null
+          ? Math.max(1, Math.min(25, Math.round(Number(body.location_default_radius_km) * 10) / 10))
+          : null,
+        typeof body.location_allow_driver_radius === 'boolean' ? body.location_allow_driver_radius : null,
+        body.location_radius_presets !== undefined
+          ? parseRadiusPresets(body.location_radius_presets).join(',')
+          : null,
+        body.location_max_areas != null
+          ? Math.max(5, Math.min(50, Math.trunc(Number(body.location_max_areas) || 20)))
+          : null,
+        body.smart_location_platforms && typeof body.smart_location_platforms === 'object'
+          ? JSON.stringify({
+              porter: body.smart_location_platforms.porter !== false,
+              rapido: body.smart_location_platforms.rapido !== false,
+              ola: body.smart_location_platforms.ola !== false,
+              uber: body.smart_location_platforms.uber !== false,
+            })
+          : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });

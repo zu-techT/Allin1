@@ -270,6 +270,36 @@ class RidovexaCloudService {
   bool get singleDeviceLockEnabled => remoteConfig?['single_device_lock_enabled'] != false;
   bool get oemGuideEnabled => remoteConfig?['oem_guide_enabled'] != false;
 
+  bool get smartLocationEnabled => remoteConfig?['smart_location_enabled'] != false;
+  double get locationDefaultRadiusKm =>
+      (num.tryParse('${remoteConfig?['location_default_radius_km'] ?? 5}') ?? 5).toDouble().clamp(1.0, 25.0);
+  bool get locationAllowDriverRadius => remoteConfig?['location_allow_driver_radius'] != false;
+  int get locationMaxAreas =>
+      (int.tryParse('${remoteConfig?['location_max_areas'] ?? 20}') ?? 20).clamp(5, 50);
+
+  List<double> get locationRadiusPresets {
+    final raw = (remoteConfig?['location_radius_presets'] ?? '2,5,6,10').toString();
+    final list = raw
+        .split(',')
+        .map((e) => double.tryParse(e.trim()))
+        .whereType<double>()
+        .where((n) => n >= 1 && n <= 25)
+        .toSet()
+        .toList();
+    if (list.isEmpty) return [2, 5, 6, 10];
+    list.sort();
+    return list;
+  }
+
+  bool isSmartLocationEnabledForPlatform(String key) {
+    if (!smartLocationEnabled) return false;
+    final raw = remoteConfig?['smart_location_platforms'];
+    if (raw is Map && raw.containsKey(key)) {
+      return raw[key] != false;
+    }
+    return true;
+  }
+
   Map<String, dynamic>? get announcement {
     if (remoteConfig?['announcement_enabled'] != true) return null;
     final title = (remoteConfig?['announcement_title'] ?? '').toString().trim();
@@ -406,6 +436,9 @@ class RidovexaCloudService {
     await prefs.setBool('remote_subscription_blocked', !allowed);
     await prefs.setBool('remote_require_subscription', requireSubscription);
     await prefs.setBool('remote_floating_hud_enabled', floatingHudEnabled);
+    for (final k in const ['porter', 'rapido', 'ola', 'uber']) {
+      await prefs.setBool('remote_smart_loc_$k', isSmartLocationEnabledForPlatform(k));
+    }
     await prefs.setString(
       'remote_user_plan',
       isPlanExpiredLocally ? 'free' : userPlan,
@@ -1409,6 +1442,65 @@ class RidovexaCloudService {
       };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> suggestLocations(
+    String query, {
+    String platform = '',
+  }) async {
+    if (backendUrl.isEmpty || query.trim().length < 2) return [];
+    try {
+      final uri = Uri.parse('$backendUrl/api/locations/suggest').replace(
+        queryParameters: {
+          'q': query.trim(),
+          if (driverCity.isNotEmpty) 'city': driverCity,
+          if (platform.isNotEmpty) 'platform': platform,
+        },
+      );
+      final resp = await http.get(uri, headers: _driverHeaders()).timeout(const Duration(seconds: 9));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['suggestions'];
+        if (list is List) {
+          return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>> expandNearbyLocations({
+    required double lat,
+    required double lng,
+    required double radiusKm,
+    String name = '',
+    String platform = '',
+  }) async {
+    if (backendUrl.isEmpty) {
+      return {'ok': false, 'error': 'Backend URL not configured'};
+    }
+    try {
+      final uri = Uri.parse('$backendUrl/api/locations/nearby').replace(
+        queryParameters: {
+          'lat': lat.toString(),
+          'lng': lng.toString(),
+          'radiusKm': radiusKm.toString(),
+          if (name.trim().isNotEmpty) 'name': name.trim(),
+          if (platform.isNotEmpty) 'platform': platform,
+        },
+      );
+      final resp = await http.get(uri, headers: _driverHeaders()).timeout(const Duration(seconds: 12));
+      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        return data;
+      }
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Could not load nearby areas').toString(),
+      };
+    } catch (e) {
+      return {'ok': false, 'error': 'Location service busy: $e'};
     }
   }
 }
