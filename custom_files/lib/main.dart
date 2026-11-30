@@ -88,10 +88,15 @@ class AppLang {
       'swipe_mode': 'Swipe Accept Mode',
       'tap_mode': 'Tap Accept Mode',
       'min_fare_title': 'Minimum Fare Filter (₹)',
-      'min_fare_auto_off': 'Auto-OFF because Drop Location is ON',
+      'min_fare_auto_off': 'Auto-OFF because Zone Filter is ON',
+      'pickup_loc_title': 'Pickup Location Area Filter',
+      'pickup_loc_sub': 'Minimum Fare turns OFF automatically when ON',
+      'pickup_loc_hint': 'Enter pickup areas (e.g. Koramangala, Hoodi)',
       'drop_loc_title': 'Drop Location Area Filter',
       'drop_loc_sub': 'Minimum Fare turns OFF automatically when ON',
-      'drop_loc_hint': 'Enter area (e.g. Hoodi, Whitefield)',
+      'drop_loc_hint': 'Enter drop areas (e.g. Hoodi, Whitefield)',
+      'swipe_speed_title': 'Swipe Response Speed',
+      'swipe_speed_sub': 'Adjust slider gesture timing for your device',
       'nav_home': 'Home',
       'nav_orders': 'Orders',
       'nav_logs': 'Logs',
@@ -151,10 +156,15 @@ class AppLang {
       'swipe_mode': 'स्वाइप एक्सेप्ट मोड',
       'tap_mode': 'टैप एक्सेप्ट मोड',
       'min_fare_title': 'न्यूनतम किराया फ़िल्टर (₹)',
-      'min_fare_auto_off': 'ड्रॉप लोकेशन चालू होने से यह ऑटो-बंद है',
+      'min_fare_auto_off': 'ज़ोन फ़िल्टर चालू होने से यह ऑटो-बंद है',
+      'pickup_loc_title': 'पिकअप लोकेशन क्षेत्र फ़िल्टर',
+      'pickup_loc_sub': 'चालू करते ही न्यूनतम किराया अपने आप बंद हो जाएगा',
+      'pickup_loc_hint': 'पिकअप क्षेत्र लिखें (जैसे: कोरमंगला, हुडी)',
       'drop_loc_title': 'ड्रॉप लोकेशन क्षेत्र फ़िल्टर',
       'drop_loc_sub': 'चालू करते ही न्यूनतम किराया अपने आप बंद हो जाएगा',
-      'drop_loc_hint': 'क्षेत्र का नाम लिखें (जैसे: हुडी, व्हाइटफील्ड)',
+      'drop_loc_hint': 'ड्रॉप क्षेत्र लिखें (जैसे: हुडी, व्हाइटफील्ड)',
+      'swipe_speed_title': 'स्वाइप स्पीड चुनें',
+      'swipe_speed_sub': 'अपने फोन के अनुसार स्वाइप की स्पीड सेट करें',
       'nav_home': 'होम',
       'nav_orders': 'ऑर्डर',
       'nav_logs': 'लॉग्स',
@@ -214,10 +224,15 @@ class AppLang {
       'swipe_mode': 'ಸ್ವೈಪ್ ಅಕ್ಸೆಪ್ಟ್ ಮೋಡ್',
       'tap_mode': 'ಟ್ಯಾಪ್ ಅಕ್ಸೆಪ್ಟ್ ಮೋಡ್',
       'min_fare_title': 'ಕನಿಷ್ಠ ದರ ಫಿಲ್ಟರ್ (₹)',
-      'min_fare_auto_off': 'ಡ್ರಾಪ್ ಸ್ಥಳ ಆನ್ ಆಗಿರುವುದರಿಂದ ಸ್ವಯಂ-ಆಫ್ ಆಗಿದೆ',
+      'min_fare_auto_off': 'ವಲಯ ಫಿಲ್ಟರ್ ಆನ್ ಆಗಿರುವುದರಿಂದ ಸ್ವಯಂ-ಆಫ್ ಆಗಿದೆ',
+      'pickup_loc_title': 'ಪಿಕಪ್ ಸ್ಥಳ ಪ್ರದೇಶ ಫಿಲ್ಟರ್',
+      'pickup_loc_sub': 'ಆನ್ ಮಾಡಿದ ತಕ್ಷಣ ಕನಿಷ್ಠ ದರ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಆಫ್ ಆಗುತ್ತದೆ',
+      'pickup_loc_hint': 'ಪಿಕಪ್ ಪ್ರದೇಶ ನಮೂದಿಸಿ (ಉದಾ: ಕೋರಮಂಗಲ, ಹೂಡಿ)',
       'drop_loc_title': 'ಡ್ರಾಪ್ ಸ್ಥಳ ಪ್ರದೇಶ ಫಿಲ್ಟರ್',
       'drop_loc_sub': 'ಆನ್ ಮಾಡಿದ ತಕ್ಷಣ ಕನಿಷ್ಠ ದರ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಆಫ್ ಆಗುತ್ತದೆ',
       'drop_loc_hint': 'ಪ್ರದೇಶವನ್ನು ನಮೂದಿಸಿ (ಉದಾ: ಹೂಡಿ, ವೈಟ್‌ಫೀಲ್ಡ್)',
+      'swipe_speed_title': 'ಸ್ವೈಪ್ ವೇಗ (Speed)',
+      'swipe_speed_sub': 'ನಿಮ್ಮ ಫೋನ್‌ಗೆ ಅನುಗುಣವಾಗಿ ಸ್ವೈಪ್ ವೇಗ ಆಯ್ಕೆಮಾಡಿ',
       'nav_home': 'ಮುಖಪುಟ',
       'nav_orders': 'ಆರ್ಡರ್‌ಗಳು',
       'nav_logs': 'ಲಾಗ್‌ಗಳು',
@@ -277,10 +292,15 @@ class AppLang {
       'swipe_mode': 'స్వైప్ యాక్సెప్ట్ మోడ్',
       'tap_mode': 'ట్యాప్ యాక్సెప్ట్ మోడ్',
       'min_fare_title': 'కనీస ఛార్జీ ఫిల్టర్ (₹)',
-      'min_fare_auto_off': 'డ్రాప్ లొకేషన్ ఆన్‌లో ఉన్నందున ఆటో-ఆఫ్ అయింది',
+      'min_fare_auto_off': 'జోన్ ఫిల్టర్ ఆన్‌లో ఉన్నందున ఆటో-ఆఫ్ అయింది',
+      'pickup_loc_title': 'పికప్ లొకేషన్ ఏరియా ఫిల్టర్',
+      'pickup_loc_sub': 'ఆన్ చేసిన వెంటనే కనీస ఛార్జీ ఆటోమేటిక్‌గా ఆఫ్ అవుతుంది',
+      'pickup_loc_hint': 'పికప్ ప్రాంతం నమోదు చేయండి (ఉదా: కోరమంగళ, హూడి)',
       'drop_loc_title': 'డ్రాప్ లొకేషన్ ఏరియా ఫిల్టర్',
       'drop_loc_sub': 'ఆన్ చేసిన వెంటనే కనీస ఛార్జీ ఆటోమేటిక్‌గా ఆఫ్ అవుతుంది',
       'drop_loc_hint': 'ప్రాంతాన్ని నమోదు చేయండి (ఉదా: హూడి, వైట్‌ఫీల్డ్)',
+      'swipe_speed_title': 'స్వైప్ స్పీడ్',
+      'swipe_speed_sub': 'మీ ఫోన్ ప్రకారం స్వైప్ వేగాన్ని సెట్ చేయండి',
       'nav_home': 'హోమ్',
       'nav_orders': 'ఆర్డర్లు',
       'nav_logs': 'లాగ్స్',
@@ -1921,8 +1941,11 @@ class PlatformConfig {
   double maxPickupKm;
   bool dropRangeEnabled;
   double maxDropKm;
+  bool pickupLocEnabled;
+  String pickupLocations;
   bool dropLocEnabled;
   String dropLocations;
+  String swipeSpeed;
   String packageName;
   List<SubFilterOption> subFilters;
 
@@ -1939,8 +1962,11 @@ class PlatformConfig {
     this.maxPickupKm = 3.0,
     this.dropRangeEnabled = false,
     this.maxDropKm = 15.0,
+    this.pickupLocEnabled = false,
+    this.pickupLocations = '',
     this.dropLocEnabled = false,
     this.dropLocations = '',
+    this.swipeSpeed = 'QUICK',
     String? packageName,
     this.subFilters = const [],
   }) : packageName = packageName ?? defaultPkg;
@@ -2012,6 +2038,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   late List<PlatformConfig> _allPlatforms;
   final Map<String, TextEditingController> _fareControllers = {};
+  final Map<String, TextEditingController> _pickupLocControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
   bool _updateDialogShown = false;
   bool _updateDialogOpen = false;
@@ -2076,6 +2103,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     for (final p in _allPlatforms) {
       _fareControllers[p.keyName] = TextEditingController(text: p.minFare);
+      _pickupLocControllers[p.keyName] = TextEditingController(text: p.pickupLocations);
       _locControllers[p.keyName] = TextEditingController(text: p.dropLocations);
     }
 
@@ -2176,6 +2204,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     for (final c in _fareControllers.values) {
+      c.dispose();
+    }
+    for (final c in _pickupLocControllers.values) {
       c.dispose();
     }
     for (final c in _locControllers.values) {
@@ -2705,8 +2736,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         p.maxPickupKm = double.tryParse(prefs.getString('${p.keyName}_max_pickup') ?? '3.0') ?? 3.0;
         p.dropRangeEnabled = prefs.getBool('${p.keyName}_drop_range_enabled') ?? false;
         p.maxDropKm = double.tryParse(prefs.getString('${p.keyName}_max_drop') ?? '15.0') ?? 15.0;
+        p.pickupLocEnabled = prefs.getBool('${p.keyName}_pickup_loc_enabled') ?? false;
+        p.pickupLocations = prefs.getString('${p.keyName}_pickup_locations') ?? '';
         p.dropLocEnabled = prefs.getBool('${p.keyName}_drop_loc_enabled') ?? false;
         p.dropLocations = prefs.getString('${p.keyName}_drop_locations') ?? '';
+        p.swipeSpeed = prefs.getString('${p.keyName}_swipe_speed') ?? 'QUICK';
         p.packageName = prefs.getString('${p.keyName}_pkg') ?? p.defaultPkg;
 
         p.subFilters = _buildSubFilterMeta(p.keyName, _selectedVehicleId);
@@ -2714,12 +2748,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           p.subFilters[i].enabled = prefs.getBool('${p.keyName}_sub_$i') ?? true;
         }
 
-        if (p.keyName == 'porter' && p.dropLocEnabled && p.minFareEnabled) {
+        if (p.keyName == 'porter' && (p.pickupLocEnabled || p.dropLocEnabled) && p.minFareEnabled) {
           p.minFareEnabled = false;
           prefs.setBool('${p.keyName}_min_fare_enabled', false);
         }
 
         _fareControllers[p.keyName]?.text = p.minFare;
+        _pickupLocControllers[p.keyName]?.text = p.pickupLocations;
         _locControllers[p.keyName]?.text = p.dropLocations;
       }
 
@@ -2778,8 +2813,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     await prefs.setString('${p.keyName}_max_pickup', p.maxPickupKm.toStringAsFixed(1));
     await prefs.setBool('${p.keyName}_drop_range_enabled', p.dropRangeEnabled);
     await prefs.setString('${p.keyName}_max_drop', p.maxDropKm.toStringAsFixed(1));
+    await prefs.setBool('${p.keyName}_pickup_loc_enabled', p.pickupLocEnabled);
+    await prefs.setString('${p.keyName}_pickup_locations', p.pickupLocations.trim());
     await prefs.setBool('${p.keyName}_drop_loc_enabled', p.dropLocEnabled);
     await prefs.setString('${p.keyName}_drop_locations', p.dropLocations.trim());
+    await prefs.setString('${p.keyName}_swipe_speed', p.swipeSpeed);
     await prefs.setString('${p.keyName}_pkg', p.packageName.trim().isEmpty ? p.defaultPkg : p.packageName.trim());
     await prefs.setString('${p.keyName}_sub_count', p.subFilters.length.toString());
 
@@ -4870,7 +4908,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               ),
                             ),
                             Text(
-                              (p.keyName == 'porter' && p.dropLocEnabled)
+                              (p.keyName == 'porter' && (p.pickupLocEnabled || p.dropLocEnabled))
                                   ? AppLang.tr(_lang, 'min_fare_auto_off')
                                   : AppLang.minFareSub(_lang, p.minFare.isEmpty ? '50' : p.minFare),
                               style: const TextStyle(
@@ -4886,7 +4924,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() {
                             p.minFareEnabled = val;
-                            if (val && p.keyName == 'porter' && p.dropLocEnabled) {
+                            if (val && p.keyName == 'porter') {
+                              p.pickupLocEnabled = false;
                               p.dropLocEnabled = false;
                             }
                           });
@@ -5168,20 +5207,77 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
             ],
 
-            // 5. Porter Drop Location Area Filter
+            // 5. Porter Zone Filters (Pickup + Drop) & Swipe Speed
             if (p.keyName == 'porter') ...[
+              _buildPorterAreaFilterRow(
+                p: p,
+                localizedPlat: localizedPlat,
+                enabled: p.pickupLocEnabled,
+                controller: _pickupLocControllers[p.keyName],
+                badgeBg: const Color(0xFFE0F2FE),
+                badgeIcon: Icons.trip_origin_rounded,
+                iconColor: const Color(0xFF0284C7),
+                title: AppLang.tr(_lang, 'pickup_loc_title'),
+                subtitle: AppLang.tr(_lang, 'pickup_loc_sub'),
+                hint: AppLang.tr(_lang, 'pickup_loc_hint'),
+                onToggle: (val) {
+                  setState(() {
+                    p.pickupLocEnabled = val;
+                    if (val) p.minFareEnabled = false;
+                  });
+                  _savePlatform(p);
+                },
+                onTextChanged: (val) {
+                  p.pickupLocations = val;
+                  _savePlatform(p);
+                },
+              ),
+              _buildPorterAreaFilterRow(
+                p: p,
+                localizedPlat: localizedPlat,
+                enabled: p.dropLocEnabled,
+                controller: _locControllers[p.keyName],
+                badgeBg: const Color(0xFFE2F5E9),
+                badgeIcon: Icons.pin_drop_rounded,
+                iconColor: const Color(0xFF2E7D32),
+                title: AppLang.tr(_lang, 'drop_loc_title'),
+                subtitle: AppLang.tr(_lang, 'drop_loc_sub'),
+                hint: AppLang.tr(_lang, 'drop_loc_hint'),
+                onToggle: (val) {
+                  setState(() {
+                    p.dropLocEnabled = val;
+                    if (val) p.minFareEnabled = false;
+                  });
+                  _savePlatform(p);
+                  if (val && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: navyDark,
+                        content: Text(AppLang.dropSnack(_lang, localizedPlat)),
+                        duration: const Duration(seconds: 2),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                },
+                onTextChanged: (val) {
+                  p.dropLocations = val;
+                  _savePlatform(p);
+                },
+              ),
               const Divider(height: 1, color: Color(0xFFECEAE4)),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 9, 10, 10),
+                padding: const EdgeInsets.fromLTRB(14, 9, 14, 11),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         _FilterSquareBadge(
-                          bgColor: const Color(0xFFE2F5E9),
+                          bgColor: const Color(0xFFFFF3E0),
                           child: const Icon(
-                            Icons.pin_drop_rounded,
-                            color: Color(0xFF2E7D32),
+                            Icons.speed_rounded,
+                            color: orangeAccent,
                             size: 18,
                           ),
                         ),
@@ -5191,7 +5287,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                AppLang.tr(_lang, 'drop_loc_title'),
+                                AppLang.tr(_lang, 'swipe_speed_title'),
                                 style: const TextStyle(
                                   fontSize: 13.2,
                                   fontWeight: FontWeight.w800,
@@ -5199,7 +5295,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 ),
                               ),
                               Text(
-                                AppLang.tr(_lang, 'drop_loc_sub'),
+                                AppLang.tr(_lang, 'swipe_speed_sub'),
                                 style: const TextStyle(
                                   fontSize: 10.4,
                                   color: Color(0xFF4B5563),
@@ -5208,73 +5304,60 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             ],
                           ),
                         ),
-                        _CustomPillSwitch(
-                          value: RidovexaCloudService.instance.canUseAutoAccept && p.dropLocEnabled,
-                          onChanged: (val) => _handleGuardedSwitch(val, () {
-                            setState(() {
-                              p.dropLocEnabled = val;
-                              if (val) {
-                                p.minFareEnabled = false;
-                              }
-                            });
-                            _savePlatform(p);
-                            if (val && mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  backgroundColor: navyDark,
-                                  content: Text(AppLang.dropSnack(_lang, localizedPlat)),
-                                  duration: const Duration(seconds: 2),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                          }),
-                        ),
-                        const SizedBox(width: 2),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFF6B7280),
-                          size: 19,
-                        ),
                       ],
                     ),
-                    if (RidovexaCloudService.instance.canUseAutoAccept && p.dropLocEnabled) ...[
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: SizedBox(
-                          height: 38,
-                          child: TextField(
-                            controller: _locControllers[p.keyName],
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: navyDark,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: AppLang.tr(_lang, 'drop_loc_hint'),
-                              hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                              prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
-                              filled: true,
-                              fillColor: bgCream,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        for (final opt in const [
+                          {'k': 'QUICK', 'l': '⚡ Turbo', 'ms': '165ms'},
+                          {'k': 'NORMAL', 'l': '⚖️ Balanced', 'ms': '260ms'},
+                          {'k': 'NATURAL', 'l': '🍃 Natural', 'ms': '420ms'},
+                        ])
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(right: opt['k'] == 'NATURAL' ? 0 : 6),
+                              child: GestureDetector(
+                                onTap: () => _handleGuardedSwitch(true, () {
+                                  setState(() => p.swipeSpeed = opt['k']!);
+                                  _savePlatform(p);
+                                }),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+                                  decoration: BoxDecoration(
+                                    color: p.swipeSpeed == opt['k'] ? navyDark : bgCream,
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(
+                                      color: p.swipeSpeed == opt['k'] ? orangeAccent : const Color(0xFFE2DFD7),
+                                      width: p.swipeSpeed == opt['k'] ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        opt['l']!,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.swipeSpeed == opt['k'] ? Colors.white : navyDark,
+                                        ),
+                                      ),
+                                      Text(
+                                        opt['ms']!,
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: p.swipeSpeed == opt['k'] ? orangeAccent : const Color(0xFF6B7280),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
-                              ),
                             ),
-                            onChanged: (val) {
-                              p.dropLocations = val;
-                              _savePlatform(p);
-                            },
                           ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -5282,6 +5365,244 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ],
         ),
       ),
+    );
+  }
+
+  static const Map<String, List<String>> _cityAreasCatalog = {
+    'bengaluru': [
+      'Krishnarajapuram', 'Hoodi', 'Yelahanka', 'Hebbal', 'Electronic City',
+      'Whitefield', 'Koramangala', 'Indiranagar', 'Marathahalli', 'HSR Layout',
+      'BTM Layout', 'Jayanagar', 'JP Nagar', 'Peenya', 'Yeshwanthpur',
+      'Bommasandra', 'Sarjapur', 'Banashankari', 'Rajajinagar', 'Bellandur',
+      'Devanahalli', 'Hoskote', 'Kengeri', 'Mahadevapura'
+    ],
+    'mumbai': [
+      'Andheri', 'Bandra', 'Borivali', 'Bhiwandi', 'Goregaon', 'Malad',
+      'Kandivali', 'Powai', 'Kurla', 'Ghatkopar', 'Mulund', 'Thane',
+      'Airoli', 'Vashi', 'Turbhe', 'Panvel', 'Kalyan', 'Dadar', 'Worli'
+    ],
+    'delhi': [
+      'Okhla', 'Bawana', 'Narela', 'Mayapuri', 'Naraina', 'Dwarka',
+      'Rohini', 'Janakpuri', 'Karol Bagh', 'Noida', 'Greater Noida',
+      'Gurugram', 'Manesar', 'Faridabad', 'Ghaziabad'
+    ],
+    'hyderabad': [
+      'Gachibowli', 'Madhapur', 'HITEC City', 'Kukatpally', 'Balanagar',
+      'Jeedimetla', 'Uppal', 'LB Nagar', 'Secunderabad', 'Banjara Hills',
+      'Miyapur', 'Patancheru', 'Shamshabad'
+    ],
+    'chennai': [
+      'Guindy', 'Ambattur', 'Sriperumbudur', 'Oragadam', 'Anna Nagar',
+      'T Nagar', 'Velachery', 'Tambaram', 'Porur', 'OMR', 'Perungudi',
+      'Poonamallee', 'Madhavaram', 'Adyar'
+    ],
+    'pune': [
+      'Chakan', 'Pimpri', 'Chinchwad', 'Bhosari', 'Hinjewadi', 'Hadapsar',
+      'Kharadi', 'Wagholi', 'Wakad', 'Baner', 'Kothrud', 'Viman Nagar'
+    ],
+  };
+
+  List<String> _areasForCurrentCity() {
+    final cityLower = _selectedCity.trim().toLowerCase();
+    for (final entry in _cityAreasCatalog.entries) {
+      if (cityLower.contains(entry.key)) return entry.value;
+    }
+    return _cityAreasCatalog['bengaluru']!;
+  }
+
+  Future<void> _showPorterAreaPickerDialog({
+    required String title,
+    required TextEditingController? controller,
+    required ValueChanged<String> onChanged,
+  }) async {
+    final presets = _areasForCurrentCity();
+    final existing = (controller?.text ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final selected = existing.toSet();
+    final combined = <String>{...presets, ...existing}.toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navyDark)),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 320,
+            child: ListView.builder(
+              itemCount: combined.length,
+              itemBuilder: (_, idx) {
+                final area = combined[idx];
+                final isChecked = selected.contains(area);
+                return CheckboxListTile(
+                  dense: true,
+                  activeColor: orangeAccent,
+                  title: Text(area, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  value: isChecked,
+                  onChanged: (v) => setDlgState(() {
+                    if (v == true) {
+                      selected.add(area);
+                    } else {
+                      selected.remove(area);
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => setDlgState(() => selected.clear()),
+              child: const Text('Clear'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+              onPressed: () {
+                final joined = selected.join(', ');
+                controller?.text = joined;
+                onChanged(joined);
+                Navigator.pop(ctx);
+                setState(() {});
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPorterAreaFilterRow({
+    required PlatformConfig p,
+    required String localizedPlat,
+    required bool enabled,
+    required TextEditingController? controller,
+    required Color badgeBg,
+    required IconData badgeIcon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required String hint,
+    required ValueChanged<bool> onToggle,
+    required ValueChanged<String> onTextChanged,
+  }) {
+    final active = RidovexaCloudService.instance.canUseAutoAccept && enabled;
+    return Column(
+      children: [
+        const Divider(height: 1, color: Color(0xFFECEAE4)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 9, 10, 10),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  _FilterSquareBadge(
+                    bgColor: badgeBg,
+                    child: Icon(badgeIcon, color: iconColor, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 13.2,
+                            fontWeight: FontWeight.w800,
+                            color: navyDark,
+                          ),
+                        ),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 10.4,
+                            color: Color(0xFF4B5563),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _CustomPillSwitch(
+                    value: active,
+                    onChanged: (val) => _handleGuardedSwitch(val, () => onToggle(val)),
+                  ),
+                  const SizedBox(width: 2),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF6B7280),
+                    size: 19,
+                  ),
+                ],
+              ),
+              if (active) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: TextField(
+                          controller: controller,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: navyDark,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: hint,
+                            hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                            prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent, size: 18),
+                            filled: true,
+                            fillColor: bgCream,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: Color(0xFFE2DFD7)),
+                            ),
+                          ),
+                          onChanged: onTextChanged,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 38,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          side: const BorderSide(color: orangeAccent),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () => _showPorterAreaPickerDialog(
+                          title: title,
+                          controller: controller,
+                          onChanged: onTextChanged,
+                        ),
+                        child: const Text(
+                          '+ Areas',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: orangeAccent),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

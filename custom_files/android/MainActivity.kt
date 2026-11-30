@@ -109,8 +109,19 @@ class MainActivity : FlutterActivity() {
                     val statusMap = mutableMapOf<String, Boolean>()
                     for ((key, pkg) in pkgs) {
                         val trimmed = pkg.trim()
-                        statusMap[key] = trimmed.isNotEmpty() &&
-                            packageManager.getLaunchIntentForPackage(trimmed) != null
+                        val candidates = if (key == "porter") {
+                            listOf(
+                                trimmed,
+                                "com.theporter.android.driverapp",
+                                "com.theporter.android.partnerapp",
+                                "in.theporter.driverapp"
+                            ).filter { it.isNotEmpty() }.distinct()
+                        } else {
+                            listOf(trimmed).filter { it.isNotEmpty() }
+                        }
+                        statusMap[key] = candidates.any {
+                            packageManager.getLaunchIntentForPackage(it) != null
+                        }
                     }
                     result.success(statusMap)
                 }
@@ -301,16 +312,48 @@ class MainActivity : FlutterActivity() {
 
     private fun launchTargetApp(pkg: String): Boolean {
         if (pkg.isEmpty()) return false
-        return try {
-            val launchIntent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
-            launchIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-            )
-            startActivity(launchIntent)
-            true
-        } catch (_: Exception) {
-            false
+        val candidates = if (pkg.contains("porter", ignoreCase = true)) {
+            listOf(
+                pkg,
+                "com.theporter.android.driverapp",
+                "com.theporter.android.partnerapp",
+                "in.theporter.driverapp"
+            ).distinct()
+        } else {
+            listOf(pkg)
         }
+        for (candidate in candidates) {
+            try {
+                val launchIntent = packageManager.getLaunchIntentForPackage(candidate) ?: continue
+                launchIntent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                )
+                startActivity(launchIntent)
+                return true
+            } catch (_: Exception) {}
+        }
+        if (pkg.contains("porter", ignoreCase = true)) {
+            try {
+                val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                val apps = packageManager.queryIntentActivities(mainIntent, 0)
+                for (info in apps) {
+                    val pName = info.activityInfo.packageName
+                    if (!pName.equals(packageName, ignoreCase = true) &&
+                        pName.contains("porter", ignoreCase = true)
+                    ) {
+                        val intent = packageManager.getLaunchIntentForPackage(pName) ?: continue
+                        intent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        )
+                        startActivity(intent)
+                        return true
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        return false
     }
 
     private fun openPlayStoreFor(pkg: String): Boolean {
