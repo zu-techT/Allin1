@@ -148,6 +148,7 @@ class OrderAccessibilityService : AccessibilityService() {
         if (eventPkg.contains("inputmethod", ignoreCase = true)) return
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("flutter.hud_paused", false)) return
         if (prefs.getBoolean("flutter.remote_maintenance_mode", false)) return
         if (prefs.getBoolean("flutter.remote_subscription_blocked", true)) return
 

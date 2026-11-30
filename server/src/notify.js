@@ -20,6 +20,7 @@ const ALERT_TYPE_SETTING_KEY = {
   order_accepted: 'order_accepted',
   payment_attempt: 'payment_attempt',
   payment_failed: 'payment_attempt',
+  device_mismatch: 'device_mismatch',
 };
 
 /**

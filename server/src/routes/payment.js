@@ -209,8 +209,10 @@ async function fulfillSuccessfulPayment(
     );
 
     const effectivePlan = ['trial', 'vip'].includes(payment.plan) ? payment.plan : 'vip';
-    const days = Math.max(1, Number(payment.plan_days || 30));
-    const paySource = `${effectivePlan.toUpperCase()} UPI (${String(payment.gateway || 'UPI').toUpperCase()})`;
+    const baseDays = Math.max(1, Number(payment.plan_days || 30));
+    const bonusDays = Math.max(0, Number(payment.bonus_days || 0));
+    const days = baseDays + bonusDays;
+    const paySource = `${effectivePlan.toUpperCase()} UPI (${String(payment.gateway || 'UPI').toUpperCase()})${payment.coupon_code ? ` + ${payment.coupon_code}` : ''}`;
 
     const updatedUser = await client.query(
       `UPDATE users
@@ -229,11 +231,43 @@ async function fulfillSuccessfulPayment(
            END
          ) + ($2::int * INTERVAL '1 day'),
          plan_source = $4,
-         active_key_code = ''
+         active_key_code = '',
+         last_expiry_reminder_stage = ''
        WHERE id = $3
        RETURNING *`,
       [effectivePlan, days, payment.user_id, paySource]
     );
+
+    if (payment.coupon_code) {
+      const cRes = await client.query(
+        `SELECT * FROM coupons WHERE UPPER(code) = UPPER($1) FOR UPDATE`,
+        [payment.coupon_code]
+      );
+      const couponRow = cRes.rows[0];
+      if (couponRow) {
+        const dupRed = await client.query(
+          `SELECT 1 FROM coupon_redemptions WHERE payment_id = $1 LIMIT 1`,
+          [payment.id]
+        );
+        if (dupRed.rowCount === 0) {
+          await client.query(
+            `UPDATE coupons SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1`,
+            [couponRow.id]
+          );
+          await client.query(
+            `INSERT INTO coupon_redemptions (coupon_id, user_id, payment_id, discount_inr, bonus_days)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [
+              couponRow.id,
+              payment.user_id,
+              payment.id,
+              Number(payment.discount_inr || 0),
+              bonusDays,
+            ]
+          );
+        }
+      }
+    }
 
     return {
       payment: updatedPay.rows[0],
@@ -245,11 +279,13 @@ async function fulfillSuccessfulPayment(
   if (result && !result.alreadyProcessed && !result.amountMismatch && result.user) {
     const pay = result.payment;
     const u = result.user;
+    const totalDays = Number(pay.plan_days || 30) + Number(pay.bonus_days || 0);
+    const couponTag = pay.coupon_code ? ` • Coupon ${pay.coupon_code}` : '';
     notifyDriver({
       userId: u.id,
       fcmToken: u.fcm_token,
-      title: `${String(pay.plan || 'vip').toUpperCase()} Plan Activated (${pay.plan_days || 30}d)`,
-      body: `Payment of ₹${pay.amount} verified! Your RIDOVEXA auto-accept plan is now active.`,
+      title: `${String(pay.plan || 'vip').toUpperCase()} Plan Activated (${totalDays}d)`,
+      body: `Payment of ₹${pay.amount} verified!${pay.bonus_days > 0 ? ` Includes +${pay.bonus_days} bonus days.` : ''} Your RIDOVEXA plan is now active.`,
       actionType: 'open_plans',
       actionPayload: { paymentId: pay.id, plan: pay.plan },
       createdBy: 'payment',
@@ -258,7 +294,7 @@ async function fulfillSuccessfulPayment(
     notifyAdmin({
       type: 'new_plan_buy',
       title: `Plan Purchased: ₹${pay.amount} (${String(pay.plan || 'vip').toUpperCase()})`,
-      body: `${u.display_name || u.email || 'Driver'} activated ${String(pay.plan || 'vip').toUpperCase()} for ${pay.plan_days || 30}d`,
+      body: `${u.display_name || u.email || 'Driver'} activated ${String(pay.plan || 'vip').toUpperCase()} for ${totalDays}d${couponTag}`,
       actionType: 'open_payment',
       actionPayload: { paymentId: pay.id, userId: u.id, amount: pay.amount },
     }).catch(() => {});
@@ -458,38 +494,73 @@ router.post('/create', requireDriverAuth, async (req, res) => {
       return res.status(404).json({ error: 'INVALID_PLAN', message: 'Selected plan is not available.' });
     }
 
-    const amountNum = Number(planRow.price_inr);
-    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+    const baseAmountNum = Number(planRow.price_inr);
+    if (!Number.isFinite(baseAmountNum) || baseAmountNum <= 0) {
       return res.status(400).json({ error: 'INVALID_AMOUNT', message: 'Plan price must be greater than 0.' });
     }
 
     const driver = req.driver;
+    const rawCouponCode = String(body.couponCode || body.coupon_code || '').trim().toUpperCase();
+    let finalAmountNum = baseAmountNum;
+    let discountInr = 0;
+    let bonusDays = 0;
+    let appliedCoupon = '';
+
+    if (rawCouponCode) {
+      const cRes = await db.query('SELECT * FROM coupons WHERE UPPER(code) = $1 LIMIT 1', [rawCouponCode]);
+      const coupon = cRes.rows[0];
+      if (!coupon) {
+        return res.status(400).json({ error: 'INVALID_COUPON', message: 'Invalid coupon code.' });
+      }
+      const usedRes = await db.query(
+        'SELECT COUNT(*)::int AS cnt FROM coupon_redemptions WHERE coupon_id = $1 AND user_id = $2',
+        [coupon.id, driver.id]
+      );
+      const calc = db.computeCouponDiscount(
+        coupon,
+        baseAmountNum,
+        planRow.code,
+        usedRes.rows[0]?.cnt || 0
+      );
+      if (!calc.valid) {
+        return res.status(400).json({ error: 'INVALID_COUPON', message: calc.reason });
+      }
+      finalAmountNum = calc.finalPrice;
+      discountInr = calc.discountInr;
+      bonusDays = calc.bonusDays;
+      appliedCoupon = calc.code;
+    }
+
     const customerName = String(body.customerName || driver.display_name || 'RIDOVEXA Driver')
       .trim()
       .slice(0, 60);
     const customerEmail = String(driver.email || 'driver@ridovexa.com').trim();
     const customerMobile = sanitizeMobile(body.customerMobile || body.mobile);
     const clientTxnId = genTxnId(driver.id);
-    const amountStr = formatAmount(amountNum);
+    const amountStr = formatAmount(finalAmountNum);
 
     const insertRes = await db.query(
       `INSERT INTO payments (
         user_id, gateway, client_txn_id, amount, plan, plan_code, plan_days,
-        status, customer_name, customer_email, customer_mobile, note
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11)
+        status, customer_name, customer_email, customer_mobile, note,
+        coupon_code, discount_inr, bonus_days
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14)
       RETURNING *`,
       [
         driver.id,
         activeGateway,
         clientTxnId,
-        amountNum,
+        finalAmountNum,
         planRow.grant_plan || 'vip',
         planRow.code,
         Number(planRow.duration_days || 30),
         customerName,
         customerEmail,
         customerMobile,
-        `${activeGateway.toUpperCase()} checkout initiated for ${planRow.name}`,
+        `${activeGateway.toUpperCase()} checkout initiated for ${planRow.name}${appliedCoupon ? ` (Coupon ${appliedCoupon})` : ''}`,
+        appliedCoupon,
+        discountInr,
+        bonusDays,
       ]
     );
 
@@ -538,6 +609,10 @@ router.post('/create', requireDriverAuth, async (req, res) => {
         upi_intent: '',
         upi_links: {},
         amount: amountStr,
+        original_amount: formatAmount(baseAmountNum),
+        discount_inr: discountInr,
+        bonus_days: bonusDays,
+        coupon_code: appliedCoupon,
         plan: serializePlan(planRow),
       });
     }
@@ -590,6 +665,10 @@ router.post('/create', requireDriverAuth, async (req, res) => {
       upi_intent: upiIntent,
       upi_links: upiLinks,
       amount: amountStr,
+      original_amount: formatAmount(baseAmountNum),
+      discount_inr: discountInr,
+      bonus_days: bonusDays,
+      coupon_code: appliedCoupon,
       plan: serializePlan(planRow),
     });
   } catch (err) {

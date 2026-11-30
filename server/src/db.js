@@ -32,6 +32,7 @@ const DEFAULT_REMOTE_CONFIG = {
     photo_upload: true,
     order_accepted: true,
     payment_attempt: false,
+    device_mismatch: true,
   },
   ticket_support_enabled: true,
   call_support_enabled: false,
@@ -39,6 +40,14 @@ const DEFAULT_REMOTE_CONFIG = {
   whatsapp_support_enabled: false,
   support_whatsapp: '',
   whatsapp_prefill: 'Hello RIDOVEXA Support, I need help.',
+  floating_hud_enabled: true,
+  single_device_lock_enabled: true,
+  single_device_mode: 'kick_previous',
+  auto_expiry_reminder_enabled: true,
+  expiry_reminder_hours: '72,24',
+  expiry_reminder_title: '⏳ Your RIDOVEXA {plan} Plan Expires Soon!',
+  expiry_reminder_body: 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.',
+  oem_guide_enabled: true,
   updated_at: new Date().toISOString(),
 };
 
@@ -295,6 +304,9 @@ async function initDb() {
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS upi_intent TEXT DEFAULT '';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_order_id TEXT DEFAULT '';
       ALTER TABLE payments ADD COLUMN IF NOT EXISTS note TEXT DEFAULT '';
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(40) DEFAULT '';
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS discount_inr NUMERIC(10, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS bonus_days INTEGER NOT NULL DEFAULT 0;
 
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS payment_gateway TEXT NOT NULL DEFAULT 'eaglepay';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_enabled BOOLEAN NOT NULL DEFAULT TRUE;
@@ -302,13 +314,21 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_referee_days INTEGER NOT NULL DEFAULT 2;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_reward_on TEXT NOT NULL DEFAULT 'onboarding';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS new_user_trial_days INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_alert_settings JSONB NOT NULL DEFAULT '{"new_user":true,"new_plan_buy":true,"support_ticket":true,"photo_upload":true,"order_accepted":true,"payment_attempt":false}'::jsonb;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_alert_settings JSONB NOT NULL DEFAULT '{"new_user":true,"new_plan_buy":true,"support_ticket":true,"photo_upload":true,"order_accepted":true,"payment_attempt":false,"device_mismatch":true}'::jsonb;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS ticket_support_enabled BOOLEAN NOT NULL DEFAULT TRUE;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS call_support_enabled BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS support_phone TEXT DEFAULT '';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS whatsapp_support_enabled BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS support_whatsapp TEXT DEFAULT '';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS whatsapp_prefill TEXT DEFAULT 'Hello RIDOVEXA Support, I need help.';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS floating_hud_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS single_device_lock_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS single_device_mode TEXT NOT NULL DEFAULT 'kick_previous';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS auto_expiry_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS expiry_reminder_hours TEXT NOT NULL DEFAULT '72,24';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS expiry_reminder_title TEXT DEFAULT '⏳ Your RIDOVEXA {plan} Plan Expires Soon!';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS expiry_reminder_body TEXT DEFAULT 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS oem_guide_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS pickup_address TEXT DEFAULT '';
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS drop_address TEXT DEFAULT '';
@@ -330,6 +350,18 @@ async function initDb() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS active_key_code TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_started_at TIMESTAMPTZ NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS bound_device_id TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS bound_device_name TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS device_bound_at TIMESTAMPTZ NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS device_switches_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS device_lock_exempt BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS device_brand TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS device_model TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS android_version TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS battery_ok BOOLEAN NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS overlay_ok BOOLEAN NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS last_expiry_reminder_stage TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS last_expiry_reminder_at TIMESTAMPTZ NULL;
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL;
 
@@ -418,6 +450,36 @@ async function initDb() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_admin_notif_read ON admin_notifications(is_read, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS coupons (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) UNIQUE NOT NULL,
+        description TEXT DEFAULT '',
+        discount_type VARCHAR(16) NOT NULL DEFAULT 'flat',
+        discount_value NUMERIC(10, 2) NOT NULL DEFAULT 0,
+        bonus_days INTEGER NOT NULL DEFAULT 0,
+        min_plan_amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
+        applicable_plans TEXT DEFAULT '',
+        max_uses INTEGER NOT NULL DEFAULT 0,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        per_user_limit INTEGER NOT NULL DEFAULT 1,
+        expires_at TIMESTAMPTZ NULL,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coupons_active ON coupons(is_active, code);
+
+      CREATE TABLE IF NOT EXISTS coupon_redemptions (
+        id SERIAL PRIMARY KEY,
+        coupon_id INTEGER REFERENCES coupons(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL,
+        discount_inr NUMERIC(10, 2) NOT NULL DEFAULT 0,
+        bonus_days INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_user ON coupon_redemptions(coupon_id, user_id);
     `);
 
     const cityCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM cities`);
@@ -529,7 +591,20 @@ async function query(text, params = []) {
 async function getRemoteConfig() {
   if (!dbReady) return { ...DEFAULT_REMOTE_CONFIG };
   const res = await query('SELECT * FROM remote_config WHERE id = 1');
-  return res.rows[0] || { ...DEFAULT_REMOTE_CONFIG };
+  const row = res.rows[0];
+  if (!row) return { ...DEFAULT_REMOTE_CONFIG };
+  const rawAlerts =
+    row.admin_alert_settings && typeof row.admin_alert_settings === 'object'
+      ? row.admin_alert_settings
+      : {};
+  return {
+    ...DEFAULT_REMOTE_CONFIG,
+    ...row,
+    admin_alert_settings: {
+      ...DEFAULT_REMOTE_CONFIG.admin_alert_settings,
+      ...rawAlerts,
+    },
+  };
 }
 
 async function getPlatformRules() {
@@ -676,11 +751,68 @@ function sanitizeUser(u) {
   return copy;
 }
 
+function computeCouponDiscount(coupon, planPrice, planCode = '', userRedemptionCount = 0) {
+  if (!coupon || coupon.is_active === false) {
+    return { valid: false, reason: 'Coupon is inactive or not found' };
+  }
+  if (coupon.expires_at && new Date(coupon.expires_at).getTime() <= Date.now()) {
+    return { valid: false, reason: 'Coupon has expired' };
+  }
+  const maxUses = Number(coupon.max_uses || 0);
+  const usedCount = Number(coupon.used_count || 0);
+  if (maxUses > 0 && usedCount >= maxUses) {
+    return { valid: false, reason: 'Coupon usage limit reached' };
+  }
+  const perUserLimit = Number(coupon.per_user_limit || 0);
+  if (perUserLimit > 0 && Number(userRedemptionCount || 0) >= perUserLimit) {
+    return { valid: false, reason: 'You have already used this coupon' };
+  }
+  const basePrice = Math.max(0, Number(planPrice || 0));
+  const minAmount = Math.max(0, Number(coupon.min_plan_amount || 0));
+  if (minAmount > 0 && basePrice < minAmount) {
+    return { valid: false, reason: `Minimum plan price ₹${minAmount} required` };
+  }
+  const allowedRaw = String(coupon.applicable_plans || '').trim();
+  if (allowedRaw && planCode) {
+    const allowed = allowedRaw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowed.length > 0 && !allowed.includes(String(planCode).trim().toLowerCase())) {
+      return { valid: false, reason: 'Coupon is not valid for this plan' };
+    }
+  }
+  const dtype = String(coupon.discount_type || 'flat').toLowerCase();
+  const dval = Math.max(0, Number(coupon.discount_value || 0));
+  let discountInr = 0;
+  if (dtype === 'percent') {
+    discountInr = Math.round(((basePrice * Math.min(95, dval)) / 100) * 100) / 100;
+  } else {
+    discountInr = Math.round(dval * 100) / 100;
+  }
+  const maxDiscountAllowed = Math.max(0, basePrice - 1);
+  if (discountInr > maxDiscountAllowed) {
+    discountInr = maxDiscountAllowed;
+  }
+  const finalPrice = Math.max(1, Math.round((basePrice - discountInr) * 100) / 100);
+  const bonusDays = Math.max(0, Math.min(365, Number.parseInt(coupon.bonus_days || 0, 10) || 0));
+  return {
+    valid: true,
+    code: String(coupon.code || '').toUpperCase(),
+    discountType: dtype,
+    discountValue: dval,
+    discountInr,
+    finalPrice,
+    bonusDays,
+  };
+}
+
 module.exports = {
   initDb,
   query,
   withTransaction,
   sanitizeUser,
+  computeCouponDiscount,
   isDbReady: () => dbReady,
   getDbError: () => dbError,
   getRemoteConfig,

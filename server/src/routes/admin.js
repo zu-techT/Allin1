@@ -6,6 +6,7 @@ const db = require('../db');
 const firebase = require('../firebase');
 const { notifyDriver, alertEmitter } = require('../notify');
 const { expireStalePlans, evaluateUserPlan } = require('../access');
+const { runExpiryReminderJob, getReminderStatus, parseReminderStagesAsc } = require('../reminders');
 const {
   signSessionToken,
   safeEqual,
@@ -264,6 +265,7 @@ router.patch('/users/:id', async (req, res) => {
       } else {
         updates.push(`plan_started_at = NOW()`);
         updates.push(`active_key_code = ''`);
+        updates.push(`last_expiry_reminder_stage = ''`);
         params.push(`Admin Update (${plan.toUpperCase()})`);
         updates.push(`plan_source = $${params.length}`);
         if (planExpiresDays !== undefined) {
@@ -284,6 +286,9 @@ router.patch('/users/:id', async (req, res) => {
           updates.push(`plan = CASE WHEN plan = 'free' THEN 'trial' ELSE plan END`);
           updates.push(`plan_started_at = COALESCE(plan_started_at, NOW())`);
           updates.push(`plan_source = CASE WHEN COALESCE(plan_source, '') = '' THEN 'Admin Grant' ELSE plan_source END`);
+        }
+        if (delta > 0) {
+          updates.push(`last_expiry_reminder_stage = ''`);
         }
         params.push(delta);
         updates.push(
@@ -430,6 +435,14 @@ router.put('/config', async (req, res) => {
         whatsapp_support_enabled = COALESCE($25, whatsapp_support_enabled),
         support_whatsapp = COALESCE($26, support_whatsapp),
         whatsapp_prefill = COALESCE($27, whatsapp_prefill),
+        floating_hud_enabled = COALESCE($28, floating_hud_enabled),
+        single_device_lock_enabled = COALESCE($29, single_device_lock_enabled),
+        single_device_mode = COALESCE($30, single_device_mode),
+        auto_expiry_reminder_enabled = COALESCE($31, auto_expiry_reminder_enabled),
+        expiry_reminder_hours = COALESCE($32, expiry_reminder_hours),
+        expiry_reminder_title = COALESCE($33, expiry_reminder_title),
+        expiry_reminder_body = COALESCE($34, expiry_reminder_body),
+        oem_guide_enabled = COALESCE($35, oem_guide_enabled),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -469,6 +482,22 @@ router.put('/config', async (req, res) => {
         typeof body.whatsapp_support_enabled === 'boolean' ? body.whatsapp_support_enabled : null,
         body.support_whatsapp !== undefined ? String(body.support_whatsapp).trim().slice(0, 40) : null,
         body.whatsapp_prefill !== undefined ? String(body.whatsapp_prefill).trim().slice(0, 300) : null,
+        typeof body.floating_hud_enabled === 'boolean' ? body.floating_hud_enabled : null,
+        typeof body.single_device_lock_enabled === 'boolean' ? body.single_device_lock_enabled : null,
+        ['kick_previous', 'strict'].includes(String(body.single_device_mode || '').toLowerCase())
+          ? String(body.single_device_mode).toLowerCase()
+          : null,
+        typeof body.auto_expiry_reminder_enabled === 'boolean' ? body.auto_expiry_reminder_enabled : null,
+        body.expiry_reminder_hours !== undefined
+          ? parseReminderStagesAsc(body.expiry_reminder_hours).reverse().join(',')
+          : null,
+        body.expiry_reminder_title !== undefined
+          ? String(body.expiry_reminder_title).trim().slice(0, 180)
+          : null,
+        body.expiry_reminder_body !== undefined
+          ? String(body.expiry_reminder_body).trim().slice(0, 400)
+          : null,
+        typeof body.oem_guide_enabled === 'boolean' ? body.oem_guide_enabled : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });
@@ -851,6 +880,260 @@ router.get('/alerts/stream', async (req, res) => {
     clearInterval(keepAlive);
     alertEmitter.off('alert', onAlert);
   });
+});
+
+// ── Single-Device Lock Admin Controls ────────────────────────────────────────
+
+router.post('/users/:id/reset-device', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+
+    const upd = await db.query(
+      `UPDATE users
+       SET bound_device_id = '', bound_device_name = '', device_bound_at = NULL
+       WHERE id = $1
+       RETURNING *`,
+      [userId]
+    );
+    const user = upd.rows[0];
+    if (!user) return res.status(404).json({ error: 'USER_NOT_FOUND' });
+
+    await notifyDriver({
+      userId: user.id,
+      fcmToken: user.fcm_token,
+      title: 'Device Lock Reset ✓',
+      body: 'Admin cleared your previous phone binding. You can now sign in cleanly on your new device.',
+      actionType: 'open_profile',
+      actionPayload: { userId: user.id },
+      createdBy: req.admin?.email || 'admin',
+    });
+
+    res.json({ ok: true, user: db.sanitizeUser(user) });
+  } catch (err) {
+    res.status(500).json({ error: 'RESET_DEVICE_FAILED', message: err.message });
+  }
+});
+
+router.post('/users/:id/device-exempt', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+    const exempt = req.body?.exempt === true;
+
+    const upd = await db.query(
+      `UPDATE users SET device_lock_exempt = $1 WHERE id = $2 RETURNING *`,
+      [exempt, userId]
+    );
+    const user = upd.rows[0];
+    if (!user) return res.status(404).json({ error: 'USER_NOT_FOUND' });
+    res.json({ ok: true, user: db.sanitizeUser(user) });
+  } catch (err) {
+    res.status(500).json({ error: 'DEVICE_EXEMPT_FAILED', message: err.message });
+  }
+});
+
+// ── Admin Promo / Coupon Codes CRUD ──────────────────────────────────────────
+
+router.get('/coupons', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, coupons: [] });
+    const result = await db.query(
+      `SELECT * FROM coupons ORDER BY is_active DESC, created_at DESC, id DESC`
+    );
+    res.json({ ok: true, coupons: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'COUPONS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.post('/coupons', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const b = req.body || {};
+    const code = String(b.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+    if (code.length < 3) {
+      return res.status(400).json({ error: 'INVALID_CODE', message: 'Coupon code must be at least 3 alphanumeric characters.' });
+    }
+    const discountType = ['flat', 'percent'].includes(String(b.discount_type || '').toLowerCase())
+      ? String(b.discount_type).toLowerCase()
+      : 'flat';
+    const discountValue = Math.max(0, Number(b.discount_value || 0));
+    const bonusDays = Math.max(0, Math.min(365, Number.parseInt(b.bonus_days || 0, 10) || 0));
+    if (discountValue <= 0 && bonusDays <= 0) {
+      return res.status(400).json({ error: 'INVALID_REWARD', message: 'Set a discount amount/% or bonus days.' });
+    }
+    const minPlanAmount = Math.max(0, Number(b.min_plan_amount || 0));
+    const maxUses = Math.max(0, Number.parseInt(b.max_uses || 0, 10) || 0);
+    const perUserLimit = Math.max(0, Number.parseInt(b.per_user_limit ?? 1, 10) || 0);
+    const applicablePlans = String(b.applicable_plans || '').trim().slice(0, 200);
+    const description = String(b.description || '').trim().slice(0, 240);
+    const isActive = b.is_active !== false;
+    const expiresAt = b.expires_at ? new Date(b.expires_at) : null;
+    const validExpires = expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt : null;
+
+    const dup = await db.query(`SELECT id FROM coupons WHERE UPPER(code) = $1 LIMIT 1`, [code]);
+    if (dup.rows[0]) {
+      return res.status(409).json({ error: 'DUPLICATE_COUPON', message: `Coupon "${code}" already exists.` });
+    }
+
+    const ins = await db.query(
+      `INSERT INTO coupons (
+        code, description, discount_type, discount_value, bonus_days,
+        min_plan_amount, applicable_plans, max_uses, per_user_limit, expires_at, is_active
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING *`,
+      [
+        code,
+        description,
+        discountType,
+        discountValue,
+        bonusDays,
+        minPlanAmount,
+        applicablePlans,
+        maxUses,
+        perUserLimit,
+        validExpires,
+        isActive,
+      ]
+    );
+    res.status(201).json({ ok: true, coupon: ins.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'COUPON_CREATE_FAILED', message: err.message });
+  }
+});
+
+router.put('/coupons/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+
+    const b = req.body || {};
+    const curRes = await db.query('SELECT * FROM coupons WHERE id = $1', [id]);
+    const current = curRes.rows[0];
+    if (!current) return res.status(404).json({ error: 'COUPON_NOT_FOUND' });
+
+    const nextCode = b.code !== undefined
+      ? String(b.code).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32)
+      : null;
+    if (nextCode !== null && nextCode.length < 3) {
+      return res.status(400).json({ error: 'INVALID_CODE', message: 'Coupon code too short.' });
+    }
+    const nextType = ['flat', 'percent'].includes(String(b.discount_type || '').toLowerCase())
+      ? String(b.discount_type).toLowerCase()
+      : null;
+    const validExpires = b.expires_at === '' || b.expires_at === null
+      ? null
+      : b.expires_at !== undefined && !Number.isNaN(new Date(b.expires_at).getTime())
+      ? new Date(b.expires_at)
+      : undefined;
+
+    const upd = await db.query(
+      `UPDATE coupons SET
+         code = COALESCE($1, code),
+         description = COALESCE($2, description),
+         discount_type = COALESCE($3, discount_type),
+         discount_value = COALESCE($4, discount_value),
+         bonus_days = COALESCE($5, bonus_days),
+         min_plan_amount = COALESCE($6, min_plan_amount),
+         applicable_plans = COALESCE($7, applicable_plans),
+         max_uses = COALESCE($8, max_uses),
+         per_user_limit = COALESCE($9, per_user_limit),
+         expires_at = ${validExpires === undefined ? 'expires_at' : '$11'},
+         is_active = COALESCE($10, is_active),
+         updated_at = NOW()
+       WHERE id = ${validExpires === undefined ? '$11' : '$12'}
+       RETURNING *`,
+      validExpires === undefined
+        ? [
+            nextCode,
+            b.description !== undefined ? String(b.description).trim().slice(0, 240) : null,
+            nextType,
+            b.discount_value != null ? Math.max(0, Number(b.discount_value)) : null,
+            b.bonus_days != null ? Math.max(0, Math.min(365, Number.parseInt(b.bonus_days, 10) || 0)) : null,
+            b.min_plan_amount != null ? Math.max(0, Number(b.min_plan_amount)) : null,
+            b.applicable_plans !== undefined ? String(b.applicable_plans).trim().slice(0, 200) : null,
+            b.max_uses != null ? Math.max(0, Number.parseInt(b.max_uses, 10) || 0) : null,
+            b.per_user_limit != null ? Math.max(0, Number.parseInt(b.per_user_limit, 10) || 0) : null,
+            typeof b.is_active === 'boolean' ? b.is_active : null,
+            id,
+          ]
+        : [
+            nextCode,
+            b.description !== undefined ? String(b.description).trim().slice(0, 240) : null,
+            nextType,
+            b.discount_value != null ? Math.max(0, Number(b.discount_value)) : null,
+            b.bonus_days != null ? Math.max(0, Math.min(365, Number.parseInt(b.bonus_days, 10) || 0)) : null,
+            b.min_plan_amount != null ? Math.max(0, Number(b.min_plan_amount)) : null,
+            b.applicable_plans !== undefined ? String(b.applicable_plans).trim().slice(0, 200) : null,
+            b.max_uses != null ? Math.max(0, Number.parseInt(b.max_uses, 10) || 0) : null,
+            b.per_user_limit != null ? Math.max(0, Number.parseInt(b.per_user_limit, 10) || 0) : null,
+            typeof b.is_active === 'boolean' ? b.is_active : null,
+            validExpires,
+            id,
+          ]
+    );
+    res.json({ ok: true, coupon: upd.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'COUPON_UPDATE_FAILED', message: err.message });
+  }
+});
+
+router.delete('/coupons/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+    const del = await db.query('DELETE FROM coupons WHERE id = $1 RETURNING id', [id]);
+    if (!del.rows[0]) return res.status(404).json({ error: 'COUPON_NOT_FOUND' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'COUPON_DELETE_FAILED', message: err.message });
+  }
+});
+
+// ── Admin Expiry Reminder Controls ───────────────────────────────────────────
+
+router.get('/reminders/status', async (_req, res) => {
+  try {
+    const cfg = await db.getRemoteConfig();
+    const stagesAsc = parseReminderStagesAsc(cfg.expiry_reminder_hours || '72,24');
+    const maxHours = stagesAsc[stagesAsc.length - 1] || 72;
+    let dueCount = 0;
+    if (db.isDbReady()) {
+      const cntRes = await db.query(
+        `SELECT COUNT(*)::int AS cnt
+         FROM users
+         WHERE status = 'active'
+           AND plan IN ('trial', 'vip')
+           AND plan_expires_at IS NOT NULL
+           AND plan_expires_at > NOW()
+           AND plan_expires_at <= NOW() + ($1::int * INTERVAL '1 hour')`,
+        [maxHours]
+      );
+      dueCount = cntRes.rows[0]?.cnt || 0;
+    }
+    res.json({
+      ok: true,
+      dueCount,
+      stagesHours: stagesAsc,
+      status: getReminderStatus(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'REMINDER_STATUS_FAILED', message: err.message });
+  }
+});
+
+router.post('/reminders/run-now', async (_req, res) => {
+  try {
+    const result = await runExpiryReminderJob({ manual: true });
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(500).json({ error: 'REMINDER_RUN_FAILED', message: err.message });
+  }
 });
 
 module.exports = router;

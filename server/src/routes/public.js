@@ -8,6 +8,7 @@ const { notifyAdmin } = require('../notify');
 const { evaluateUserPlan, buildAccessStatus } = require('../access');
 const {
   signSessionToken,
+  getIncomingDeviceId,
   optionalDriverAuth,
   requireDriverAuth,
 } = require('../middleware/auth');
@@ -108,6 +109,8 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
       user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       notifications,
+      deviceReplaced: Boolean(req.driverDeviceReplaced),
+      boundDeviceName: req.boundDeviceName || '',
     });
   } catch (err) {
     res.status(500).json({ error: 'BOOTSTRAP_ERROR', message: err.message });
@@ -116,7 +119,20 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
 
 router.post('/auth/google', async (req, res) => {
   try {
-    const { idToken, vehicleId, selectedApps, lang, appVersion, fcmToken, city } = req.body || {};
+    const {
+      idToken,
+      vehicleId,
+      selectedApps,
+      lang,
+      appVersion,
+      fcmToken,
+      city,
+      deviceId,
+      deviceName,
+      deviceBrand,
+      deviceModel,
+      androidVersion,
+    } = req.body || {};
     if (!idToken || typeof idToken !== 'string') {
       return res.status(400).json({ error: 'MISSING_TOKEN', message: 'Firebase idToken is required' });
     }
@@ -140,12 +156,64 @@ router.post('/auth/google', async (req, res) => {
     const photoUrl = (decoded.picture || '').trim();
     const isAdminEmail = email && config.adminEmails.includes(email.toLowerCase());
     const cleanCity = String(city || '').trim().slice(0, 80);
+    const cleanDeviceId = String(deviceId || getIncomingDeviceId(req) || '').trim().slice(0, 120);
+    const cleanDeviceName = String(deviceName || '').trim().slice(0, 100);
+    const cleanBrand = String(deviceBrand || '').trim().slice(0, 50);
+    const cleanModel = String(deviceModel || '').trim().slice(0, 60);
+    const cleanAndroidVer = String(androidVersion || '').trim().slice(0, 30);
+
+    const [remoteConfig, existingRes] = await Promise.all([
+      db.getRemoteConfig(),
+      db.query('SELECT * FROM users WHERE firebase_uid = $1 LIMIT 1', [uid]),
+    ]);
+    const existing = existingRes.rows[0] || null;
+    let switchIncrement = 0;
+
+    if (
+      existing &&
+      remoteConfig.single_device_lock_enabled !== false &&
+      existing.device_lock_exempt !== true &&
+      cleanDeviceId &&
+      existing.bound_device_id &&
+      existing.bound_device_id !== cleanDeviceId
+    ) {
+      const mode = String(remoteConfig.single_device_mode || 'kick_previous').toLowerCase();
+      const drvLabel = existing.display_name || existing.email || `Driver #${existing.id}`;
+      if (mode === 'strict') {
+        notifyAdmin({
+          type: 'device_mismatch',
+          title: `Blocked New Device Login: ${drvLabel}`,
+          body: `Locked to "${existing.bound_device_name || 'Primary Device'}". Blocked login attempt from "${cleanDeviceName || 'New Device'}".`,
+          actionType: 'open_driver',
+          actionPayload: { userId: existing.id, userEmail: existing.email, driverName: existing.display_name },
+        }).catch(() => {});
+        return res.status(403).json({
+          error: 'DEVICE_LOCKED',
+          message: `Account is locked to "${existing.bound_device_name || 'your previous phone'}". Ask Admin to reset Device Lock before signing in on a new phone.`,
+          boundDeviceName: existing.bound_device_name || '',
+        });
+      }
+      switchIncrement = 1;
+      notifyAdmin({
+        type: 'device_mismatch',
+        title: `Device Switched: ${drvLabel}`,
+        body: `Moved "${existing.bound_device_name || 'Old Device'}" → "${cleanDeviceName || 'New Device'}" (previous session logged out)`,
+        actionType: 'open_driver',
+        actionPayload: { userId: existing.id, userEmail: existing.email, driverName: existing.display_name },
+      }).catch(() => {});
+    }
 
     const upsert = await db.query(
       `INSERT INTO users (
         firebase_uid, email, display_name, photo_url, role,
-        vehicle_id, selected_apps, lang, app_version, fcm_token, city, last_active_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+        vehicle_id, selected_apps, lang, app_version, fcm_token, city,
+        bound_device_id, bound_device_name, device_bound_at,
+        device_brand, device_model, android_version, last_active_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+        $12, $13, CASE WHEN $12 <> '' THEN NOW() ELSE NULL END,
+        $14, $15, $16, NOW()
+      )
       ON CONFLICT (firebase_uid) DO UPDATE SET
         email = EXCLUDED.email,
         display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), users.display_name),
@@ -156,6 +224,13 @@ router.post('/auth/google', async (req, res) => {
         app_version = COALESCE(NULLIF($9, ''), users.app_version),
         fcm_token = COALESCE(NULLIF($10, ''), users.fcm_token),
         city = COALESCE(NULLIF($11, ''), users.city),
+        bound_device_id = CASE WHEN $12 <> '' THEN $12 ELSE users.bound_device_id END,
+        bound_device_name = CASE WHEN $12 <> '' AND $13 <> '' THEN $13 ELSE users.bound_device_name END,
+        device_bound_at = CASE WHEN $12 <> '' AND (users.bound_device_id IS DISTINCT FROM $12) THEN NOW() ELSE users.device_bound_at END,
+        device_switches_count = users.device_switches_count + $17,
+        device_brand = COALESCE(NULLIF($14, ''), users.device_brand),
+        device_model = COALESCE(NULLIF($15, ''), users.device_model),
+        android_version = COALESCE(NULLIF($16, ''), users.android_version),
         last_active_at = NOW()
       RETURNING *, (xmax = 0) AS is_new_user`,
       [
@@ -170,6 +245,12 @@ router.post('/auth/google', async (req, res) => {
         appVersion || '1.0.0',
         fcmToken || '',
         cleanCity,
+        cleanDeviceId,
+        cleanDeviceName,
+        cleanBrand,
+        cleanModel,
+        cleanAndroidVer,
+        switchIncrement,
       ]
     );
 
@@ -207,8 +288,7 @@ router.post('/auth/google', async (req, res) => {
       role: user.role,
     });
 
-    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
-      db.getRemoteConfig(),
+    const [platformRules, todayCount, cities] = await Promise.all([
       db.getPlatformRules(),
       getTodayOrderCount(user.id),
       db.getCities(),
@@ -382,8 +462,26 @@ router.get('/driver/orders', requireDriverAuth, async (req, res) => {
 
 router.post('/driver/sync', requireDriverAuth, async (req, res) => {
   try {
-    const { vehicleId, selectedApps, lang, appVersion, totalAccepted, orderEvents, city } = req.body || {};
+    const {
+      vehicleId,
+      selectedApps,
+      lang,
+      appVersion,
+      totalAccepted,
+      orderEvents,
+      city,
+      deviceBrand,
+      deviceModel,
+      androidVersion,
+      batteryOk,
+      overlayOk,
+    } = req.body || {};
     const cleanCity = String(city || '').trim().slice(0, 80);
+    const cleanBrand = String(deviceBrand || '').trim().slice(0, 50);
+    const cleanModel = String(deviceModel || '').trim().slice(0, 60);
+    const cleanAndroid = String(androidVersion || '').trim().slice(0, 30);
+    const batVal = typeof batteryOk === 'boolean' ? batteryOk : null;
+    const ovlVal = typeof overlayOk === 'boolean' ? overlayOk : null;
 
     const updated = await db.query(
       `UPDATE users SET
@@ -393,6 +491,11 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
         app_version = COALESCE(NULLIF($4, ''), app_version),
         total_accepted = GREATEST(total_accepted, $5::int),
         city = COALESCE(NULLIF($6, ''), city),
+        device_brand = COALESCE(NULLIF($8, ''), device_brand),
+        device_model = COALESCE(NULLIF($9, ''), device_model),
+        android_version = COALESCE(NULLIF($10, ''), android_version),
+        battery_ok = COALESCE($11::boolean, battery_ok),
+        overlay_ok = COALESCE($12::boolean, overlay_ok),
         last_active_at = NOW()
        WHERE id = $7
        RETURNING *`,
@@ -404,6 +507,11 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
         Number.isFinite(Number(totalAccepted)) ? Math.max(0, Math.floor(Number(totalAccepted))) : 0,
         cleanCity,
         req.driver.id,
+        cleanBrand,
+        cleanModel,
+        cleanAndroid,
+        batVal,
+        ovlVal,
       ]
     );
 
@@ -448,8 +556,7 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
 router.get('/driver/me', requireDriverAuth, async (req, res) => {
   try {
     const user = await evaluateUserPlan(req.driver);
-    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
-      db.getRemoteConfig(),
+    const [platformRules, todayCount, cities] = await Promise.all([
       db.getPlatformRules(),
       getTodayOrderCount(user.id),
       db.getCities(),
@@ -485,6 +592,57 @@ router.get('/driver/notifications', optionalDriverAuth, async (req, res) => {
     res.json({ notifications: notifRes.rows });
   } catch (err) {
     res.status(500).json({ error: 'NOTIF_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.post('/driver/coupons/validate', requireDriverAuth, async (req, res) => {
+  try {
+    if (!db.isDbReady()) {
+      return res.status(503).json({ error: 'DB_NOT_READY', message: 'Database not connected' });
+    }
+    const code = String(req.body?.code || '').trim().toUpperCase();
+    const planCode = String(req.body?.planCode || req.body?.plan_code || '').trim().toLowerCase();
+    if (!code) {
+      return res.status(400).json({ error: 'COUPON_REQUIRED', message: 'Please enter a coupon code.' });
+    }
+    if (!planCode) {
+      return res.status(400).json({ error: 'PLAN_REQUIRED', message: 'Please select a plan first.' });
+    }
+    const [couponRes, planRes] = await Promise.all([
+      db.query('SELECT * FROM coupons WHERE UPPER(code) = $1 LIMIT 1', [code]),
+      db.query('SELECT * FROM subscription_plans WHERE LOWER(code) = $1 AND is_active = TRUE LIMIT 1', [planCode]),
+    ]);
+    const coupon = couponRes.rows[0];
+    const planRow = planRes.rows[0];
+    if (!coupon) {
+      return res.status(404).json({ error: 'COUPON_NOT_FOUND', message: 'Invalid coupon code.' });
+    }
+    if (!planRow) {
+      return res.status(404).json({ error: 'PLAN_NOT_FOUND', message: 'Selected plan not found.' });
+    }
+    const usedRes = await db.query(
+      'SELECT COUNT(*)::int AS cnt FROM coupon_redemptions WHERE coupon_id = $1 AND user_id = $2',
+      [coupon.id, req.driver.id]
+    );
+    const calc = db.computeCouponDiscount(
+      coupon,
+      Number(planRow.price_inr),
+      planRow.code,
+      usedRes.rows[0]?.cnt || 0
+    );
+    if (!calc.valid) {
+      return res.status(400).json({ error: 'COUPON_INVALID', message: calc.reason });
+    }
+    return res.json({
+      ok: true,
+      ...calc,
+      planCode: planRow.code,
+      planPrice: Number(planRow.price_inr),
+      planDays: Number(planRow.duration_days || 30),
+      description: coupon.description || '',
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'COUPON_CHECK_FAILED', message: err.message });
   }
 });
 

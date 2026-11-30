@@ -69,14 +69,42 @@ async function resolveDriverFromToken(token) {
   return null;
 }
 
+function getIncomingDeviceId(req) {
+  const h = req?.headers?.['x-device-id'] || req?.query?.deviceId || '';
+  return String(h || '').trim().slice(0, 120);
+}
+
+function isDeviceMismatch(driver, incomingDeviceId, remoteConfig) {
+  if (!driver || !remoteConfig || remoteConfig.single_device_lock_enabled === false) {
+    return false;
+  }
+  if (driver.device_lock_exempt === true) return false;
+  const bound = String(driver.bound_device_id || '').trim();
+  const incoming = String(incomingDeviceId || '').trim();
+  if (!bound || !incoming) return false;
+  return bound !== incoming;
+}
+
 async function optionalDriverAuth(req, res, next) {
   const token = extractBearer(req);
+  req.driverDeviceReplaced = false;
+  req.boundDeviceName = '';
   if (!token) {
     req.driver = null;
     return next();
   }
   try {
-    req.driver = await resolveDriverFromToken(token);
+    const driver = await resolveDriverFromToken(token);
+    if (driver) {
+      const remoteConfig = await db.getRemoteConfig().catch(() => null);
+      if (isDeviceMismatch(driver, getIncomingDeviceId(req), remoteConfig)) {
+        req.driver = null;
+        req.driverDeviceReplaced = true;
+        req.boundDeviceName = driver.bound_device_name || '';
+        return next();
+      }
+    }
+    req.driver = driver;
   } catch (_) {
     req.driver = null;
   }
@@ -98,6 +126,14 @@ function createRequireDriverAuth({ allowBlocked = false } = {}) {
         return res.status(403).json({
           error: 'ACCOUNT_BLOCKED',
           message: 'Your account has been suspended by admin.',
+        });
+      }
+      const remoteConfig = await db.getRemoteConfig().catch(() => null);
+      if (isDeviceMismatch(driver, getIncomingDeviceId(req), remoteConfig)) {
+        return res.status(401).json({
+          error: 'DEVICE_SESSION_REPLACED',
+          message: `This account is active on another device (${driver.bound_device_name || 'another phone'}). Sign in again or ask Admin to reset device lock.`,
+          boundDeviceName: driver.bound_device_name || '',
         });
       }
       req.driver = driver;
@@ -143,6 +179,8 @@ module.exports = {
   signSessionToken,
   verifySessionToken,
   safeEqual,
+  getIncomingDeviceId,
+  isDeviceMismatch,
   optionalDriverAuth,
   requireDriverAuth,
   requireDriverAuthAllowBlocked,

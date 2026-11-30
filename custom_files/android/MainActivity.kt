@@ -28,6 +28,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -133,6 +134,39 @@ class MainActivity : FlutterActivity() {
                 "downloadAndInstallApk" -> {
                     val url = call.argument<String>("url")?.trim().orEmpty()
                     downloadAndInstallApk(url, result)
+                }
+                "canDrawOverlays" -> {
+                    result.success(canDrawOverlays())
+                }
+                "requestOverlayPermission" -> {
+                    requestOverlayPermission()
+                    result.success(true)
+                }
+                "startFloatingHud" -> {
+                    result.success(startFloatingHud())
+                }
+                "stopFloatingHud" -> {
+                    stopFloatingHud()
+                    result.success(true)
+                }
+                "refreshFloatingHud" -> {
+                    refreshFloatingHud()
+                    result.success(true)
+                }
+                "isFloatingHudRunning" -> {
+                    result.success(FloatingOverlayService.isRunning)
+                }
+                "getDeviceId" -> {
+                    result.success(getStableDeviceId())
+                }
+                "getDeviceHealthInfo" -> {
+                    result.success(getDeviceHealthInfoMap())
+                }
+                "openOemAutostartSettings" -> {
+                    result.success(openOemAutostartSettings())
+                }
+                "openAppDetailsSettings" -> {
+                    result.success(openAppDetailsSettings())
                 }
                 else -> result.notImplemented()
             }
@@ -536,6 +570,156 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    private fun canDrawOverlays(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(this)
+        } else {
+            true
+        }
+    }
+
+    private fun requestOverlayPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun startFloatingHud(): Boolean {
+        if (!canDrawOverlays()) return false
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("flutter.hud_active", true).apply()
+        return try {
+            val intent = Intent(this, FloatingOverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun stopFloatingHud() {
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("flutter.hud_active", false).apply()
+        try {
+            stopService(Intent(this, FloatingOverlayService::class.java))
+        } catch (_: Exception) {}
+    }
+
+    private fun refreshFloatingHud() {
+        if (!FloatingOverlayService.isRunning) return
+        try {
+            val intent = Intent(FloatingOverlayService.ACTION_REFRESH).apply {
+                setPackage(packageName)
+            }
+            sendBroadcast(intent)
+        } catch (_: Exception) {}
+    }
+
+    private fun getStableDeviceId(): String {
+        val prefs = getSharedPreferences("ridovexa_device_prefs", Context.MODE_PRIVATE)
+        val cached = prefs.getString("stable_device_id", "")?.trim().orEmpty()
+        if (cached.isNotEmpty()) return cached
+
+        val androidId = try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        val validAndroidId = androidId.isNotEmpty() && androidId != "9774d56d682e549c"
+        val resolved = if (validAndroidId) "AND-$androidId" else "UUID-${UUID.randomUUID()}"
+        prefs.edit().putString("stable_device_id", resolved).apply()
+        return resolved
+    }
+
+    private fun prettyDeviceName(): String {
+        val mfg = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        val capMfg = if (mfg.isNotEmpty()) {
+            mfg.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        } else ""
+        return when {
+            model.isEmpty() && capMfg.isEmpty() -> "Android Device"
+            model.lowercase().startsWith(capMfg.lowercase()) -> model
+            else -> "$capMfg $model".trim()
+        }
+    }
+
+    private fun getDeviceHealthInfoMap(): Map<String, Any> {
+        return mapOf(
+            "deviceId" to getStableDeviceId(),
+            "deviceName" to prettyDeviceName(),
+            "brand" to Build.MANUFACTURER.orEmpty().trim(),
+            "model" to Build.MODEL.orEmpty().trim(),
+            "androidVersion" to "Android ${Build.VERSION.RELEASE ?: ""} (API ${Build.VERSION.SDK_INT})",
+            "accessibilityOk" to isAccessibilityServiceEnabled(),
+            "batteryOk" to isBatteryIgnored(),
+            "overlayOk" to canDrawOverlays(),
+            "hudRunning" to FloatingOverlayService.isRunning
+        )
+    }
+
+    private fun openAppDetailsSettings(): Boolean {
+        return try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openOemAutostartSettings(): Boolean {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.miui.securitycenter", "com.miui.powercenter.PowerSettings"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerControlActivity"),
+            ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManagerActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+            ComponentName("com.samsung.android.sm", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.entry.FunctionActivity"),
+            ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity"),
+            ComponentName("com.transsion.phonemanager", "com.itel.autobootmanager.activity.AutoBootMgrActivity")
+        )
+        for (comp in candidates) {
+            try {
+                val intent = Intent().apply {
+                    component = comp
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (packageManager.resolveActivity(intent, 0) != null) {
+                    startActivity(intent)
+                    return true
+                }
+            } catch (_: Exception) {}
+        }
+        return openAppDetailsSettings()
     }
 
     override fun onDestroy() {

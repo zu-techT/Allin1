@@ -8,6 +8,7 @@ const helmet = require('helmet');
 const config = require('./config');
 const db = require('./db');
 const firebase = require('./firebase');
+const { startReminderScheduler } = require('./reminders');
 const publicRoutes = require('./routes/public');
 const adminRoutes = require('./routes/admin');
 const paymentRoutes = require('./routes/payment');
@@ -53,7 +54,10 @@ app.get('/admin/*', (_req, res) => {
 
 async function start() {
   firebase.initFirebase();
-  await db.initDb();
+  const ready = await db.initDb();
+  if (ready) {
+    startReminderScheduler();
+  }
 
   app.listen(config.port, '0.0.0.0', () => {
     console.log(`[RIDOVEXA] Server running on port ${config.port}`);

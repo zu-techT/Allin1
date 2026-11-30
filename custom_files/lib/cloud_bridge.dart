@@ -62,6 +62,13 @@ class RidovexaCloudService {
   bool lastBootstrapOk = false;
   int lastSeenNotifId = 0;
   Map<String, dynamic>? pendingLaunchNotifAction;
+  String deviceId = '';
+  String deviceName = '';
+  String deviceBrand = '';
+  String deviceModel = '';
+  String androidVersion = '';
+  Map<String, dynamic> lastHealthInfo = {};
+  String? sessionReplacedNotice;
 
   VoidCallback? onStateChanged;
   void Function(String title, String body, String actionType, Map<String, dynamic> payload)? onForegroundPush;
@@ -259,6 +266,9 @@ class RidovexaCloudService {
   String get supportWhatsapp => (remoteConfig?['support_whatsapp'] ?? '').toString().trim();
   String get whatsappPrefill =>
       (remoteConfig?['whatsapp_prefill'] ?? 'Hello RIDOVEXA Support, I need help.').toString().trim();
+  bool get floatingHudEnabled => remoteConfig?['floating_hud_enabled'] != false;
+  bool get singleDeviceLockEnabled => remoteConfig?['single_device_lock_enabled'] != false;
+  bool get oemGuideEnabled => remoteConfig?['oem_guide_enabled'] != false;
 
   Map<String, dynamic>? get announcement {
     if (remoteConfig?['announcement_enabled'] != true) return null;
@@ -305,6 +315,8 @@ class RidovexaCloudService {
         appVersionName = verName.trim();
       }
     } catch (_) {}
+
+    await fetchDeviceHealthInfo();
 
     final prefs = await SharedPreferences.getInstance();
     final savedUrl = normalizeUrl(prefs.getString('backend_url') ?? '');
@@ -393,6 +405,7 @@ class RidovexaCloudService {
     final allowed = canUseAutoAccept;
     await prefs.setBool('remote_subscription_blocked', !allowed);
     await prefs.setBool('remote_require_subscription', requireSubscription);
+    await prefs.setBool('remote_floating_hud_enabled', floatingHudEnabled);
     await prefs.setString(
       'remote_user_plan',
       isPlanExpiredLocally ? 'free' : userPlan,
@@ -407,6 +420,134 @@ class RidovexaCloudService {
           await prefs.setBool('${key}_enabled', false);
         }
       }
+    }
+    refreshFloatingHud();
+  }
+
+  Map<String, String> _driverHeaders({bool jsonBody = false}) {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (jsonBody) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if ((backendJwt ?? '').isNotEmpty) {
+      headers['Authorization'] = 'Bearer $backendJwt';
+    }
+    if (deviceId.isNotEmpty) {
+      headers['X-Device-Id'] = deviceId;
+    }
+    return headers;
+  }
+
+  Future<bool> _handlePossibleDeviceKick(http.Response resp) async {
+    if (resp.statusCode != 401) return false;
+    try {
+      final decoded = jsonDecode(resp.body);
+      if (decoded is Map && decoded['error'] == 'DEVICE_SESSION_REPLACED') {
+        final msg = (decoded['message'] ??
+                'Signed in on another device. Session closed on this phone.')
+            .toString();
+        sessionReplacedNotice = msg;
+        await signOut(keepNotice: true);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<Map<String, dynamic>> fetchDeviceHealthInfo() async {
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('getDeviceHealthInfo');
+      if (raw is Map) {
+        final m = Map<String, dynamic>.from(raw);
+        lastHealthInfo = m;
+        deviceId = (m['deviceId'] ?? deviceId).toString().trim();
+        deviceName = (m['deviceName'] ?? deviceName).toString().trim();
+        deviceBrand = (m['brand'] ?? deviceBrand).toString().trim();
+        deviceModel = (m['model'] ?? deviceModel).toString().trim();
+        androidVersion = (m['androidVersion'] ?? androidVersion).toString().trim();
+        return m;
+      }
+    } catch (_) {}
+    return lastHealthInfo;
+  }
+
+  Future<bool> canDrawOverlays() async {
+    try {
+      return await _channel.invokeMethod<bool>('canDrawOverlays') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> requestOverlayPermission() async {
+    try {
+      await _channel.invokeMethod('requestOverlayPermission');
+    } catch (_) {}
+  }
+
+  Future<bool> isFloatingHudRunning() async {
+    try {
+      return await _channel.invokeMethod<bool>('isFloatingHudRunning') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> startFloatingHud({String? targetPkg}) async {
+    if (!floatingHudEnabled) return false;
+    final prefs = await SharedPreferences.getInstance();
+    if ((targetPkg ?? '').trim().isNotEmpty) {
+      await prefs.setString('hud_target_pkg', targetPkg!.trim());
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>('startFloatingHud') ?? false;
+      onStateChanged?.call();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> stopFloatingHud() async {
+    try {
+      await _channel.invokeMethod('stopFloatingHud');
+      onStateChanged?.call();
+    } catch (_) {}
+  }
+
+  Future<void> refreshFloatingHud() async {
+    try {
+      await _channel.invokeMethod('refreshFloatingHud');
+    } catch (_) {}
+  }
+
+  Future<bool> setHudPaused(bool paused) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('hud_paused', paused);
+    await refreshFloatingHud();
+    onStateChanged?.call();
+    return paused;
+  }
+
+  Future<bool> isHudPaused() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return prefs.getBool('hud_paused') ?? false;
+  }
+
+  Future<bool> openOemAutostartSettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openOemAutostartSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openAppDetailsSettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openAppDetailsSettings') ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -489,16 +630,20 @@ class RidovexaCloudService {
   Future<bool> refreshBootstrap() async {
     if (backendUrl.isEmpty) return false;
     try {
-      final headers = <String, String>{'Accept': 'application/json'};
-      if ((backendJwt ?? '').isNotEmpty) {
-        headers['Authorization'] = 'Bearer $backendJwt';
-      }
       final resp = await http
-          .get(Uri.parse('$backendUrl/api/bootstrap'), headers: headers)
+          .get(Uri.parse('$backendUrl/api/bootstrap'), headers: _driverHeaders())
           .timeout(const Duration(seconds: 7));
 
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        if (data['deviceReplaced'] == true && (backendJwt ?? '').isNotEmpty) {
+          final boundName = (data['boundDeviceName'] ?? 'another device').toString();
+          sessionReplacedNotice =
+              'Your account was signed in on "$boundName". This phone has been signed out for security.';
+          await applyRemoteBundle(data);
+          await signOut(keepNotice: true);
+          return true;
+        }
         await applyRemoteBundle(data);
         lastBootstrapOk = true;
         lastSyncAt = DateTime.now();
@@ -514,12 +659,8 @@ class RidovexaCloudService {
   Future<List<Map<String, dynamic>>> fetchNotifications() async {
     if (backendUrl.isEmpty) return notifications;
     try {
-      final headers = <String, String>{'Accept': 'application/json'};
-      if ((backendJwt ?? '').isNotEmpty) {
-        headers['Authorization'] = 'Bearer $backendJwt';
-      }
       final resp = await http
-          .get(Uri.parse('$backendUrl/api/driver/notifications'), headers: headers)
+          .get(Uri.parse('$backendUrl/api/driver/notifications'), headers: _driverHeaders())
           .timeout(const Duration(seconds: 7));
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
@@ -648,11 +789,17 @@ class RidovexaCloudService {
       }
 
       if (backendUrl.isNotEmpty) {
+        if (deviceId.isEmpty) {
+          await fetchDeviceHealthInfo();
+        }
         final prefs = await SharedPreferences.getInstance();
         final resp = await http
             .post(
               Uri.parse('$backendUrl/api/auth/google'),
-              headers: {'Content-Type': 'application/json'},
+              headers: {
+                'Content-Type': 'application/json',
+                if (deviceId.isNotEmpty) 'X-Device-Id': deviceId,
+              },
               body: jsonEncode({
                 'idToken': idToken,
                 'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
@@ -661,18 +808,28 @@ class RidovexaCloudService {
                 'appVersion': appVersionCode.toString(),
                 'fcmToken': fcmToken ?? '',
                 'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
+                if (deviceId.isNotEmpty) 'deviceId': deviceId,
+                if (deviceName.isNotEmpty) 'deviceName': deviceName,
+                if (deviceBrand.isNotEmpty) 'deviceBrand': deviceBrand,
+                if (deviceModel.isNotEmpty) 'deviceModel': deviceModel,
+                if (androidVersion.isNotEmpty) 'androidVersion': androidVersion,
               }),
             )
             .timeout(const Duration(seconds: 10));
 
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         if (resp.statusCode >= 400) {
+          if (data['error'] == 'DEVICE_LOCKED') {
+            sessionReplacedNotice = (data['message'] ?? 'Account locked to another device.').toString();
+          }
           return {
             'ok': false,
             'error': data['message'] ?? data['error'] ?? 'Backend auth failed',
+            'code': data['error'],
           };
         }
 
+        sessionReplacedNotice = null;
         if (data['token'] != null) {
           backendJwt = data['token'].toString();
           await prefs.setString('backend_jwt', backendJwt!);
@@ -702,7 +859,7 @@ class RidovexaCloudService {
     await _syncSubscriptionPrefs(prefs);
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut({bool keepNotice = false}) async {
     try {
       await GoogleSignIn().signOut();
       if (firebaseReady) {
@@ -716,6 +873,10 @@ class RidovexaCloudService {
     backendJwt = null;
     remoteUser = null;
     accessInfo = null;
+    if (!keepNotice) {
+      sessionReplacedNotice = null;
+    }
+    await stopFloatingHud();
     await _syncSubscriptionPrefs(prefs);
     onStateChanged?.call();
   }
@@ -729,10 +890,7 @@ class RidovexaCloudService {
       await http
           .post(
             Uri.parse('$backendUrl/api/driver/fcm-token'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({
               'fcmToken': fcmToken,
               'appVersion': appVersionCode.toString(),
@@ -752,9 +910,10 @@ class RidovexaCloudService {
       final resp = await http
           .get(
             Uri.parse('$backendUrl/api/driver/orders'),
-            headers: {'Authorization': 'Bearer $backendJwt'},
+            headers: _driverHeaders(),
           )
           .timeout(const Duration(seconds: 10));
+      if (await _handlePossibleDeviceKick(resp)) return driverOrders;
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         final list = data['orders'];
@@ -814,13 +973,11 @@ class RidovexaCloudService {
         });
       }
 
+      final health = await fetchDeviceHealthInfo();
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/sync'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({
               'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
               'selectedApps': prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
@@ -829,10 +986,16 @@ class RidovexaCloudService {
               'totalAccepted': totalAccepted,
               'orderEvents': orderEvents,
               'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
+              if (deviceBrand.isNotEmpty) 'deviceBrand': deviceBrand,
+              if (deviceModel.isNotEmpty) 'deviceModel': deviceModel,
+              if (androidVersion.isNotEmpty) 'androidVersion': androidVersion,
+              if (health.containsKey('batteryOk')) 'batteryOk': health['batteryOk'] == true,
+              if (health.containsKey('overlayOk')) 'overlayOk': health['overlayOk'] == true,
             }),
           )
           .timeout(const Duration(seconds: 7));
 
+      if (await _handlePossibleDeviceKick(resp)) return;
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         await applyRemoteBundle(data);
@@ -906,9 +1069,47 @@ class RidovexaCloudService {
     return subscriptionPlans;
   }
 
+  Future<Map<String, dynamic>> validateCoupon({
+    required String code,
+    required String planCode,
+  }) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Please sign in with Google first.'};
+    }
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/coupons/validate'),
+            headers: _driverHeaders(jsonBody: true),
+            body: jsonEncode({
+              'code': code.trim().toUpperCase(),
+              'planCode': planCode.trim().toLowerCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (await _handlePossibleDeviceKick(resp)) {
+        return {'ok': false, 'error': sessionReplacedNotice ?? 'Session replaced'};
+      }
+      final decoded = jsonDecode(resp.body);
+      final data = decoded is Map
+          ? Map<String, dynamic>.from(decoded)
+          : <String, dynamic>{};
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        return data;
+      }
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Invalid coupon').toString(),
+      };
+    } catch (e) {
+      return {'ok': false, 'error': 'Coupon check failed: $e'};
+    }
+  }
+
   Future<Map<String, dynamic>> createPaymentOrder({
     required String planCode,
     String? customerMobile,
+    String? couponCode,
   }) async {
     if (backendUrl.isEmpty) {
       return {'ok': false, 'error': 'Backend URL not configured.'};
@@ -920,17 +1121,19 @@ class RidovexaCloudService {
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/payment/create'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({
               'planCode': planCode,
               if ((customerMobile ?? '').trim().isNotEmpty)
                 'customerMobile': customerMobile!.trim(),
+              if ((couponCode ?? '').trim().isNotEmpty)
+                'couponCode': couponCode!.trim().toUpperCase(),
             }),
           )
           .timeout(const Duration(seconds: 15));
+      if (await _handlePossibleDeviceKick(resp)) {
+        return {'ok': false, 'error': sessionReplacedNotice ?? 'Session replaced'};
+      }
       final decoded = jsonDecode(resp.body);
       final data = decoded is Map
           ? Map<String, dynamic>.from(decoded)
@@ -955,12 +1158,12 @@ class RidovexaCloudService {
       final resp = await http
           .get(
             Uri.parse('$backendUrl/api/payment/status/$clientTxnId'),
-            headers: {
-              'Accept': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(),
           )
           .timeout(const Duration(seconds: 12));
+      if (await _handlePossibleDeviceKick(resp)) {
+        return {'ok': false, 'error': sessionReplacedNotice ?? 'Session replaced'};
+      }
       final decoded = jsonDecode(resp.body);
       final data = decoded is Map
           ? Map<String, dynamic>.from(decoded)
@@ -984,12 +1187,10 @@ class RidovexaCloudService {
       final resp = await http
           .get(
             Uri.parse('$backendUrl/api/payment/my-payments'),
-            headers: {
-              'Accept': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(),
           )
           .timeout(const Duration(seconds: 8));
+      if (await _handlePossibleDeviceKick(resp)) return [];
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         final list = data['payments'];
@@ -1039,10 +1240,7 @@ class RidovexaCloudService {
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/onboarding'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({
               'displayName': displayName.trim(),
               'mobile': mobile.trim(),
@@ -1073,10 +1271,7 @@ class RidovexaCloudService {
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/reupload-photo'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({'photoBase64': photoBase64}),
           )
           .timeout(const Duration(seconds: 25));
@@ -1101,10 +1296,7 @@ class RidovexaCloudService {
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/redeem-key'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({'code': code.trim().toUpperCase()}),
           )
           .timeout(const Duration(seconds: 12));
@@ -1127,7 +1319,7 @@ class RidovexaCloudService {
       final resp = await http
           .get(
             Uri.parse('$backendUrl/api/driver/referral'),
-            headers: {'Authorization': 'Bearer $backendJwt'},
+            headers: _driverHeaders(),
           )
           .timeout(const Duration(seconds: 8));
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
@@ -1143,9 +1335,10 @@ class RidovexaCloudService {
       final resp = await http
           .get(
             Uri.parse('$backendUrl/api/driver/tickets'),
-            headers: {'Authorization': 'Bearer $backendJwt'},
+            headers: _driverHeaders(),
           )
           .timeout(const Duration(seconds: 10));
+      if (await _handlePossibleDeviceKick(resp)) return [];
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = Map<String, dynamic>.from(jsonDecode(resp.body));
         final list = data['tickets'];
@@ -1169,10 +1362,7 @@ class RidovexaCloudService {
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/tickets'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({'category': category, 'subject': subject, 'message': message}),
           )
           .timeout(const Duration(seconds: 15));
@@ -1201,10 +1391,7 @@ class RidovexaCloudService {
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/tickets/$ticketId/reply'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $backendJwt',
-            },
+            headers: _driverHeaders(jsonBody: true),
             body: jsonEncode({'message': message}),
           )
           .timeout(const Duration(seconds: 12));

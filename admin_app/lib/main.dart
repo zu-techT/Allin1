@@ -397,6 +397,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   List<Map<String, dynamic>> _tickets = [];
   List<Map<String, dynamic>> _cities = [];
   List<Map<String, dynamic>> _adminAlerts = [];
+  List<Map<String, dynamic>> _coupons = [];
+  Map<String, dynamic> _reminderStatus = {};
   int _unreadAlertCount = 0;
   int _lastNotifiedAlertId = 0;
 
@@ -570,6 +572,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         api.getTickets().catchError((_) => <String, dynamic>{}),
         api.getCities().catchError((_) => <String, dynamic>{}),
         api.getAdminNotifications().catchError((_) => <String, dynamic>{}),
+        api.getCoupons().catchError((_) => <String, dynamic>{}),
+        api.getReminderStatus().catchError((_) => <String, dynamic>{}),
       ]);
 
       if (!mounted) return;
@@ -605,6 +609,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         _cities = _toMapList(results[11]['cities']);
         _adminAlerts = loadedAlerts;
         _unreadAlertCount = loadedUnread;
+        _coupons = results.length > 13 ? _toMapList(results[13]['coupons']) : [];
+        _reminderStatus = results.length > 14 ? results[14] : {};
         _loading = false;
       });
       _syncNativeAlertService();
@@ -1195,6 +1201,17 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                         if (plan != 'FREE' && exp != null)
                           _miniChip(_fmtLiveCountdown(exp), color: greenActive),
                         _miniChip(isBlocked ? 'BLOCKED' : 'ACTIVE', color: isBlocked ? Colors.red : greenActive),
+                        if ((u['bound_device_name'] ?? '').toString().trim().isNotEmpty ||
+                            (u['device_brand'] ?? '').toString().trim().isNotEmpty)
+                          _miniChip(
+                            '📱 ${(u['bound_device_name'] ?? '${u['device_brand'] ?? ''} ${u['device_model'] ?? ''}').toString().trim()}${(int.tryParse('${u['device_switches_count'] ?? 0}') ?? 0) > 0 ? ' (${u['device_switches_count']} sw)' : ''}',
+                            color: u['device_lock_exempt'] == true ? const Color(0xFF0F766E) : navyDark,
+                          ),
+                        if (u['battery_ok'] != null)
+                          _miniChip(
+                            u['battery_ok'] == true ? '🔋 Battery OK' : '🔋 Battery Restricted!',
+                            color: u['battery_ok'] == true ? greenActive : orangeAccent,
+                          ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -1220,6 +1237,41 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                           avatar: const Icon(Icons.more_time_rounded, size: 15, color: navyDark),
                           label: const Text('±Days', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                           onPressed: () => _openDeltaDaysDialog(id),
+                        ),
+                        if ((u['bound_device_id'] ?? '').toString().isNotEmpty)
+                          ActionChip(
+                            avatar: const Icon(Icons.phonelink_erase_rounded, size: 15, color: navyDark),
+                            label: const Text('Reset Device', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                            onPressed: () async {
+                              try {
+                                await AdminApi.instance.resetUserDevice(id);
+                                _toast('Device lock cleared for next sign-in!');
+                                await _loadAll(silent: true);
+                              } catch (e) {
+                                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                              }
+                            },
+                          ),
+                        ActionChip(
+                          avatar: Icon(
+                            u['device_lock_exempt'] == true ? Icons.lock_open_rounded : Icons.lock_rounded,
+                            size: 15,
+                            color: u['device_lock_exempt'] == true ? const Color(0xFF0F766E) : orangeAccent,
+                          ),
+                          label: Text(
+                            u['device_lock_exempt'] == true ? 'Multi-Device OK' : 'Allow Multi-Device',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                          ),
+                          onPressed: () async {
+                            final next = u['device_lock_exempt'] != true;
+                            try {
+                              await AdminApi.instance.setUserDeviceExempt(id, next);
+                              _toast(next ? 'Multi-device unlocked for this driver' : 'Single-device lock enforced');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
+                          },
                         ),
                         if (plan != 'FREE')
                           ActionChip(
@@ -1306,15 +1358,23 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               Expanded(
                 child: _subTabBtn('📦 Plans (${_plans.length})', _plansPaySubTab == 0, () => setState(() => _plansPaySubTab = 0)),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
-                child: _subTabBtn('💳 Payments (${_payments.length})', _plansPaySubTab == 1, () => setState(() => _plansPaySubTab = 1)),
+                child: _subTabBtn('🎟️ Coupons (${_coupons.length})', _plansPaySubTab == 2, () => setState(() => _plansPaySubTab = 2)),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _subTabBtn('💳 Pay (${_payments.length})', _plansPaySubTab == 1, () => setState(() => _plansPaySubTab = 1)),
               ),
             ],
           ),
         ),
         Expanded(
-          child: _plansPaySubTab == 0 ? _buildPlanManagementView() : _buildPaymentsView(),
+          child: _plansPaySubTab == 0
+              ? _buildPlanManagementView()
+              : _plansPaySubTab == 2
+                  ? _buildCouponsView()
+                  : _buildPaymentsView(),
         ),
       ],
     );
@@ -1763,6 +1823,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 const SizedBox(width: 6),
                 _subTabBtn('💬 Support (${_tickets.length})', _controlSubTab == 6, () => setState(() => _controlSubTab = 6)),
                 const SizedBox(width: 6),
+                _subTabBtn('⏳ Expiry Cron', _controlSubTab == 9, () => setState(() => _controlSubTab = 9)),
+                const SizedBox(width: 6),
                 _subTabBtn('🔔 Alert Rules', _controlSubTab == 8, () => setState(() => _controlSubTab = 8)),
                 const SizedBox(width: 6),
                 _subTabBtn('📣 Push', _controlSubTab == 2, () => setState(() => _controlSubTab = 2)),
@@ -1800,7 +1862,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                                       ? _buildCitiesView()
                                       : _controlSubTab == 8
                                           ? _buildAlertRulesView()
-                                          : _buildSupportTicketsView(),
+                                          : _controlSubTab == 9
+                                              ? _buildExpiryRemindersView()
+                                              : _buildSupportTicketsView(),
         ),
       ],
     );
@@ -2253,6 +2317,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         'photo_upload': isOn('photo_upload'),
         'order_accepted': isOn('order_accepted'),
         'payment_attempt': isOn('payment_attempt', def: false),
+        'device_mismatch': isOn('device_mismatch'),
         key: val,
       };
       setState(() => _config['admin_alert_settings'] = next);
@@ -2331,6 +2396,15 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 activeColor: orangeAccent,
                 onChanged: (v) => toggleRule('payment_attempt', v),
               ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('📱 Single-Device Switch / Lock Alert', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Alert when a driver logs in on a different phone', style: TextStyle(fontSize: 11)),
+                value: isOn('device_mismatch'),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('device_mismatch', v),
+              ),
             ],
           ),
         ),
@@ -2356,6 +2430,371 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCouponsView() {
+    final activeCount = _coupons.where((c) => c['is_active'] == true).length;
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+        children: [
+          _whiteCard(
+            title: 'Promo / Coupon Codes ($activeCount Active / ${_coupons.length} Total)',
+            icon: Icons.local_offer_rounded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Create discount codes (₹ Flat or % off) and/or free bonus validity days. Drivers can apply them directly inside Plans before paying via UPI.',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+                ),
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                  onPressed: () => _openCouponEditorModal(null),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Create New Promo Coupon', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+          ),
+          if (_coupons.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: Text('No promo coupons created yet.', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.w700)),
+              ),
+            )
+          else
+            ..._coupons.map((c) {
+              final cid = int.tryParse((c['id'] ?? '0').toString()) ?? 0;
+              final code = (c['code'] ?? '').toString();
+              final active = c['is_active'] == true;
+              final dtype = (c['discount_type'] ?? 'flat').toString();
+              final dval = (c['discount_value'] ?? 0).toString();
+              final bonusDays = int.tryParse((c['bonus_days'] ?? '0').toString()) ?? 0;
+              final minAmt = num.tryParse((c['min_plan_amount'] ?? '0').toString()) ?? 0;
+              final used = int.tryParse((c['used_count'] ?? '0').toString()) ?? 0;
+              final maxUses = int.tryParse((c['max_uses'] ?? '0').toString()) ?? 0;
+              final perUser = int.tryParse((c['per_user_limit'] ?? '1').toString()) ?? 1;
+              final expRaw = (c['expires_at'] ?? '').toString();
+              final rewardLabel = [
+                if ((num.tryParse(dval) ?? 0) > 0) (dtype == 'percent' ? '$dval% OFF' : '₹$dval OFF'),
+                if (bonusDays > 0) '+${bonusDays}d Bonus',
+              ].join(' & ');
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: active ? orangeAccent.withOpacity(0.6) : const Color(0xFFE7E5DF)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(code, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark)),
+                              Text(
+                                rewardLabel.isNotEmpty ? rewardLabel : 'No discount',
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: greenActive),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _miniChip(active ? 'ACTIVE' : 'PAUSED', color: active ? greenActive : Colors.red),
+                      ],
+                    ),
+                    if ((c['description'] ?? '').toString().trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text((c['description'] ?? '').toString(), style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563))),
+                    ],
+                    const SizedBox(height: 7),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _miniChip('Used: $used / ${maxUses > 0 ? maxUses : '∞'}'),
+                        _miniChip('Per User: ${perUser > 0 ? perUser : '∞'}'),
+                        if (minAmt > 0) _miniChip('Min ₹$minAmt'),
+                        if ((c['applicable_plans'] ?? '').toString().trim().isNotEmpty)
+                          _miniChip('Plans: ${c['applicable_plans']}'),
+                        if (expRaw.isNotEmpty) _miniChip('Exp: ${_fmtDate(expRaw)}'),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openCouponEditorModal(c),
+                          icon: const Icon(Icons.edit_rounded, size: 15),
+                          label: const Text('Edit', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: active ? const Color(0xFFFFF3E0) : const Color(0xFFECFDF5),
+                              foregroundColor: active ? const Color(0xFFB45309) : greenActive,
+                              elevation: 0,
+                            ),
+                            onPressed: () async {
+                              try {
+                                await AdminApi.instance.updateCoupon(cid, {'is_active': !active});
+                                _toast(active ? 'Coupon paused' : 'Coupon activated');
+                                await _loadAll(silent: true);
+                              } catch (e) {
+                                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                              }
+                            },
+                            icon: Icon(active ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 16),
+                            label: Text(active ? 'Pause' : 'Activate', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 20),
+                          onPressed: () async {
+                            try {
+                              await AdminApi.instance.deleteCoupon(cid);
+                              _toast('Coupon deleted');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openCouponEditorModal(Map<String, dynamic>? existing) async {
+    final isEdit = existing != null;
+    final cid = int.tryParse((existing?['id'] ?? '0').toString()) ?? 0;
+    final codeCtrl = TextEditingController(text: (existing?['code'] ?? '').toString());
+    final descCtrl = TextEditingController(text: (existing?['description'] ?? '').toString());
+    String dtype = (existing?['discount_type'] ?? 'flat').toString() == 'percent' ? 'percent' : 'flat';
+    final valCtrl = TextEditingController(text: (existing?['discount_value'] ?? '50').toString());
+    final bonusCtrl = TextEditingController(text: (existing?['bonus_days'] ?? '0').toString());
+    final minAmtCtrl = TextEditingController(text: (existing?['min_plan_amount'] ?? '0').toString());
+    final plansCtrl = TextEditingController(text: (existing?['applicable_plans'] ?? '').toString());
+    final maxUsesCtrl = TextEditingController(text: (existing?['max_uses'] ?? '0').toString());
+    final perUserCtrl = TextEditingController(text: (existing?['per_user_limit'] ?? '1').toString());
+    bool isActive = existing == null ? true : existing['is_active'] == true;
+    bool saving = false;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setS) {
+            final mq = MediaQuery.of(ctx);
+            return Container(
+              constraints: BoxConstraints(maxHeight: mq.size.height * 0.88),
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + math.max(mq.viewInsets.bottom, mq.padding.bottom)),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isEdit ? 'Edit Coupon ${existing['code']}' : 'Create Promo Coupon',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: codeCtrl,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(labelText: 'Coupon Code (e.g. SAVE50, MONSOON)', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: descCtrl,
+                      decoration: const InputDecoration(labelText: 'Description (optional)', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: dtype,
+                            decoration: const InputDecoration(labelText: 'Type', border: OutlineInputBorder()),
+                            items: const [
+                              DropdownMenuItem(value: 'flat', child: Text('Flat (₹ Off)')),
+                              DropdownMenuItem(value: 'percent', child: Text('Percent (% Off)')),
+                            ],
+                            onChanged: (v) => setS(() => dtype = v ?? 'flat'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: valCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: dtype == 'percent' ? 'Percent % Off' : 'Amount ₹ Off',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: bonusCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Extra Bonus Days (0+)', border: OutlineInputBorder()),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: minAmtCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Min Plan ₹ (0=any)', border: OutlineInputBorder()),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: maxUsesCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Max Total Uses (0=∞)', border: OutlineInputBorder()),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: perUserCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Per Driver Limit', border: OutlineInputBorder()),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: plansCtrl,
+                      decoration: const InputDecoration(labelText: 'Eligible Plan Codes (comma, empty = all)', border: OutlineInputBorder()),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Coupon Active', style: TextStyle(fontWeight: FontWeight.w800)),
+                      value: isActive,
+                      onChanged: (v) => setS(() => isActive = v),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: orangeAccent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              setS(() => saving = true);
+                              try {
+                                final payload = {
+                                  'code': codeCtrl.text.trim().toUpperCase(),
+                                  'description': descCtrl.text.trim(),
+                                  'discount_type': dtype,
+                                  'discount_value': num.tryParse(valCtrl.text.trim()) ?? 0,
+                                  'bonus_days': int.tryParse(bonusCtrl.text.trim()) ?? 0,
+                                  'min_plan_amount': num.tryParse(minAmtCtrl.text.trim()) ?? 0,
+                                  'max_uses': int.tryParse(maxUsesCtrl.text.trim()) ?? 0,
+                                  'per_user_limit': int.tryParse(perUserCtrl.text.trim()) ?? 1,
+                                  'applicable_plans': plansCtrl.text.trim(),
+                                  'is_active': isActive,
+                                };
+                                if (isEdit) {
+                                  await AdminApi.instance.updateCoupon(cid, payload);
+                                } else {
+                                  await AdminApi.instance.createCoupon(payload);
+                                }
+                                if (sCtx.mounted) Navigator.pop(sCtx);
+                                _toast(isEdit ? 'Coupon updated!' : 'Coupon created!');
+                                await _loadAll(silent: true);
+                              } catch (e) {
+                                if (sCtx.mounted) setS(() => saving = false);
+                                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                              }
+                            },
+                      child: Text(saving ? 'Saving...' : (isEdit ? 'Save Coupon' : 'Create Coupon'), style: const TextStyle(fontWeight: FontWeight.w900)),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    codeCtrl.dispose();
+    descCtrl.dispose();
+    valCtrl.dispose();
+    bonusCtrl.dispose();
+    minAmtCtrl.dispose();
+    plansCtrl.dispose();
+    maxUsesCtrl.dispose();
+    perUserCtrl.dispose();
+  }
+
+  Widget _buildExpiryRemindersView() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        _ExpiryReminderEditor(
+          config: _config,
+          status: _reminderStatus,
+          onSave: (payload) async {
+            try {
+              await AdminApi.instance.updateConfig(payload);
+              _toast('Expiry reminder schedule saved!');
+              await _loadAll(silent: true);
+            } catch (e) {
+              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+            }
+          },
+          onRunNow: () async {
+            try {
+              final res = await AdminApi.instance.runRemindersNow();
+              final r = res['result'] is Map ? Map<String, dynamic>.from(res['result']) : <String, dynamic>{};
+              _toast('Reminders sent: ${r['sentCount'] ?? 0} (checked ${r['checkedUsers'] ?? 0} due drivers)');
+              await _loadAll(silent: true);
+            } catch (e) {
+              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+            }
+          },
         ),
       ],
     );
@@ -3887,6 +4326,176 @@ class _PlanGateEditorState extends State<_PlanGateEditor> {
   }
 }
 
+class _ExpiryReminderEditor extends StatefulWidget {
+  final Map<String, dynamic> config;
+  final Map<String, dynamic> status;
+  final Future<void> Function(Map<String, dynamic> payload) onSave;
+  final Future<void> Function() onRunNow;
+
+  const _ExpiryReminderEditor({
+    required this.config,
+    required this.status,
+    required this.onSave,
+    required this.onRunNow,
+  });
+
+  @override
+  State<_ExpiryReminderEditor> createState() => _ExpiryReminderEditorState();
+}
+
+class _ExpiryReminderEditorState extends State<_ExpiryReminderEditor> {
+  late bool _enabled;
+  late TextEditingController _hoursCtrl;
+  late TextEditingController _titleCtrl;
+  late TextEditingController _bodyCtrl;
+  bool _saving = false;
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.config;
+    _enabled = c['auto_expiry_reminder_enabled'] != false;
+    _hoursCtrl = TextEditingController(text: (c['expiry_reminder_hours'] ?? '72,24').toString());
+    _titleCtrl = TextEditingController(
+      text: (c['expiry_reminder_title'] ?? '⏳ Your RIDOVEXA {plan} Plan Expires Soon!').toString(),
+    );
+    _bodyCtrl = TextEditingController(
+      text: (c['expiry_reminder_body'] ?? 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.').toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _hoursCtrl.dispose();
+    _titleCtrl.dispose();
+    _bodyCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dueCount = widget.status['dueCount'] ?? 0;
+    final st = widget.status['status'] is Map
+        ? Map<String, dynamic>.from(widget.status['status'])
+        : <String, dynamic>{};
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E5DF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                '⏳ Auto Expiry Reminder Scheduler',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navyDark),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Automatically scans expiring plans every hour and sends FCM push + clickable notification to Renew Plans without duplicates.',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Hourly Auto-Reminder Cron ON', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                value: _enabled,
+                activeColor: orangeAccent,
+                onChanged: (v) => setState(() => _enabled = v),
+              ),
+              TextField(
+                controller: _hoursCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Trigger Hours Before Expiry (comma separated, e.g. 72,24)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _titleCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Push Title ({plan}, {time_left}, {name})',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _bodyCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Push Body ({plan}, {time_left}, {name})',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: orangeAccent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: _saving
+                    ? null
+                    : () async {
+                        setState(() => _saving = true);
+                        await widget.onSave({
+                          'auto_expiry_reminder_enabled': _enabled,
+                          'expiry_reminder_hours': _hoursCtrl.text.trim(),
+                          'expiry_reminder_title': _titleCtrl.text.trim(),
+                          'expiry_reminder_body': _bodyCtrl.text.trim(),
+                        });
+                        if (mounted) setState(() => _saving = false);
+                      },
+                child: Text(_saving ? 'Saving...' : 'Save Reminder Settings', style: const TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE7E5DF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Scheduler Live Status • $dueCount Drivers In Expiry Window',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: navyDark),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Last Run: ${st['lastRunAt'] ?? 'Not run yet'} • Checked: ${st['checkedUsers'] ?? 0} • Sent: ${st['sentCount'] ?? 0}',
+                style: const TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+                onPressed: _running
+                    ? null
+                    : () async {
+                        setState(() => _running = true);
+                        await widget.onRunNow();
+                        if (mounted) setState(() => _running = false);
+                      },
+                icon: const Icon(Icons.notifications_active_rounded, color: orangeAccent),
+                label: Text(_running ? 'Sending...' : '🚀 Run Due Expiry Reminders Now', style: const TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _OtaConfigEditor extends StatefulWidget {
   final Map<String, dynamic> config;
   final Future<void> Function(Map<String, dynamic> payload) onSave;
@@ -3901,6 +4510,10 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
   late bool _maint;
   late bool _force;
   late bool _annOn;
+  late bool _hudOn;
+  late bool _oemOn;
+  late bool _devLockOn;
+  late String _devLockMode;
   late String _annType;
   late TextEditingController _maintMsg;
   late TextEditingController _webUrl;
@@ -3923,6 +4536,12 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
     _maint = c['maintenance_mode'] == true;
     _force = c['force_update'] == true;
     _annOn = c['announcement_enabled'] == true;
+    _hudOn = c['floating_hud_enabled'] != false;
+    _oemOn = c['oem_guide_enabled'] != false;
+    _devLockOn = c['single_device_lock_enabled'] != false;
+    _devLockMode = (c['single_device_mode'] ?? 'kick_previous').toString() == 'strict'
+        ? 'strict'
+        : 'kick_previous';
     _annType = (c['announcement_type'] ?? 'info').toString();
     if (!['info', 'warning', 'promo'].contains(_annType)) _annType = 'info';
     _maintMsg = TextEditingController(text: (c['maintenance_message'] ?? '').toString());
@@ -4013,6 +4632,39 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
               TextField(controller: _annTitle, decoration: const InputDecoration(labelText: 'Announcement Title', border: OutlineInputBorder())),
               const SizedBox(height: 10),
               TextField(controller: _annBody, maxLines: 2, decoration: const InputDecoration(labelText: 'Announcement Body', border: OutlineInputBorder())),
+              const Divider(),
+              const Text('Feature & Anti-Piracy Controls', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Floating Control Bar HUD', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                subtitle: const Text('Allow drivers to pin floating pause/launch pill over apps', style: TextStyle(fontSize: 11)),
+                value: _hudOn,
+                onChanged: (v) => setState(() => _hudOn = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('OEM Battery & Autostart Guide', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                subtitle: const Text('Show device-specific phone health & 24×7 troubleshooter', style: TextStyle(fontSize: 11)),
+                value: _oemOn,
+                onChanged: (v) => setState(() => _oemOn = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Single-Device Anti-Piracy Lock', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                subtitle: const Text('Bind 1 phone per driver account to stop password/account sharing', style: TextStyle(fontSize: 11)),
+                value: _devLockOn,
+                onChanged: (v) => setState(() => _devLockOn = v),
+              ),
+              if (_devLockOn)
+                DropdownButtonFormField<String>(
+                  value: _devLockMode,
+                  decoration: const InputDecoration(labelText: 'When Login Occurs On New Phone', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'kick_previous', child: Text('Kick Previous Device Out (Recommended)')),
+                    DropdownMenuItem(value: 'strict', child: Text('Strict Block New Device Login')),
+                  ],
+                  onChanged: (v) => setState(() => _devLockMode = v ?? 'kick_previous'),
+                ),
               const SizedBox(height: 14),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -4037,6 +4689,10 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
                           'announcement_type': _annType,
                           'announcement_title': _annTitle.text,
                           'announcement_body': _annBody.text,
+                          'floating_hud_enabled': _hudOn,
+                          'oem_guide_enabled': _oemOn,
+                          'single_device_lock_enabled': _devLockOn,
+                          'single_device_mode': _devLockMode,
                         });
                         if (mounted) setState(() => _saving = false);
                       },

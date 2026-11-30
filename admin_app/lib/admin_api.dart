@@ -177,4 +177,22 @@ class AdminApi {
       _req('POST', '/api/admin/admin-notifications/$id/read');
   Future<Map<String, dynamic>> markAllAdminNotificationsRead() =>
       _req('POST', '/api/admin/admin-notifications/read-all');
+
+  Future<Map<String, dynamic>> resetUserDevice(int id) =>
+      _req('POST', '/api/admin/users/$id/reset-device');
+  Future<Map<String, dynamic>> setUserDeviceExempt(int id, bool exempt) =>
+      _req('POST', '/api/admin/users/$id/device-exempt', body: {'exempt': exempt});
+
+  Future<Map<String, dynamic>> getCoupons() => _req('GET', '/api/admin/coupons');
+  Future<Map<String, dynamic>> createCoupon(Map<String, dynamic> payload) =>
+      _req('POST', '/api/admin/coupons', body: payload);
+  Future<Map<String, dynamic>> updateCoupon(int id, Map<String, dynamic> payload) =>
+      _req('PUT', '/api/admin/coupons/$id', body: payload);
+  Future<Map<String, dynamic>> deleteCoupon(int id) =>
+      _req('DELETE', '/api/admin/coupons/$id');
+
+  Future<Map<String, dynamic>> getReminderStatus() =>
+      _req('GET', '/api/admin/reminders/status');
+  Future<Map<String, dynamic>> runRemindersNow() =>
+      _req('POST', '/api/admin/reminders/run-now');
 }

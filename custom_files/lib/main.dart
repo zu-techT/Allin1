@@ -2032,6 +2032,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   String _lang = 'en';
   bool _accessibilityEnabled = false;
   bool _batteryIgnored = true;
+  bool _overlayGranted = false;
+  bool _hudRunning = false;
+  bool _hudPaused = false;
   int _selectedPlatformIdx = 0;
   int _bottomNavIdx = 0;
   int _totalAccepted = 0;
@@ -2709,15 +2712,463 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Future<void> _checkSystemPermissions() async {
     try {
+      final cloud = RidovexaCloudService.instance;
       final acc = await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
       final bat = await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ?? true;
+      final ovl = await cloud.canDrawOverlays();
+      final hud = await cloud.isFloatingHudRunning();
+      final paused = await cloud.isHudPaused();
       if (mounted) {
         setState(() {
           _accessibilityEnabled = acc;
           _batteryIgnored = bat;
+          _overlayGranted = ovl;
+          _hudRunning = hud;
+          _hudPaused = paused;
         });
       }
     } catch (_) {}
+  }
+
+  Future<void> _toggleFloatingHud(bool enable) async {
+    final cloud = RidovexaCloudService.instance;
+    if (!cloud.floatingHudEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Floating HUD is currently disabled by Admin.'),
+        ),
+      );
+      return;
+    }
+    if (enable && !cloud.canUseAutoAccept) {
+      _promptPlanRequired('Activate a plan first to launch the Floating Control HUD.');
+      return;
+    }
+    if (!enable) {
+      await cloud.stopFloatingHud();
+      await _checkSystemPermissions();
+      return;
+    }
+    final canOverlay = await cloud.canDrawOverlays();
+    if (!canOverlay) {
+      if (!mounted) return;
+      final goSettings = await showDialog<bool>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Row(
+            children: [
+              Icon(Icons.layers_rounded, color: orangeAccent),
+              SizedBox(width: 8),
+              Expanded(child: Text('Allow Overlay Permission', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
+            ],
+          ),
+          content: const Text(
+            'Enable "Display over other apps" for RIDOVEXA so the compact Floating HUD bar can stay pinned above Porter / Rapido / Ola / Uber while you drive.',
+            style: TextStyle(fontSize: 13, height: 1.4),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: const Text('Open Settings'),
+            ),
+          ],
+        ),
+      );
+      if (goSettings == true) {
+        await cloud.requestOverlayPermission();
+      }
+      return;
+    }
+    final vis = _visiblePlatforms;
+    final active = vis[_selectedPlatformIdx.clamp(0, vis.length - 1)];
+    final started = await cloud.startFloatingHud(targetPkg: active.defaultPkg);
+    await _checkSystemPermissions();
+    if (started && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: greenActive,
+          behavior: SnackBarBehavior.floating,
+          content: Text('⚡ Floating HUD launched! Drag anywhere on screen.'),
+        ),
+      );
+    }
+  }
+
+  Map<String, String> _oemGuideForBrand(String brandRaw) {
+    final b = brandRaw.toLowerCase();
+    if (b.contains('xiaomi') || b.contains('redmi') || b.contains('poco')) {
+      return {
+        'label': 'Xiaomi / Redmi / POCO (MIUI / HyperOS)',
+        'steps':
+            '1. Tap "Open Autostart / Power Settings" and enable Autostart for RIDOVEXA.\n2. Under Battery Saver choose "No restrictions".\n3. Open Recent Apps and lock RIDOVEXA so MIUI never kills Accessibility.',
+      };
+    }
+    if (b.contains('vivo') || b.contains('iqoo')) {
+      return {
+        'label': 'Vivo / iQOO (FuntouchOS)',
+        'steps':
+            '1. Enable Autostart / Background Start in OEM Settings.\n2. Under App Info → Battery choose "High background power consumption" / "Unrestricted".\n3. Lock RIDOVEXA in Recent Apps.',
+      };
+    }
+    if (b.contains('oppo') || b.contains('realme')) {
+      return {
+        'label': 'Oppo / Realme (ColorOS / Realme UI)',
+        'steps':
+            '1. Tap OEM Settings → Battery Usage and allow "Auto Launch" + "Foreground & Background Activity".\n2. Lock RIDOVEXA in Recent Apps.',
+      };
+    }
+    if (b.contains('oneplus')) {
+      return {
+        'label': 'OnePlus (OxygenOS)',
+        'steps':
+            '1. Set Battery Optimization for RIDOVEXA to "Don\'t optimize" / "Allow background activity".\n2. Enable Auto Launch if available and lock RIDOVEXA in Recents.',
+      };
+    }
+    if (b.contains('samsung')) {
+      return {
+        'label': 'Samsung (One UI)',
+        'steps':
+            '1. Open App Battery Settings → select "Unrestricted".\n2. Ensure RIDOVEXA is NOT in Sleeping / Deep Sleeping apps under Device Care.',
+      };
+    }
+    return {
+      'label': brandRaw.trim().isNotEmpty ? '${brandRaw.trim()} Android Device' : 'Android Device',
+      'steps':
+          '1. Set Battery Optimization for RIDOVEXA to "Unrestricted".\n2. Keep Accessibility and Display Over Other Apps enabled for 24×7 background order accept.',
+    };
+  }
+
+  Future<void> _showPhoneHealthSheet() async {
+    final cloud = RidovexaCloudService.instance;
+    await _checkSystemPermissions();
+    await cloud.fetchDeviceHealthInfo();
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final guide = _oemGuideForBrand(cloud.deviceBrand);
+            final mq = MediaQuery.of(ctx);
+            final allOk = _accessibilityEnabled && _batteryIgnored && (!cloud.floatingHudEnabled || _overlayGranted);
+            return Container(
+              constraints: BoxConstraints(maxHeight: mq.size.height * 0.85),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + mq.padding.bottom),
+              decoration: const BoxDecoration(
+                color: bgCream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4.5,
+                        decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: allOk ? greenActive : orangeAccent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.health_and_safety_rounded, color: Colors.white, size: 22),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Phone Health & 24×7 Setup',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                              ),
+                              Text(
+                                '${cloud.deviceName} • ${cloud.androidVersion}',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF6B7280)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                          onPressed: () async {
+                            await _checkSystemPermissions();
+                            await cloud.syncStatsToBackend();
+                            if (sheetCtx.mounted) setSheetState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHealthRow(
+                      icon: Icons.accessibility_new_rounded,
+                      title: 'Accessibility Auto-Accept Service',
+                      subtitle: _accessibilityEnabled ? 'Running smoothly' : 'Required to detect & accept orders',
+                      ok: _accessibilityEnabled,
+                      actionLabel: _accessibilityEnabled ? 'Check' : 'Enable',
+                      onTap: () async {
+                        await _channel.invokeMethod('openAccessibilitySettings');
+                        await _checkSystemPermissions();
+                        if (sheetCtx.mounted) setSheetState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    _buildHealthRow(
+                      icon: Icons.battery_charging_full_rounded,
+                      title: 'Unrestricted Background Battery',
+                      subtitle: _batteryIgnored ? 'Battery optimization disabled ✓' : 'OS may kill app in background!',
+                      ok: _batteryIgnored,
+                      actionLabel: _batteryIgnored ? 'OK' : 'Allow',
+                      onTap: () async {
+                        await _channel.invokeMethod('requestIgnoreBatteryOptimization');
+                        await _checkSystemPermissions();
+                        await cloud.syncStatsToBackend();
+                        if (sheetCtx.mounted) setSheetState(() {});
+                      },
+                    ),
+                    if (cloud.floatingHudEnabled) ...[
+                      const SizedBox(height: 8),
+                      _buildHealthRow(
+                        icon: Icons.layers_rounded,
+                        title: 'Display Over Other Apps (Floating HUD)',
+                        subtitle: _overlayGranted ? 'Overlay permission granted ✓' : 'Needed to pin Floating Control Bar',
+                        ok: _overlayGranted,
+                        actionLabel: _overlayGranted ? 'Allowed' : 'Allow',
+                        onTap: () async {
+                          await cloud.requestOverlayPermission();
+                          await _checkSystemPermissions();
+                          await cloud.syncStatsToBackend();
+                          if (sheetCtx.mounted) setSheetState(() {});
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE5E7EB)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '📱 ${guide['label']}',
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: navyDark),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            guide['steps'] ?? '',
+                            style: const TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF374151)),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: navyDark,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                  ),
+                                  onPressed: () => cloud.openOemAutostartSettings(),
+                                  icon: const Icon(Icons.bolt_rounded, size: 17),
+                                  label: const Text('Autostart / Power', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: navyDark,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                                ),
+                                onPressed: () => cloud.openAppDetailsSettings(),
+                                icon: const Icon(Icons.settings_applications_rounded, size: 17),
+                                label: const Text('App Info', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildHealthRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool ok,
+    required String actionLabel,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ok ? greenActive.withOpacity(0.4) : orangeAccent.withOpacity(0.55)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 17,
+            backgroundColor: ok ? const Color(0xFFECFDF5) : const Color(0xFFFFF3E0),
+            child: Icon(icon, size: 18, color: ok ? greenActive : orangeAccent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: navyDark)),
+                Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: ok ? const Color(0xFFECFDF5) : navyDark,
+              foregroundColor: ok ? greenActive : Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              minimumSize: Size.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+            ),
+            onPressed: onTap,
+            child: Text(actionLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHudQuickBar(PlatformConfig activePlatform) {
+    final cloud = RidovexaCloudService.instance;
+    if (!cloud.floatingHudEnabled) return const SizedBox.shrink();
+    final needsHealth = cloud.oemGuideEnabled && (!_batteryIgnored || !_accessibilityEnabled);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _hudRunning ? greenActive.withOpacity(0.55) : const Color(0xFFE7E5DF)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.layers_rounded,
+            size: 18,
+            color: _hudRunning ? (_hudPaused ? orangeAccent : greenActive) : navyDark,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _hudRunning
+                      ? (_hudPaused ? 'Floating HUD Paused' : 'Floating HUD Live')
+                      : 'Floating Control Bar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.3, fontWeight: FontWeight.w900, color: navyDark),
+                ),
+                Text(
+                  _hudRunning
+                      ? 'Tap HUD pill to pause/resume over driver app'
+                      : 'Quick pause/launch overlay over ${activePlatform.displayName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 9.8, color: Color(0xFF6B7280)),
+                ),
+              ],
+            ),
+          ),
+          if (needsHealth) ...[
+            IconButton(
+              tooltip: 'Phone Health Check',
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+              onPressed: _showPhoneHealthSheet,
+              icon: const Icon(Icons.health_and_safety_rounded, color: orangeAccent, size: 19),
+            ),
+            const SizedBox(width: 2),
+          ],
+          if (_hudRunning) ...[
+            GestureDetector(
+              onTap: () async {
+                final next = !_hudPaused;
+                await cloud.setHudPaused(next);
+                await _checkSystemPermissions();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: _hudPaused ? greenActive : orangeAccent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  _hudPaused ? '▶ Resume' : '⏸ Pause',
+                  style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            GestureDetector(
+              onTap: () => _toggleFloatingHud(false),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Text('Hide', style: TextStyle(color: navyDark, fontSize: 10.5, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ] else
+            GestureDetector(
+              onTap: () => _toggleFloatingHud(true),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                decoration: BoxDecoration(
+                  color: navyDark,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Text(
+                  '⚡ Open HUD',
+                  style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadAllSettings() async {
@@ -4059,6 +4510,49 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
       children: [
         _LiveAutomationHeroBanner(vehicleInfo: _currentVehicleInfo, lang: _lang),
+        if ((cloud.sessionReplacedNotice ?? '').isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFF87171)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.phonelink_lock_rounded, color: Color(0xFFB91C1C), size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Single-Device Lock Alert',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF991B1B)),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        cloud.sessionReplacedNotice!,
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF7F1D1D), height: 1.3),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFF991B1B)),
+                  onPressed: () {
+                    cloud.sessionReplacedNotice = null;
+                    setState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         _buildAccessibilityNavyCard(),
         if (cloud.hasUpdateAvailable) ...[
@@ -4272,6 +4766,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ],
         ],
         const SizedBox(height: 8),
+        _buildHudQuickBar(activePlatform),
+        if (cloud.floatingHudEnabled) const SizedBox(height: 8),
         _buildQuickLaunchAppsCard(),
         const SizedBox(height: 8),
         _buildPlatformTabsRow(visible, safeIdx),
@@ -6727,6 +7223,53 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 trailingText: _batteryIgnored ? 'OK' : AppLang.tr(_lang, 'allow_btn'),
                 onTap: () => _channel.invokeMethod('requestIgnoreBatteryOptimization'),
               ),
+              if (cloud.floatingHudEnabled) ...[
+                const Divider(height: 1, indent: 56),
+                _buildProfileMenuTile(
+                  icon: Icons.layers_rounded,
+                  iconBg: const Color(0xFFECFDF5),
+                  iconColor: greenActive,
+                  title: 'Floating Control HUD',
+                  subtitle: _hudRunning
+                      ? (_hudPaused ? 'Overlay running (Paused)' : 'Overlay pill active over apps')
+                      : 'Pin draggable pause/launch pill on screen',
+                  trailingText: _hudRunning ? 'Hide' : 'Launch',
+                  onTap: () => _toggleFloatingHud(!_hudRunning),
+                ),
+              ],
+              if (cloud.oemGuideEnabled) ...[
+                const Divider(height: 1, indent: 56),
+                _buildProfileMenuTile(
+                  icon: Icons.health_and_safety_rounded,
+                  iconBg: const Color(0xFFEEF2FF),
+                  iconColor: navyDark,
+                  title: 'Phone Health & Autostart Guide',
+                  subtitle: '${cloud.deviceName.isNotEmpty ? cloud.deviceName : 'Device'} • ${_batteryIgnored && _accessibilityEnabled ? 'Healthy ✓' : 'Check Settings'}',
+                  trailingText: 'Check',
+                  onTap: _showPhoneHealthSheet,
+                ),
+              ],
+              if (cloud.isSignedIn && cloud.singleDeviceLockEnabled && cloud.deviceName.isNotEmpty) ...[
+                const Divider(height: 1, indent: 56),
+                _buildProfileMenuTile(
+                  icon: Icons.phonelink_lock_rounded,
+                  iconBg: const Color(0xFFF3F4F6),
+                  iconColor: navyDark,
+                  title: 'Device Binding Security',
+                  subtitle: (cloud.remoteUser?['device_lock_exempt'] == true)
+                      ? 'Multi-device unlocked by Admin'
+                      : 'Bound to ${cloud.deviceName}',
+                  trailingText: (cloud.remoteUser?['device_lock_exempt'] == true) ? 'EXEMPT' : 'LOCKED',
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        behavior: SnackBarBehavior.floating,
+                        content: Text('Device ID: ${cloud.deviceId}'),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ],
           ),
         ),
@@ -7350,7 +7893,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final prefs = await SharedPreferences.getInstance();
     final mobileController = TextEditingController(text: prefs.getString('payment_mobile') ?? '');
     final keyController = TextEditingController();
+    final couponController = TextEditingController();
     bool redeemingKey = false;
+    bool checkingCoupon = false;
+    String? appliedCouponCode;
+    String? couponStatusText;
+    bool couponIsError = false;
+    Map<String, Map<String, dynamic>> couponByPlan = {};
 
     if (cloud.subscriptionPlans.isEmpty) {
       await cloud.fetchSubscriptionPlans();
@@ -7451,9 +8000,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 await prefs.setString('payment_mobile', mobileText.substring(mobileText.length - 10));
               }
 
+              final activeCouponForPlan = (appliedCouponCode != null && couponByPlan.containsKey(planCode))
+                  ? appliedCouponCode
+                  : null;
               final res = await cloud.createPaymentOrder(
                 planCode: planCode,
                 customerMobile: mobileText,
+                couponCode: activeCouponForPlan,
               );
 
               if (!sheetCtx.mounted) return;
@@ -7686,6 +8239,129 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           ),
                         ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: appliedCouponCode != null
+                                  ? greenActive
+                                  : couponIsError
+                                      ? Colors.redAccent
+                                      : const Color(0xFFE5E7EB),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: couponController,
+                                      textCapitalization: TextCapitalization.characters,
+                                      readOnly: appliedCouponCode != null,
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        prefixIcon: Icon(Icons.local_offer_rounded, color: orangeAccent, size: 18),
+                                        hintText: 'Promo / Coupon Code (Optional)',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                  if (appliedCouponCode != null)
+                                    TextButton(
+                                      onPressed: () {
+                                        couponController.clear();
+                                        setSheetState(() {
+                                          appliedCouponCode = null;
+                                          couponByPlan = {};
+                                          couponStatusText = null;
+                                          couponIsError = false;
+                                        });
+                                      },
+                                      child: const Text('Remove', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w800, fontSize: 12)),
+                                    )
+                                  else
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: orangeAccent,
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      onPressed: checkingCoupon
+                                          ? null
+                                          : () async {
+                                              final raw = couponController.text.trim().toUpperCase();
+                                              if (raw.isEmpty) return;
+                                              if (!cloud.isSignedIn) {
+                                                final s = await cloud.signInWithGoogle();
+                                                if (!sheetCtx.mounted) return;
+                                                if (s['ok'] != true) {
+                                                  setSheetState(() {
+                                                    couponIsError = true;
+                                                    couponStatusText = (s['error'] ?? 'Sign in first to apply coupon.').toString();
+                                                  });
+                                                  return;
+                                                }
+                                              }
+                                              setSheetState(() {
+                                                checkingCoupon = true;
+                                                couponStatusText = null;
+                                                couponIsError = false;
+                                              });
+                                              final checks = await Future.wait(
+                                                plans.map((pl) async {
+                                                  final pc = (pl['code'] ?? '').toString();
+                                                  final r = await cloud.validateCoupon(code: raw, planCode: pc);
+                                                  return MapEntry(pc, r);
+                                                }),
+                                              );
+                                              if (!sheetCtx.mounted) return;
+                                              final validMap = <String, Map<String, dynamic>>{};
+                                              String? firstError;
+                                              for (final e in checks) {
+                                                if (e.value['ok'] == true) {
+                                                  validMap[e.key] = e.value;
+                                                } else {
+                                                  firstError ??= (e.value['error'] ?? '').toString();
+                                                }
+                                              }
+                                              setSheetState(() {
+                                                checkingCoupon = false;
+                                                if (validMap.isNotEmpty) {
+                                                  appliedCouponCode = raw;
+                                                  couponByPlan = validMap;
+                                                  couponIsError = false;
+                                                  couponStatusText = '✓ Coupon "$raw" applied to eligible plans!';
+                                                } else {
+                                                  appliedCouponCode = null;
+                                                  couponByPlan = {};
+                                                  couponIsError = true;
+                                                  couponStatusText = (firstError ?? 'Coupon not valid').isEmpty ? 'Invalid coupon' : firstError;
+                                                }
+                                              });
+                                            },
+                                      child: Text(checkingCoupon ? '...' : 'Apply', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                    ),
+                                ],
+                              ),
+                              if ((couponStatusText ?? '').isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  couponStatusText!,
+                                  style: TextStyle(
+                                    fontSize: 11.2,
+                                    fontWeight: FontWeight.w800,
+                                    color: couponIsError ? const Color(0xFFB91C1C) : greenActive,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                         if (inlineError != null) ...[
                           const SizedBox(height: 8),
                           Container(
@@ -7715,6 +8391,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           final priceLabel = priceNum % 1 == 0
                               ? priceNum.toInt().toString()
                               : priceNum.toStringAsFixed(2);
+                          final cCalc = appliedCouponCode != null ? couponByPlan[code] : null;
+                          final finalPriceNum = cCalc != null
+                              ? (num.tryParse((cCalc['finalPrice'] ?? priceNum).toString()) ?? priceNum)
+                              : priceNum;
+                          final finalPriceLabel = finalPriceNum % 1 == 0
+                              ? finalPriceNum.toInt().toString()
+                              : finalPriceNum.toStringAsFixed(2);
+                          final couponDiscountNum = cCalc != null
+                              ? (num.tryParse((cCalc['discountInr'] ?? '0').toString()) ?? 0)
+                              : 0;
+                          final bonusDays = cCalc != null
+                              ? (int.tryParse((cCalc['bonusDays'] ?? '0').toString()) ?? 0)
+                              : 0;
                           final days = int.tryParse((p['duration_days'] ?? '30').toString()) ?? 30;
                           final features = (p['features'] is List)
                               ? (p['features'] as List).map((e) => e.toString()).toList()
@@ -7781,23 +8470,37 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
+                                    if (couponDiscountNum > 0) ...[
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 4, right: 6),
+                                        child: Text(
+                                          '₹$priceLabel',
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF9CA3AF),
+                                            decoration: TextDecoration.lineThrough,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                     Text(
-                                      '₹$priceLabel',
-                                      style: const TextStyle(
+                                      '₹$finalPriceLabel',
+                                      style: TextStyle(
                                         fontSize: 24,
                                         fontWeight: FontWeight.w900,
-                                        color: orangeAccent,
+                                        color: couponDiscountNum > 0 ? greenActive : orangeAccent,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 3),
                                       child: Text(
-                                        '/ $days Days',
-                                        style: const TextStyle(
+                                        bonusDays > 0 ? '/ $days + ${bonusDays}d Bonus' : '/ $days Days',
+                                        style: TextStyle(
                                           fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF6B7280),
+                                          fontWeight: FontWeight.w800,
+                                          color: bonusDays > 0 ? greenActive : const Color(0xFF6B7280),
                                         ),
                                       ),
                                     ),
@@ -7853,7 +8556,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                           )
                                         : const Icon(Icons.bolt_rounded, size: 18),
                                     label: Text(
-                                      isBusy ? 'Creating UPI Order...' : 'Pay ₹$priceLabel with UPI',
+                                      isBusy ? 'Creating UPI Order...' : 'Pay ₹$finalPriceLabel with UPI',
                                       style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
                                     ),
                                   ),
@@ -7930,6 +8633,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     sheetTicker?.cancel();
     mobileController.dispose();
     keyController.dispose();
+    couponController.dispose();
   }
 
   Future<void> _showUpiCheckoutDialog(

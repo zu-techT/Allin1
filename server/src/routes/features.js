@@ -50,7 +50,8 @@ async function grantBonusDays(client, userId, planTier, days, sourceLabel = 'Bon
          END
        ) + ($2::int * INTERVAL '1 day'),
        plan_source = $4,
-       active_key_code = CASE WHEN $5 <> '' THEN $5 ELSE active_key_code END
+       active_key_code = CASE WHEN $5 <> '' THEN $5 ELSE active_key_code END,
+       last_expiry_reminder_stage = ''
      WHERE id = $3`,
     [planTier, Math.floor(days), userId, String(sourceLabel || 'Bonus Days'), String(keyCode || '')]
   );
@@ -296,7 +297,8 @@ router.post('/driver/redeem-key', requireDriverAuth, async (req, res) => {
              END
            ) + ($2::int * INTERVAL '1 day'),
            plan_source = $4,
-           active_key_code = $5
+           active_key_code = $5,
+           last_expiry_reminder_stage = ''
          WHERE id = $3
          RETURNING *`,
         [planTier, days, req.driver.id, `Key: ${keyRow.code}`, keyRow.code]

@@ -59,6 +59,7 @@ jobs:
           mkdir -p android/app/src/main/kotlin/com/autoaccept/ride_auto_accept
           cp custom_files/android/MainActivity.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/MainActivity.kt
           cp custom_files/android/OrderAccessibilityService.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/OrderAccessibilityService.kt
+          cp custom_files/android/FloatingOverlayService.kt android/app/src/main/kotlin/com/autoaccept/ride_auto_accept/FloatingOverlayService.kt
 
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json

@@ -22,6 +22,8 @@
     ticketFilter: 'all',
     cities: [],
     adminAlerts: [],
+    coupons: [],
+    reminderStatus: {},
     adminUnread: 0,
     lastAlertId: 0,
   };
@@ -108,7 +110,7 @@
 
   async function loadAll(toast = false) {
     try {
-      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt, cts, alt] = await Promise.all([
+      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt, cts, alt, cpn, rem] = await Promise.all([
         api('/api/admin/overview'),
         api('/api/admin/users'),
         api('/api/admin/config'),
@@ -122,6 +124,8 @@
         api('/api/admin/tickets').catch(() => ({ tickets: [] })),
         api('/api/admin/cities').catch(() => ({ cities: [] })),
         api('/api/admin/admin-notifications').catch(() => ({ notifications: [], unreadCount: 0 })),
+        api('/api/admin/coupons').catch(() => ({ coupons: [] })),
+        api('/api/admin/reminders/status').catch(() => ({ dueCount: 0, status: {} })),
       ]);
       state.overview = ov;
       state.users = usr.users || [];
@@ -141,6 +145,8 @@
       state.tickets = tkt.tickets || [];
       state.cities = cts.cities || [];
       state.adminAlerts = alt.notifications || [];
+      state.coupons = cpn.coupons || [];
+      state.reminderStatus = rem || { dueCount: 0, status: {} };
       state.adminUnread = Number(alt.unreadCount || 0);
       if (state.adminAlerts[0]?.id) {
         state.lastAlertId = Math.max(state.lastAlertId, Number(state.adminAlerts[0].id));
@@ -267,6 +273,15 @@
                           <div style="font-size:11px;color:#93c5fd;">
                             ${u.mobile ? `📱 ${esc(u.mobile)}` : 'No mobile'} • 📍 ${esc(u.city || 'No city')} ${u.referral_code ? `• Ref: <code>${esc(u.referral_code)}</code> (${u.referral_count || 0})` : ''}
                           </div>
+                          ${
+                            u.bound_device_name || u.device_brand || u.battery_ok !== null
+                              ? `<div style="font-size:10.5px;color:var(--muted);margin-top:2px;">
+                                   ${u.bound_device_name ? `🔐 ${esc(u.bound_device_name)}${u.device_switches_count ? ` (${u.device_switches_count} sw)` : ''}` : ''}
+                                   ${u.battery_ok === true ? ' • <span style="color:#22c55e;">🔋OK</span>' : u.battery_ok === false ? ' • <span style="color:#f59e0b;">🔋Restricted</span>' : ''}
+                                   ${u.device_lock_exempt ? ' • <span style="color:#22c55e;">Multi-Device OK</span>' : ''}
+                                 </div>`
+                              : ''
+                          }
                         </div>
                       </div>
                     </td>
@@ -324,6 +339,14 @@
                             ? `<button class="btn btn-sm btn-dark" data-quick-push="${u.id}" data-name="${esc(u.display_name || u.email)}">🔔 Push</button>`
                             : ''
                         }
+                        ${
+                          u.bound_device_id
+                            ? `<button class="btn btn-sm btn-dark" data-reset-dev="${u.id}">📱 Reset Dev</button>`
+                            : ''
+                        }
+                        <button class="btn btn-sm btn-dark" data-toggle-exempt="${u.id}" data-cur="${u.device_lock_exempt ? '1' : '0'}">
+                          ${u.device_lock_exempt ? '🔒 Lock 1-Dev' : '🔓 Multi-Dev'}
+                        </button>
                         <button class="btn btn-sm btn-orange" data-grant-user="${esc(u.id)}">🎁 Grant</button>
                       </div>
                     </td>
@@ -432,6 +455,26 @@
             loadAll();
           };
         });
+
+        document.querySelectorAll('[data-reset-dev]').forEach((btn) => {
+          btn.onclick = async () => {
+            await api(`/api/admin/users/${btn.dataset.resetDev}/reset-device`, { method: 'POST' });
+            showToast('Device binding cleared for next login!');
+            loadAll();
+          };
+        });
+
+        document.querySelectorAll('[data-toggle-exempt]').forEach((btn) => {
+          btn.onclick = async () => {
+            const nextExempt = btn.dataset.cur !== '1';
+            await api(`/api/admin/users/${btn.dataset.toggleExempt}/device-exempt`, {
+              method: 'POST',
+              body: JSON.stringify({ exempt: nextExempt }),
+            });
+            showToast(nextExempt ? 'Multi-device unlocked for driver' : 'Single-device lock enforced');
+            loadAll();
+          };
+        });
         updateAdminLiveCountdowns();
       };
       renderRows();
@@ -481,6 +524,16 @@
             <div class="toggle-row"><span>Require Active Plan (Unlimited Plan Mode)</span><input type="checkbox" id="cfg-req-sub" ${c.require_subscription ? 'checked' : ''} /></div>
             <label class="field-lbl">New User Free Trial Days (0 = Off, auto-grants Trial on signup)</label>
             <input type="number" min="0" id="cfg-trial-days" value="${c.new_user_trial_days ?? 0}" />
+            <hr style="border-color:var(--border);margin:12px 0;" />
+            <div style="font-weight:800;font-size:13px;margin-bottom:6px;">Security &amp; UX Feature Toggles</div>
+            <div class="toggle-row"><span>Floating Control HUD Bar (App Overlay)</span><input type="checkbox" id="cfg-hud-on" ${c.floating_hud_enabled !== false ? 'checked' : ''} /></div>
+            <div class="toggle-row"><span>OEM Battery &amp; Autostart Guide</span><input type="checkbox" id="cfg-oem-on" ${c.oem_guide_enabled !== false ? 'checked' : ''} /></div>
+            <div class="toggle-row"><span>Single-Device Anti-Piracy Lock</span><input type="checkbox" id="cfg-dev-lock-on" ${c.single_device_lock_enabled !== false ? 'checked' : ''} /></div>
+            <label class="field-lbl">Single-Device Mode</label>
+            <select id="cfg-dev-lock-mode">
+              <option value="kick_previous" ${(c.single_device_mode || 'kick_previous') === 'kick_previous' ? 'selected' : ''}>Kick Previous Device Out (Recommended)</option>
+              <option value="strict" ${c.single_device_mode === 'strict' ? 'selected' : ''}>Strict Block New Phone Login</option>
+            </select>
             <button type="submit" class="btn btn-orange" style="width:100%;margin-top:16px;">Save & Push Live to All Apps</button>
           </div>
         </form>
@@ -505,6 +558,10 @@
             announcement_body: document.getElementById('cfg-ann-body').value,
             require_subscription: document.getElementById('cfg-req-sub').checked,
             new_user_trial_days: Number(document.getElementById('cfg-trial-days').value || 0),
+            floating_hud_enabled: document.getElementById('cfg-hud-on').checked,
+            oem_guide_enabled: document.getElementById('cfg-oem-on').checked,
+            single_device_lock_enabled: document.getElementById('cfg-dev-lock-on').checked,
+            single_device_mode: document.getElementById('cfg-dev-lock-mode').value,
           }),
         });
         showToast('Live config updated for all apps!');
@@ -621,6 +678,10 @@
               <span>⚠️ Payment Failed / Attempt Alerts</span>
               <input type="checkbox" id="al-pay-fail" ${chk('payment_attempt', false)} />
             </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>📱 Single-Device Switch / Lock Alerts</span>
+              <input type="checkbox" id="al-dev-mismatch" ${chk('device_mismatch', true)} />
+            </div>
           </div>
           <button type="submit" class="btn btn-orange" style="margin-top:12px;">💾 Save Admin Notification Rules</button>
         </form>
@@ -694,6 +755,7 @@
                 photo_upload: document.getElementById('al-photo').checked,
                 order_accepted: document.getElementById('al-order').checked,
                 payment_attempt: document.getElementById('al-pay-fail').checked,
+                device_mismatch: document.getElementById('al-dev-mismatch').checked,
               },
             }),
           });
@@ -1534,6 +1596,198 @@
           loadAll();
         };
       });
+    } else if (state.section === 'coupons') {
+      titleEl.textContent = 'Promo / Coupon Codes Manager';
+      body.innerHTML = `
+        <div class="grid-2">
+          <form class="card" id="coupon-create-form">
+            <h3 style="margin-top:0;">🎟️ Create Promo / Coupon Code</h3>
+            <label class="field-lbl">Coupon Code (UPPERCASE)</label>
+            <input type="text" id="cpn-code" required placeholder="e.g. SAVE50, MONSOON20" style="text-transform:uppercase;" />
+            <label class="field-lbl">Description (Optional)</label>
+            <input type="text" id="cpn-desc" placeholder="Monsoon special ₹50 discount" />
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-lbl">Discount Type</label>
+                <select id="cpn-type">
+                  <option value="flat">Flat (₹ Off)</option>
+                  <option value="percent">Percent (% Off)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-lbl">Discount Value (₹ or %)</label>
+                <input type="number" id="cpn-val" min="0" value="50" />
+              </div>
+            </div>
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-lbl">Extra Bonus Days (0+)</label>
+                <input type="number" id="cpn-bonus" min="0" value="0" />
+              </div>
+              <div>
+                <label class="field-lbl">Min Plan Price (₹)</label>
+                <input type="number" id="cpn-min" min="0" value="0" />
+              </div>
+            </div>
+            <div class="grid-2" style="gap:10px;">
+              <div>
+                <label class="field-lbl">Max Total Uses (0 = Unlimited)</label>
+                <input type="number" id="cpn-max" min="0" value="0" />
+              </div>
+              <div>
+                <label class="field-lbl">Per Driver Limit (0 = Unlimited)</label>
+                <input type="number" id="cpn-per-user" min="0" value="1" />
+              </div>
+            </div>
+            <label class="field-lbl">Eligible Plan Codes (comma-separated, blank = all plans)</label>
+            <input type="text" id="cpn-plans" placeholder="e.g. vip,vip_yearly" />
+            <button type="submit" class="btn btn-orange" style="width:100%;margin-top:14px;">➕ Create Coupon Code</button>
+          </form>
+
+          <div class="card" style="overflow-x:auto;">
+            <h3 style="margin-top:0;">Active &amp; Past Coupons (${state.coupons.length})</h3>
+            <table>
+              <thead>
+                <tr><th>Code</th><th>Offer</th><th>Usage</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                ${
+                  state.coupons.length === 0
+                    ? '<tr><td colspan="5" style="color:var(--muted);text-align:center;">No coupons created yet</td></tr>'
+                    : state.coupons
+                        .map((c) => {
+                          const offerParts = [];
+                          if (Number(c.discount_value) > 0) {
+                            offerParts.push(c.discount_type === 'percent' ? `${c.discount_value}% OFF` : `₹${c.discount_value} OFF`);
+                          }
+                          if (Number(c.bonus_days) > 0) offerParts.push(`+${c.bonus_days}d`);
+                          return `<tr>
+                            <td>
+                              <strong><code>${esc(c.code)}</code></strong>
+                              ${c.description ? `<div style="font-size:11px;color:var(--muted);">${esc(c.description)}</div>` : ''}
+                            </td>
+                            <td><span class="pill ok">${esc(offerParts.join(' + ') || '—')}</span>${Number(c.min_plan_amount) > 0 ? `<div style="font-size:10.5px;color:var(--muted);">Min ₹${c.min_plan_amount}</div>` : ''}</td>
+                            <td>${c.used_count || 0} / ${Number(c.max_uses) > 0 ? c.max_uses : '∞'}<div style="font-size:10.5px;color:var(--muted);">Max/user: ${Number(c.per_user_limit) > 0 ? c.per_user_limit : '∞'}</div></td>
+                            <td><span class="pill ${c.is_active ? 'ok' : 'warn'}">${c.is_active ? 'ACTIVE' : 'PAUSED'}</span></td>
+                            <td>
+                              <div style="display:flex;gap:5px;">
+                                <button class="btn btn-sm ${c.is_active ? 'btn-dark' : 'btn-green'}" data-toggle-cpn="${c.id}" data-active="${c.is_active ? '1' : '0'}">${c.is_active ? 'Pause' : 'Enable'}</button>
+                                <button class="btn btn-sm btn-red" data-del-cpn="${c.id}">🗑</button>
+                              </div>
+                            </td>
+                          </tr>`;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('coupon-create-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/coupons', {
+            method: 'POST',
+            body: JSON.stringify({
+              code: document.getElementById('cpn-code').value.trim().toUpperCase(),
+              description: document.getElementById('cpn-desc').value.trim(),
+              discount_type: document.getElementById('cpn-type').value,
+              discount_value: Number(document.getElementById('cpn-val').value || 0),
+              bonus_days: Number(document.getElementById('cpn-bonus').value || 0),
+              min_plan_amount: Number(document.getElementById('cpn-min').value || 0),
+              max_uses: Number(document.getElementById('cpn-max').value || 0),
+              per_user_limit: Number(document.getElementById('cpn-per-user').value || 1),
+              applicable_plans: document.getElementById('cpn-plans').value.trim(),
+              is_active: true,
+            }),
+          });
+          showToast('Coupon created!');
+          loadAll();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
+      document.querySelectorAll('[data-toggle-cpn]').forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/admin/coupons/${b.dataset.toggleCpn}`, {
+            method: 'PUT',
+            body: JSON.stringify({ is_active: b.dataset.active !== '1' }),
+          });
+          showToast('Coupon status updated');
+          loadAll();
+        };
+      });
+
+      document.querySelectorAll('[data-del-cpn]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('Delete this coupon permanently?')) return;
+          await api(`/api/admin/coupons/${b.dataset.delCpn}`, { method: 'DELETE' });
+          showToast('Coupon deleted');
+          loadAll();
+        };
+      });
+    } else if (state.section === 'reminders') {
+      titleEl.textContent = 'Auto Expiry Reminder Scheduler';
+      const c = state.config || {};
+      const rs = state.reminderStatus || {};
+      const st = rs.status || {};
+      body.innerHTML = `
+        <div class="grid-2">
+          <form class="card" id="rem-cfg-form">
+            <h3 style="margin-top:0;">⏳ Reminder Cron Schedule &amp; Message</h3>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>Hourly Auto Expiry Reminder ON</span>
+              <input type="checkbox" id="rem-on" ${c.auto_expiry_reminder_enabled !== false ? 'checked' : ''} />
+            </div>
+            <label class="field-lbl">Reminder Stages (hours left, comma-separated)</label>
+            <input type="text" id="rem-hours" value="${esc(c.expiry_reminder_hours || '72,24')}" placeholder="72,24" />
+            <label class="field-lbl">Push Title ({plan}, {time_left}, {name})</label>
+            <input type="text" id="rem-title" value="${esc(c.expiry_reminder_title || '⏳ Your RIDOVEXA {plan} Plan Expires Soon!')}" />
+            <label class="field-lbl">Push Message ({plan}, {time_left}, {name})</label>
+            <textarea id="rem-body">${esc(c.expiry_reminder_body || 'Only {time_left} remaining. Renew now to keep unlimited auto-accept running.')}</textarea>
+            <button type="submit" class="btn btn-orange" style="width:100%;margin-top:12px;">💾 Save Reminder Config</button>
+          </form>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Live Scheduler Monitor</h3>
+            <div class="kpi-grid" style="grid-template-columns:repeat(2,1fr);margin-bottom:14px;">
+              <div class="kpi"><div class="kpi-lbl">Due In Window</div><div class="kpi-val" style="color:var(--orange);">${rs.dueCount ?? 0}</div></div>
+              <div class="kpi"><div class="kpi-lbl">Last Run Sent</div><div class="kpi-val" style="color:var(--green);">${st.sentCount ?? 0}</div></div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.6;">
+              <div><strong>Last Run:</strong> ${st.lastRunAt ? new Date(st.lastRunAt).toLocaleString() : 'Not run yet'}</div>
+              <div><strong>Checked Users:</strong> ${st.checkedUsers ?? 0} • <strong>Mode:</strong> ${st.manual ? 'Manual' : 'Hourly Cron'}</div>
+              ${st.error ? `<div style="color:#fca5a5;"><strong>Error:</strong> ${esc(st.error)}</div>` : ''}
+            </div>
+            <button type="button" class="btn btn-dark" id="btn-run-reminders-now" style="width:100%;margin-top:16px;">🚀 Run Due Expiry Reminders Now</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('rem-cfg-form').onsubmit = async (e) => {
+        e.preventDefault();
+        await api('/api/admin/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            auto_expiry_reminder_enabled: document.getElementById('rem-on').checked,
+            expiry_reminder_hours: document.getElementById('rem-hours').value.trim(),
+            expiry_reminder_title: document.getElementById('rem-title').value.trim(),
+            expiry_reminder_body: document.getElementById('rem-body').value.trim(),
+          }),
+        });
+        showToast('Expiry reminder schedule saved!');
+        loadAll();
+      };
+
+      document.getElementById('btn-run-reminders-now').onclick = async () => {
+        const res = await api('/api/admin/reminders/run-now', { method: 'POST' });
+        const r = res.result || {};
+        showToast(`Sent ${r.sentCount ?? 0} expiry reminders (checked ${r.checkedUsers ?? 0})`);
+        loadAll();
+      };
     }
   }
 
