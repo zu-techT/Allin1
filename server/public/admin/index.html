@@ -64,6 +64,9 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <span id="pill-db" class="pill warn">DB: Checking...</span>
           <span id="pill-fb" class="pill warn">FCM: Checking...</span>
+          <button class="btn btn-orange btn-sm" id="btn-admin-alerts" style="position:relative;">
+            🔔 Alerts <span id="admin-alerts-badge" style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 6px;font-size:10px;margin-left:4px;display:none;">0</span>
+          </button>
           <button class="btn btn-dark btn-sm" id="btn-refresh">↻ Refresh</button>
         </div>
       </div>
@@ -162,6 +165,20 @@
         <textarea id="pe-features" placeholder="Unlimited auto accepts&#10;All 4 driver apps&#10;Priority alerts" style="min-height:92px;"></textarea>
         <button type="submit" class="btn btn-orange" style="width:100%;margin-top:14px;">💾 Save Plan</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Admin Actionable Notifications Modal -->
+  <div id="admin-alerts-overlay" class="modal-overlay hidden">
+    <div class="modal-card" style="max-width:580px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">
+        <h3 style="margin:0;">🔔 Admin Alerts &amp; Support Inbox</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-alerts-read-all" class="btn btn-dark btn-sm">✓ Mark All Read</button>
+          <button id="admin-alerts-close" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <div id="admin-alerts-list" style="display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto;"></div>
     </div>
   </div>
 

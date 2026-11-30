@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'admin_api.dart';
+
+const MethodChannel _adminAlertChannel = MethodChannel('com.autoaccept.ridovexa_admin/alerts');
 
 const Color navyDark = Color(0xFF162B49);
 const Color orangeAccent = Color(0xFFF47B1E);
@@ -393,31 +396,108 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   Map<String, dynamic> _referralsData = {};
   List<Map<String, dynamic>> _tickets = [];
   List<Map<String, dynamic>> _cities = [];
+  List<Map<String, dynamic>> _adminAlerts = [];
+  int _unreadAlertCount = 0;
+  int _lastNotifiedAlertId = 0;
 
   // Filters
   String _driverSearch = '';
   String _driverFilter = 'all';
   String _paymentFilter = 'all';
   Timer? _clockTimer;
+  Timer? _alertPollTimer;
 
   @override
   void initState() {
     super.initState();
+    _initNativeAlertListener();
     _loadAll();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _navIdx == 1 && _users.isNotEmpty) {
         setState(() {});
       }
     });
+    _alertPollTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      _pollAdminAlerts();
+    });
   }
 
   @override
   void dispose() {
     _clockTimer?.cancel();
+    _alertPollTimer?.cancel();
     super.dispose();
   }
 
-  void _toast(String msg, {bool error = false}) {
+  void _initNativeAlertListener() {
+    _adminAlertChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onAdminNotifTap' && call.arguments is String) {
+        _handleNativeTapPayload(call.arguments as String);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final raw = await _adminAlertChannel.invokeMethod<String>('consumePendingNotifTap');
+        if (raw != null && raw.trim().isNotEmpty) {
+          _handleNativeTapPayload(raw);
+        }
+      } catch (_) {}
+    });
+  }
+
+  void _handleNativeTapPayload(String rawJson) {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is Map) {
+        _handleAdminNotifAction(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pollAdminAlerts() async {
+    if (!mounted || !AdminApi.instance.isLoggedIn) return;
+    try {
+      final res = await AdminApi.instance.getAdminNotifications();
+      final list = _toMapList(res['notifications']);
+      final unread = int.tryParse((res['unreadCount'] ?? 0).toString()) ?? 0;
+      if (!mounted) return;
+
+      final newest = list.isNotEmpty ? list.first : null;
+      final newestId = newest != null ? (int.tryParse((newest['id'] ?? 0).toString()) ?? 0) : 0;
+
+      if (_lastNotifiedAlertId > 0 && newest != null && newestId > _lastNotifiedAlertId && newest['is_read'] != true) {
+        final title = (newest['title'] ?? 'New Admin Alert').toString();
+        final body = (newest['body'] ?? '').toString();
+        try {
+          await _adminAlertChannel.invokeMethod('showAdminNotification', {
+            'id': newestId,
+            'title': title,
+            'body': body,
+            'payload': jsonEncode(newest),
+          });
+        } catch (_) {}
+        _toast(
+          '🔔 $title',
+          actionLabel: 'OPEN',
+          onAction: () => _handleAdminNotifAction(newest),
+        );
+        await _loadAll(silent: true);
+      }
+
+      if (newestId > _lastNotifiedAlertId) {
+        _lastNotifiedAlertId = newestId;
+      }
+
+      if (mounted) {
+        setState(() {
+          _adminAlerts = list;
+          _unreadAlertCount = unread;
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _toast(String msg, {bool error = false, String? actionLabel, VoidCallback? onAction}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -425,7 +505,11 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         SnackBar(
           backgroundColor: error ? const Color(0xFFC62828) : navyDark,
           behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: actionLabel != null ? 5 : 3),
           content: Text(msg, style: const TextStyle(fontWeight: FontWeight.w700)),
+          action: actionLabel != null && onAction != null
+              ? SnackBarAction(label: actionLabel, textColor: orangeAccent, onPressed: onAction)
+              : null,
         ),
       );
   }
@@ -457,9 +541,16 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         api.getReferrals().catchError((_) => <String, dynamic>{}),
         api.getTickets().catchError((_) => <String, dynamic>{}),
         api.getCities().catchError((_) => <String, dynamic>{}),
+        api.getAdminNotifications().catchError((_) => <String, dynamic>{}),
       ]);
 
       if (!mounted) return;
+      final loadedAlerts = _toMapList(results[12]['notifications']);
+      final loadedUnread = int.tryParse((results[12]['unreadCount'] ?? 0).toString()) ?? 0;
+      if (_lastNotifiedAlertId == 0 && loadedAlerts.isNotEmpty) {
+        _lastNotifiedAlertId = int.tryParse((loadedAlerts.first['id'] ?? 0).toString()) ?? 0;
+      }
+
       setState(() {
         _overview = results[0];
         _users = _toMapList(results[1]['users']);
@@ -484,6 +575,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         _referralsData = results[9];
         _tickets = _toMapList(results[10]['tickets']);
         _cities = _toMapList(results[11]['cities']);
+        _adminAlerts = loadedAlerts;
+        _unreadAlertCount = loadedUnread;
         _loading = false;
       });
     } catch (e) {
@@ -603,6 +696,40 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               ],
             ),
           ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                tooltip: 'Alerts & Ticket Inbox',
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                ),
+                onPressed: _openAdminAlertsSheet,
+                icon: Icon(
+                  Icons.notifications_active_rounded,
+                  color: _unreadAlertCount > 0 ? orangeAccent : navyDark,
+                ),
+              ),
+              if (_unreadAlertCount > 0)
+                Positioned(
+                  right: 2,
+                  top: 2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDC2626),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      _unreadAlertCount > 99 ? '99+' : '$_unreadAlertCount',
+                      style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: 'Refresh',
             style: IconButton.styleFrom(
@@ -1082,18 +1209,20 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                           },
                           child: Text(isBlocked ? 'Unblock' : 'Block', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                         ),
-                        if (hasFcm) ...[
-                          const SizedBox(width: 6),
-                          IconButton(
-                            tooltip: 'Quick Push',
-                            style: IconButton.styleFrom(
-                              backgroundColor: navyDark,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            onPressed: () => _openQuickPushDialog(id, (u['display_name'] ?? u['email'] ?? 'Driver').toString()),
-                            icon: const Icon(Icons.notifications_active_rounded, color: orangeAccent, size: 18),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: hasFcm ? 'Notify Driver (Push + In-App)' : 'Notify Driver (In-App Bell)',
+                          style: IconButton.styleFrom(
+                            backgroundColor: navyDark,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                        ],
+                          onPressed: () => _openQuickPushDialog(id, (u['display_name'] ?? u['email'] ?? 'Driver').toString()),
+                          icon: Icon(
+                            Icons.notifications_active_rounded,
+                            color: hasFcm ? orangeAccent : Colors.white70,
+                            size: 18,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -2051,6 +2180,10 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                         Expanded(
                           child: Text('#$id • ${t['subject']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark)),
                         ),
+                        if (t['user_status'] == 'blocked') ...[
+                          _badgePill('BLOCKED', Colors.red),
+                          const SizedBox(width: 6),
+                        ],
                         _badgePill(status.toUpperCase(), status == 'open' ? orangeAccent : greenActive),
                       ],
                     ),
@@ -2077,7 +2210,21 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                             label: const Text('Reply', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        if (t['user_status'] == 'blocked' && t['user_id'] != null) ...[
+                          const SizedBox(width: 6),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(backgroundColor: greenActive, foregroundColor: Colors.white),
+                            onPressed: () async {
+                              final uid = int.tryParse((t['user_id'] ?? 0).toString()) ?? 0;
+                              if (uid <= 0) return;
+                              await AdminApi.instance.updateUser(uid, {'status': 'active'});
+                              _toast('Driver unblocked & notified!');
+                              await _loadAll(silent: true);
+                            },
+                            child: const Text('Unblock', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                        const SizedBox(width: 6),
                         OutlinedButton(
                           onPressed: () async {
                             final next = status == 'closed' ? 'open' : 'closed';
@@ -2367,47 +2514,298 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
     ctrl.dispose();
   }
 
+  Future<void> _handleAdminNotifAction(Map<String, dynamic> alert) async {
+    final aid = int.tryParse((alert['id'] ?? 0).toString()) ?? 0;
+    if (aid > 0 && alert['is_read'] != true) {
+      AdminApi.instance.markAdminNotificationRead(aid).catchError((_) => <String, dynamic>{});
+    }
+    final actionType = (alert['action_type'] ?? 'none').toString();
+    final rawPayload = alert['action_payload'];
+    final payload = rawPayload is Map ? Map<String, dynamic>.from(rawPayload) : <String, dynamic>{};
+
+    if (!mounted) return;
+    switch (actionType) {
+      case 'open_ticket':
+        setState(() {
+          _navIdx = 3;
+          _controlSubTab = 6;
+        });
+        await _loadAll(silent: true);
+        break;
+      case 'open_driver':
+        final email = (payload['userEmail'] ?? payload['driverName'] ?? '').toString();
+        setState(() {
+          _navIdx = 1;
+          if (email.isNotEmpty) _driverSearch = email;
+        });
+        await _loadAll(silent: true);
+        break;
+      case 'open_payment':
+        setState(() {
+          _navIdx = 2;
+          _plansPaySubTab = 1;
+        });
+        await _loadAll(silent: true);
+        break;
+      default:
+        await _openAdminAlertsSheet();
+    }
+  }
+
+  Future<void> _openAdminAlertsSheet() async {
+    await _loadAll(silent: true);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setS) => Container(
+          height: MediaQuery.of(ctx).size.height * 0.84,
+          padding: EdgeInsets.fromLTRB(14, 14, 14, 14 + MediaQuery.of(ctx).padding.bottom),
+          decoration: const BoxDecoration(
+            color: bgCream,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.notifications_active_rounded, color: orangeAccent, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Admin Alerts (${_unreadAlertCount} unread)',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: navyDark),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _adminAlerts.isEmpty
+                        ? null
+                        : () async {
+                            await AdminApi.instance.markAllAdminNotificationsRead();
+                            await _loadAll(silent: true);
+                            if (sheetCtx.mounted) setS(() {});
+                          },
+                    child: const Text('Mark All Read', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.pop(sheetCtx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: _adminAlerts.isEmpty
+                    ? const Center(child: Text('No alerts yet.', style: TextStyle(color: Color(0xFF6B7280))))
+                    : ListView.builder(
+                        itemCount: _adminAlerts.length,
+                        itemBuilder: (_, idx) {
+                          final a = _adminAlerts[idx];
+                          final aid = int.tryParse((a['id'] ?? 0).toString()) ?? 0;
+                          final unread = a['is_read'] != true;
+                          final actionType = (a['action_type'] ?? 'none').toString();
+                          final p = a['action_payload'] is Map
+                              ? Map<String, dynamic>.from(a['action_payload'])
+                              : <String, dynamic>{};
+                          final ticketId = int.tryParse((p['ticketId'] ?? 0).toString()) ?? 0;
+                          final userId = int.tryParse((p['userId'] ?? 0).toString()) ?? 0;
+                          final isBlockedUser = (p['userStatus'] ?? '').toString() == 'blocked';
+
+                          return GestureDetector(
+                            onTap: () {
+                              Navigator.pop(sheetCtx);
+                              _handleAdminNotifAction(a);
+                            },
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: unread ? const Color(0xFFFFF8F1) : Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: unread ? orangeAccent : const Color(0xFFE7E5DF),
+                                  width: unread ? 1.4 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${unread ? '🟠 ' : ''}${a['title'] ?? 'Alert'}',
+                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: navyDark),
+                                        ),
+                                      ),
+                                      Text(_fmtDate(a['created_at']), style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280))),
+                                    ],
+                                  ),
+                                  if ((a['body'] ?? '').toString().isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(a['body'].toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (actionType == 'open_ticket' && ticketId > 0) ...[
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                                          onPressed: () async {
+                                            if (aid > 0) await AdminApi.instance.markAdminNotificationRead(aid);
+                                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                            await _openTicketReplyDialog(ticketId, (a['title'] ?? 'Ticket #$ticketId').toString());
+                                          },
+                                          icon: const Icon(Icons.reply_rounded, size: 15),
+                                          label: const Text('Reply', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                        OutlinedButton(
+                                          onPressed: () {
+                                            Navigator.pop(sheetCtx);
+                                            _handleAdminNotifAction(a);
+                                          },
+                                          child: const Text('Open Ticket', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                        if (isBlockedUser && userId > 0)
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(backgroundColor: greenActive, foregroundColor: Colors.white),
+                                            onPressed: () async {
+                                              await AdminApi.instance.updateUser(userId, {'status': 'active'});
+                                              if (aid > 0) await AdminApi.instance.markAdminNotificationRead(aid);
+                                              _toast('Driver unblocked & notified!');
+                                              await _loadAll(silent: true);
+                                              if (sheetCtx.mounted) setS(() {});
+                                            },
+                                            child: const Text('Unblock Driver', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                          ),
+                                      ] else if (actionType == 'open_driver' && userId > 0) ...[
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(backgroundColor: greenActive, foregroundColor: Colors.white),
+                                          onPressed: () async {
+                                            await AdminApi.instance.updateUser(userId, {'photoStatus': 'approved'});
+                                            if (aid > 0) await AdminApi.instance.markAdminNotificationRead(aid);
+                                            _toast('Selfie approved!');
+                                            await _loadAll(silent: true);
+                                            if (sheetCtx.mounted) setS(() {});
+                                          },
+                                          icon: const Icon(Icons.verified_rounded, size: 15),
+                                          label: const Text('Approve Photo', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                        OutlinedButton(
+                                          onPressed: () {
+                                            Navigator.pop(sheetCtx);
+                                            _handleAdminNotifAction(a);
+                                          },
+                                          child: const Text('View Driver', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                      ] else if (actionType == 'open_payment') ...[
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                                          onPressed: () {
+                                            Navigator.pop(sheetCtx);
+                                            _handleAdminNotifAction(a);
+                                          },
+                                          child: const Text('View Payments', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                      ],
+                                      if (unread && aid > 0)
+                                        TextButton(
+                                          onPressed: () async {
+                                            await AdminApi.instance.markAdminNotificationRead(aid);
+                                            await _loadAll(silent: true);
+                                            if (sheetCtx.mounted) setS(() {});
+                                          },
+                                          child: const Text('Mark Read', style: TextStyle(fontSize: 11.5)),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openQuickPushDialog(int userId, String userName) async {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController();
+    final urlCtrl = TextEditingController();
+    String actionType = 'none';
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Push to $userName', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
-            const SizedBox(height: 8),
-            TextField(controller: bodyCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Message')),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text('Notify $userName', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
+                const SizedBox(height: 8),
+                TextField(controller: bodyCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Message')),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: actionType,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Tap Action'),
+                  items: const [
+                    DropdownMenuItem(value: 'none', child: Text('Info Only')),
+                    DropdownMenuItem(value: 'open_plans', child: Text('Open Plans Screen')),
+                    DropdownMenuItem(value: 'open_ticket', child: Text('Open Support Tickets')),
+                    DropdownMenuItem(value: 'open_profile', child: Text('Open Driver Profile')),
+                    DropdownMenuItem(value: 'app_update', child: Text('Open App Update')),
+                    DropdownMenuItem(value: 'open_url', child: Text('Open External URL')),
+                  ],
+                  onChanged: (v) => setD(() => actionType = v ?? 'none'),
+                ),
+                if (actionType == 'open_url') ...[
+                  const SizedBox(height: 8),
+                  TextField(controller: urlCtrl, decoration: const InputDecoration(labelText: 'External URL (https://...)')),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+              onPressed: () async {
+                if (titleCtrl.text.trim().isEmpty || bodyCtrl.text.trim().isEmpty) return;
+                try {
+                  final res = await AdminApi.instance.sendNotification({
+                    'title': titleCtrl.text.trim(),
+                    'body': bodyCtrl.text.trim(),
+                    'targetType': 'user',
+                    'targetValue': userId.toString(),
+                    'actionType': actionType,
+                    if (actionType == 'open_url') 'actionUrl': urlCtrl.text.trim(),
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _toast('Notification sent (FCM: ${res['pushResult']?['sentCount'] ?? 0})');
+                } catch (e) {
+                  _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                }
+              },
+              child: const Text('Send'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
-            onPressed: () async {
-              if (titleCtrl.text.trim().isEmpty || bodyCtrl.text.trim().isEmpty) return;
-              try {
-                final res = await AdminApi.instance.sendNotification({
-                  'title': titleCtrl.text.trim(),
-                  'body': bodyCtrl.text.trim(),
-                  'targetType': 'user',
-                  'targetValue': userId.toString(),
-                });
-                if (ctx.mounted) Navigator.pop(ctx);
-                _toast('Push sent (${res['pushResult']?['sentCount'] ?? 0} delivered)');
-              } catch (e) {
-                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
-              }
-            },
-            child: const Text('Send'),
-          ),
-        ],
       ),
     );
     titleCtrl.dispose();
     bodyCtrl.dispose();
+    urlCtrl.dispose();
   }
 
   Future<void> _openGrantPlanModal(String prefillUser) async {
@@ -3374,7 +3772,9 @@ class _PushComposerState extends State<_PushComposer> {
   final _titleCtrl = TextEditingController();
   final _bodyCtrl = TextEditingController();
   final _targetValCtrl = TextEditingController();
+  final _urlCtrl = TextEditingController();
   String _targetType = 'all';
+  String _actionType = 'none';
   bool _sending = false;
 
   @override
@@ -3382,6 +3782,7 @@ class _PushComposerState extends State<_PushComposer> {
     _titleCtrl.dispose();
     _bodyCtrl.dispose();
     _targetValCtrl.dispose();
+    _urlCtrl.dispose();
     super.dispose();
   }
 
@@ -3414,6 +3815,28 @@ class _PushComposerState extends State<_PushComposer> {
             ),
           ),
         ],
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: _actionType,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Tap Action (What opens in User App)', border: OutlineInputBorder()),
+          items: const [
+            DropdownMenuItem(value: 'none', child: Text('Info Only (No redirect)')),
+            DropdownMenuItem(value: 'open_plans', child: Text('Open Plans & Buy Screen')),
+            DropdownMenuItem(value: 'open_ticket', child: Text('Open Help & Support Tickets')),
+            DropdownMenuItem(value: 'open_profile', child: Text('Open Driver Profile')),
+            DropdownMenuItem(value: 'app_update', child: Text('Open App Update Check')),
+            DropdownMenuItem(value: 'open_url', child: Text('Open External Link (URL)')),
+          ],
+          onChanged: (v) => setState(() => _actionType = v ?? 'none'),
+        ),
+        if (_actionType == 'open_url') ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _urlCtrl,
+            decoration: const InputDecoration(labelText: 'External URL (https://...)', border: OutlineInputBorder()),
+          ),
+        ],
         const SizedBox(height: 10),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
@@ -3427,13 +3850,16 @@ class _PushComposerState extends State<_PushComposer> {
                     'body': _bodyCtrl.text.trim(),
                     'targetType': _targetType,
                     'targetValue': _targetValCtrl.text.trim(),
+                    'actionType': _actionType,
+                    if (_actionType == 'open_url') 'actionUrl': _urlCtrl.text.trim(),
                   });
                   _titleCtrl.clear();
                   _bodyCtrl.clear();
+                  _urlCtrl.clear();
                   if (mounted) setState(() => _sending = false);
                 },
           icon: const Icon(Icons.send_rounded, size: 18),
-          label: Text(_sending ? 'Sending...' : 'Send Push Notification Now', style: const TextStyle(fontWeight: FontWeight.w900)),
+          label: Text(_sending ? 'Sending...' : 'Send Actionable Notification Now', style: const TextStyle(fontWeight: FontWeight.w900)),
         ),
       ],
     );

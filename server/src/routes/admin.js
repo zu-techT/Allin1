@@ -4,6 +4,7 @@ const express = require('express');
 const config = require('../config');
 const db = require('../db');
 const firebase = require('../firebase');
+const { notifyDriver } = require('../notify');
 const { expireStalePlans, evaluateUserPlan } = require('../access');
 const {
   signSessionToken,
@@ -292,37 +293,58 @@ router.patch('/users/:id', async (req, res) => {
     updatedUser = await evaluateUserPlan(updatedUser);
 
     // Notify driver via FCM on important account/plan/photo changes
-    if (updatedUser.fcm_token && firebase.isFirebaseReady()) {
+    if (updatedUser) {
       if (photoStatus === 'rejected') {
-        firebase
-          .sendPush({
-            tokens: [updatedUser.fcm_token],
-            title: 'Real Human Photo Required',
-            body: updatedUser.photo_reject_reason || 'Please upload a real human selfie to unlock your account.',
-            data: { type: 'photo_rejected' },
-          })
-          .catch(() => {});
+        await notifyDriver({
+          userId: updatedUser.id,
+          fcmToken: updatedUser.fcm_token,
+          title: 'Real Human Photo Required',
+          body: updatedUser.photo_reject_reason || 'Please upload a real human selfie to unlock your account.',
+          actionType: 'photo_rejected',
+          actionPayload: { userId: updatedUser.id, reason: updatedUser.photo_reject_reason || '' },
+          createdBy: req.admin?.email || 'admin',
+        });
+      } else if (photoStatus === 'approved') {
+        await notifyDriver({
+          userId: updatedUser.id,
+          fcmToken: updatedUser.fcm_token,
+          title: 'Selfie Photo Approved ✓',
+          body: 'Your driver KYC photo has been verified by admin.',
+          actionType: 'open_profile',
+          actionPayload: { userId: updatedUser.id },
+          createdBy: req.admin?.email || 'admin',
+        });
       } else if (plan !== undefined || planExpiresDeltaDays !== undefined || status !== undefined) {
-        const title =
-          status === 'blocked'
-            ? 'Account Suspended'
-            : updatedUser.plan === 'free'
-            ? 'Plan Expired / Revoked'
-            : `${String(updatedUser.plan).toUpperCase()} Plan Updated`;
-        const body =
-          status === 'blocked'
-            ? 'Your RIDOVEXA account has been suspended by admin.'
-            : updatedUser.plan === 'free'
-            ? 'Your plan is now inactive. Activate a plan or key to use RIDOVEXA services.'
-            : 'Your subscription validity has been updated by admin.';
-        firebase
-          .sendPush({
-            tokens: [updatedUser.fcm_token],
-            title,
-            body,
-            data: { type: 'plan_updated' },
-          })
-          .catch(() => {});
+        const isBlocked = status === 'blocked';
+        const isUnblocked = status === 'active';
+        const title = isBlocked
+          ? 'Account Suspended'
+          : isUnblocked
+          ? 'Account Activated ✓'
+          : updatedUser.plan === 'free'
+          ? 'Plan Expired / Revoked'
+          : `${String(updatedUser.plan).toUpperCase()} Plan Updated`;
+        const body = isBlocked
+          ? 'Your RIDOVEXA account has been suspended by admin. Tap to contact support.'
+          : isUnblocked
+          ? 'Your RIDOVEXA account has been reactivated. You can use all services now.'
+          : updatedUser.plan === 'free'
+          ? 'Your plan is now inactive. Activate a plan or key to use RIDOVEXA services.'
+          : 'Your subscription validity has been updated by admin.';
+        const actionType = isBlocked
+          ? 'open_ticket'
+          : isUnblocked
+          ? 'account_unblocked'
+          : 'open_plans';
+        await notifyDriver({
+          userId: updatedUser.id,
+          fcmToken: updatedUser.fcm_token,
+          title,
+          body,
+          actionType,
+          actionPayload: { userId: updatedUser.id, plan: updatedUser.plan, status: updatedUser.status },
+          createdBy: req.admin?.email || 'admin',
+        });
       }
     }
 
@@ -498,13 +520,28 @@ router.get('/notifications', async (_req, res) => {
 router.post('/notifications/send', async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
-    const { title, body, targetType = 'all', targetValue = '' } = req.body || {};
+    const {
+      title,
+      body,
+      targetType = 'all',
+      targetValue = '',
+      actionType = 'none',
+      actionUrl = '',
+      actionPayload = {},
+    } = req.body || {};
 
     if (!title || !body) {
       return res.status(400).json({ error: 'MISSING_FIELDS', message: 'Title and body are required.' });
     }
     if (!['all', 'plan', 'user'].includes(targetType)) {
       return res.status(400).json({ error: 'INVALID_TARGET' });
+    }
+    const validActions = ['none', 'open_plans', 'open_ticket', 'open_profile', 'app_update', 'open_url'];
+    const safeAction = validActions.includes(String(actionType || 'none')) ? String(actionType) : 'none';
+    const payloadObj =
+      actionPayload && typeof actionPayload === 'object' ? { ...actionPayload } : {};
+    if (actionUrl && String(actionUrl).trim()) {
+      payloadObj.url = String(actionUrl).trim();
     }
 
     let tokenQuery = `SELECT id, fcm_token FROM users WHERE fcm_token <> '' AND status = 'active'`;
@@ -523,11 +560,18 @@ router.post('/notifications/send', async (req, res) => {
 
     let pushResult = { ok: false, sentCount: 0, failedCount: 0, error: 'No devices with FCM token' };
     if (tokens.length > 0) {
+      const fcmData = {
+        type: safeAction === 'none' ? 'admin_broadcast' : safeAction,
+        actionType: safeAction,
+        targetType,
+        targetValue: String(targetValue || ''),
+      };
+      if (payloadObj.url) fcmData.url = String(payloadObj.url);
       pushResult = await firebase.sendPush({
         tokens,
         title: String(title).trim(),
         body: String(body).trim(),
-        data: { type: 'admin_broadcast', targetType, targetValue: String(targetValue || '') },
+        data: fcmData,
       });
 
       if (Array.isArray(pushResult.invalidTokens) && pushResult.invalidTokens.length > 0) {
@@ -538,24 +582,21 @@ router.post('/notifications/send', async (req, res) => {
       }
     }
 
-    const saved = await db.query(
-      `INSERT INTO push_notifications (title, body, target_type, target_value, sent_count, failed_count, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *`,
-      [
-        String(title).trim(),
-        String(body).trim(),
-        targetType,
-        String(targetValue || ''),
-        pushResult.sentCount || 0,
-        pushResult.failedCount || 0,
-        req.admin?.email || 'admin',
-      ]
-    );
+    const savedRow = await db.recordUserNotification({
+      title: String(title).trim(),
+      body: String(body).trim(),
+      targetType,
+      targetValue: String(targetValue || ''),
+      actionType: safeAction,
+      actionPayload: payloadObj,
+      sentCount: pushResult.sentCount || 0,
+      failedCount: pushResult.failedCount || 0,
+      createdBy: req.admin?.email || 'admin',
+    });
 
     res.json({
       ok: true,
-      notification: saved.rows[0],
+      notification: savedRow,
       targetedDevices: tokens.length,
       pushResult,
     });
@@ -675,6 +716,47 @@ router.delete('/cities/:id', async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'CITY_DELETE_FAILED', message: err.message });
+  }
+});
+
+// ── Actionable Admin Notifications Feed ──────────────────────────────────────
+
+router.get('/admin-notifications', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, notifications: [], unreadCount: 0 });
+    const [listRes, cntRes] = await Promise.all([
+      db.query(`SELECT * FROM admin_notifications ORDER BY created_at DESC LIMIT 60`),
+      db.query(`SELECT COUNT(*)::int AS cnt FROM admin_notifications WHERE is_read = FALSE`),
+    ]);
+    res.json({
+      ok: true,
+      notifications: listRes.rows,
+      unreadCount: cntRes.rows[0]?.cnt || 0,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'ADMIN_NOTIF_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.post('/admin-notifications/:id/read', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+    await db.query(`UPDATE admin_notifications SET is_read = TRUE WHERE id = $1`, [id]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'ADMIN_NOTIF_READ_FAILED', message: err.message });
+  }
+});
+
+router.post('/admin-notifications/read-all', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    await db.query(`UPDATE admin_notifications SET is_read = TRUE WHERE is_read = FALSE`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'ADMIN_NOTIF_READ_ALL_FAILED', message: err.message });
   }
 });
 

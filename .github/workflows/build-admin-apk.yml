@@ -51,6 +51,8 @@ jobs:
           cp admin_app/android/AndroidManifest.xml admin_build/android/app/src/main/AndroidManifest.xml
           mkdir -p admin_build/android/app/src/main/res/values
           cp admin_app/android/strings.xml admin_build/android/app/src/main/res/values/strings.xml
+          mkdir -p admin_build/android/app/src/main/kotlin/com/autoaccept/ridovexa_admin
+          cp admin_app/android/MainActivity.kt admin_build/android/app/src/main/kotlin/com/autoaccept/ridovexa_admin/MainActivity.kt
 
           # Generate RIDOVEXA circular launcher icons into admin_build/android/app/src/main/res
           if ! python3 -c "import PIL" 2>/dev/null; then

@@ -376,6 +376,21 @@ async function initDb() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_cities_sort ON cities(sort_order ASC, name ASC);
+
+      ALTER TABLE push_notifications ADD COLUMN IF NOT EXISTS action_type TEXT DEFAULT 'none';
+      ALTER TABLE push_notifications ADD COLUMN IF NOT EXISTS action_payload JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+      CREATE TABLE IF NOT EXISTS admin_notifications (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(40) NOT NULL DEFAULT 'system',
+        title TEXT NOT NULL,
+        body TEXT DEFAULT '',
+        action_type VARCHAR(40) NOT NULL DEFAULT 'none',
+        action_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_admin_notif_read ON admin_notifications(is_read, created_at DESC);
     `);
 
     const cityCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM cities`);
@@ -534,6 +549,71 @@ async function getCities({ includeInactive = false } = {}) {
   return res.rows;
 }
 
+async function createAdminNotification({
+  type = 'system',
+  title,
+  body = '',
+  actionType = 'none',
+  actionPayload = {},
+}) {
+  if (!dbReady || !title) return null;
+  try {
+    const res = await query(
+      `INSERT INTO admin_notifications (type, title, body, action_type, action_payload)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       RETURNING *`,
+      [
+        String(type).slice(0, 40),
+        String(title).slice(0, 200),
+        String(body || '').slice(0, 500),
+        String(actionType || 'none').slice(0, 40),
+        JSON.stringify(actionPayload || {}),
+      ]
+    );
+    return res.rows[0] || null;
+  } catch (err) {
+    console.warn('[DB] createAdminNotification failed:', err.message);
+    return null;
+  }
+}
+
+async function recordUserNotification({
+  title,
+  body = '',
+  targetType = 'all',
+  targetValue = '',
+  actionType = 'none',
+  actionPayload = {},
+  sentCount = 0,
+  failedCount = 0,
+  createdBy = 'system',
+}) {
+  if (!dbReady || !title) return null;
+  try {
+    const res = await query(
+      `INSERT INTO push_notifications (
+         title, body, target_type, target_value, action_type, action_payload, sent_count, failed_count, created_by
+       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)
+       RETURNING *`,
+      [
+        String(title).trim().slice(0, 200),
+        String(body || '').trim().slice(0, 600),
+        String(targetType || 'all').slice(0, 30),
+        String(targetValue || '').slice(0, 80),
+        String(actionType || 'none').slice(0, 40),
+        JSON.stringify(actionPayload || {}),
+        Number(sentCount || 0),
+        Number(failedCount || 0),
+        String(createdBy || 'system').slice(0, 80),
+      ]
+    );
+    return res.rows[0] || null;
+  } catch (err) {
+    console.warn('[DB] recordUserNotification failed:', err.message);
+    return null;
+  }
+}
+
 async function withTransaction(fn) {
   if (!pool || !dbReady) {
     throw new Error(dbError || 'Database not connected');
@@ -580,6 +660,8 @@ module.exports = {
   getPlatformRules,
   getSubscriptionPlans,
   getCities,
+  createAdminNotification,
+  recordUserNotification,
   DEFAULT_REMOTE_CONFIG,
   DEFAULT_PLATFORM_RULES,
   DEFAULT_SUBSCRIPTION_PLANS,

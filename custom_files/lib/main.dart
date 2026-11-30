@@ -2085,17 +2085,36 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _maybeShowUpdateDialog();
       _maybePromptNearExpiryPlans();
     };
-    RidovexaCloudService.instance.onForegroundPush = (title, body) {
+    RidovexaCloudService.instance.onForegroundPush = (title, body, actionType, payload) {
       if (!mounted) return;
+      final canAct = actionType.isNotEmpty && actionType != 'none' && actionType != 'admin_broadcast';
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             backgroundColor: navyDark,
             behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
             content: Text('$title${body.isNotEmpty ? ': $body' : ''}'),
+            action: canAct
+                ? SnackBarAction(
+                    label: _notificationActionLabel(actionType).replaceAll(' →', ''),
+                    textColor: orangeAccent,
+                    onPressed: () => _handleNotificationAction({
+                      'action_type': actionType,
+                      'action_payload': payload,
+                    }),
+                  )
+                : null,
           ),
         );
+    };
+    RidovexaCloudService.instance.onNotificationAction = (actionType, payload) {
+      if (!mounted) return;
+      _handleNotificationAction({
+        'action_type': actionType,
+        'action_payload': payload,
+      });
     };
 
     _initializeApp();
@@ -2186,6 +2205,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     } else if (mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _maybeShowUpdateDialog();
+        final pending = RidovexaCloudService.instance.pendingLaunchNotifAction;
+        if (pending != null) {
+          RidovexaCloudService.instance.pendingLaunchNotifAction = null;
+          _handleNotificationAction({
+            'action_type': pending['actionType'] ?? 'none',
+            'action_payload': pending['payload'] ?? {},
+          });
+        }
       });
     }
   }
@@ -3492,9 +3519,80 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     return '${parsed.day}/${parsed.month}';
   }
 
+  String _notificationActionLabel(String actionType) {
+    switch (actionType) {
+      case 'open_ticket':
+      case 'support_reply':
+        return 'Open Support Ticket →';
+      case 'open_plans':
+      case 'plan_updated':
+      case 'promo_plans':
+        return 'View Plans & Validity →';
+      case 'photo_rejected':
+        return 'Upload Selfie Photo →';
+      case 'open_profile':
+        return 'View Profile →';
+      case 'app_update':
+        return 'Check App Update →';
+      case 'open_url':
+        return 'Open Link →';
+      case 'account_unblocked':
+        return 'Open Dashboard →';
+      default:
+        return '';
+    }
+  }
+
+  Future<void> _handleNotificationAction(Map<String, dynamic> notif) async {
+    final actionType = (notif['action_type'] ?? 'none').toString().trim();
+    final rawPayload = notif['action_payload'];
+    final payload = rawPayload is Map
+        ? Map<String, dynamic>.from(rawPayload)
+        : <String, dynamic>{};
+
+    switch (actionType) {
+      case 'open_ticket':
+      case 'support_reply':
+        final ticketId = int.tryParse((payload['ticketId'] ?? '').toString());
+        await _openSupportTicketsSheet(highlightTicketId: ticketId);
+        break;
+      case 'open_plans':
+      case 'plan_updated':
+      case 'promo_plans':
+        await RidovexaCloudService.instance.refreshBootstrap();
+        if (mounted) await _showSubscriptionPlansSheet();
+        break;
+      case 'photo_rejected':
+        await RidovexaCloudService.instance.refreshBootstrap();
+        if (mounted) setState(() => _bottomNavIdx = 3);
+        break;
+      case 'open_profile':
+        await RidovexaCloudService.instance.refreshBootstrap();
+        if (mounted) setState(() => _bottomNavIdx = 3);
+        break;
+      case 'app_update':
+        await RidovexaCloudService.instance.refreshBootstrap();
+        if (mounted) await _maybeShowUpdateDialog(manual: true);
+        break;
+      case 'open_url':
+        final url = (payload['url'] ?? '').toString().trim();
+        if (url.isNotEmpty) {
+          await _channel.invokeMethod('openExternalUrl', {'url': url});
+        }
+        break;
+      case 'account_unblocked':
+        await RidovexaCloudService.instance.refreshBootstrap();
+        if (mounted) setState(() => _bottomNavIdx = 0);
+        break;
+      default:
+        break;
+    }
+  }
+
   void _showNotificationsSheet() {
     final cloud = RidovexaCloudService.instance;
-    cloud.fetchNotifications();
+    cloud.fetchNotifications().then((_) => cloud.markNotificationsRead());
+    cloud.markNotificationsRead();
 
     showModalBottomSheet<void>(
       context: context,
@@ -3611,51 +3709,83 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             itemBuilder: (_, idx) {
                               final n = items[idx];
                               final timeLabel = _formatAlertTime(n['created_at']);
-                              return Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: const Color(0xFFE7E5DF)),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            (n['title'] ?? 'RIDOVEXA Alert').toString(),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 13.5,
-                                              color: navyDark,
-                                            ),
-                                          ),
-                                        ),
-                                        if (timeLabel.isNotEmpty)
-                                          Text(
-                                            timeLabel,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFF6B7280),
-                                            ),
-                                          ),
-                                      ],
+                              final actionType = (n['action_type'] ?? 'none').toString().trim();
+                              final actionLabel = _notificationActionLabel(actionType);
+                              return GestureDetector(
+                                onTap: actionLabel.isEmpty
+                                    ? null
+                                    : () {
+                                        Navigator.of(sheetCtx).pop();
+                                        _handleNotificationAction(n);
+                                      },
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: actionLabel.isNotEmpty
+                                          ? orangeAccent.withOpacity(0.45)
+                                          : const Color(0xFFE7E5DF),
                                     ),
-                                    if ((n['body'] ?? '').toString().trim().isNotEmpty) ...[
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        n['body'].toString(),
-                                        style: const TextStyle(
-                                          fontSize: 12.2,
-                                          color: Color(0xFF374151),
-                                          height: 1.35,
-                                        ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              (n['title'] ?? 'RIDOVEXA Alert').toString(),
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 13.5,
+                                                color: navyDark,
+                                              ),
+                                            ),
+                                          ),
+                                          if (timeLabel.isNotEmpty)
+                                            Text(
+                                              timeLabel,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF6B7280),
+                                              ),
+                                            ),
+                                        ],
                                       ),
+                                      if ((n['body'] ?? '').toString().trim().isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          n['body'].toString(),
+                                          style: const TextStyle(
+                                            fontSize: 12.2,
+                                            color: Color(0xFF374151),
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ],
+                                      if (actionLabel.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: orangeAccent.withOpacity(0.12),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            actionLabel,
+                                            style: const TextStyle(
+                                              color: orangeAccent,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
                               );
                             },
@@ -3715,6 +3845,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             onPressed: _showSupportTicketsSheet,
             icon: const Icon(Icons.support_agent_rounded, size: 18),
             label: const Text('Contact Support'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _showNotificationsSheet,
+            icon: const Icon(Icons.notifications_active_rounded, size: 18),
+            label: Text(
+              cloud.unreadNotifCount > 0 ? 'Alerts (${cloud.unreadNotifCount} New)' : 'View Alerts',
+            ),
           ),
           OutlinedButton(
             onPressed: () => cloud.signOut(),
@@ -3823,7 +3960,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           const SizedBox(width: 5),
           _HeaderIconButton(
             icon: Icons.notifications_rounded,
-            showBadgeDot: cloud.notifications.isNotEmpty || _logs.isNotEmpty,
+            showBadgeDot: cloud.unreadNotifCount > 0 || cloud.notifications.isNotEmpty,
             onTap: _showNotificationsSheet,
           ),
         ],
@@ -6169,7 +6306,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     _savePlatform(p);
   }
 
-  Future<void> _showSupportTicketsSheet() async {
+  Future<void> _showSupportTicketsSheet() => _openSupportTicketsSheet();
+
+  Future<void> _openSupportTicketsSheet({int? highlightTicketId}) async {
     final cloud = RidovexaCloudService.instance;
     if (!cloud.isSignedIn) {
       ScaffoldMessenger.of(context)
@@ -6190,6 +6329,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     List<Map<String, dynamic>> tickets = [];
     bool loaded = false;
     bool submitting = false;
+    String? inlineError;
+    String? inlineSuccess;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -6222,6 +6363,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         'Help & Support Tickets',
                         style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: navyDark),
                       ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                      onPressed: () async {
+                        final list = await cloud.fetchMyTickets();
+                        if (sheetCtx.mounted) setS(() => tickets = list);
+                      },
                     ),
                     IconButton(
                       icon: const Icon(Icons.close_rounded),
@@ -6267,18 +6415,58 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                               maxLines: 3,
                               decoration: const InputDecoration(labelText: 'Describe your issue', border: OutlineInputBorder()),
                             ),
+                            if (inlineError != null) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEE2E2),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  inlineError!,
+                                  style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ],
+                            if (inlineSuccess != null) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDCFCE7),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  inlineSuccess!,
+                                  style: const TextStyle(color: Color(0xFF15803D), fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 10),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
                               onPressed: submitting
                                   ? null
                                   : () async {
-                                      if (subjectCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) return;
-                                      setS(() => submitting = true);
+                                      final sub = subjectCtrl.text.trim();
+                                      final msg = msgCtrl.text.trim();
+                                      if (sub.isEmpty || msg.isEmpty) {
+                                        setS(() {
+                                          inlineError = 'Please enter both Subject and issue details.';
+                                          inlineSuccess = null;
+                                        });
+                                        return;
+                                      }
+                                      setS(() {
+                                        submitting = true;
+                                        inlineError = null;
+                                        inlineSuccess = null;
+                                      });
                                       final res = await cloud.createSupportTicket(
                                         category: category,
-                                        subject: subjectCtrl.text.trim(),
-                                        message: msgCtrl.text.trim(),
+                                        subject: sub,
+                                        message: msg,
                                       );
                                       if (!sheetCtx.mounted) return;
                                       if (res['ok'] == true) {
@@ -6289,10 +6477,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                           setS(() {
                                             tickets = updated;
                                             submitting = false;
+                                            inlineError = null;
+                                            inlineSuccess = 'Ticket #${res['ticket']?['id'] ?? ''} submitted! Admin will reply soon.';
                                           });
                                         }
                                       } else {
-                                        setS(() => submitting = false);
+                                        setS(() {
+                                          submitting = false;
+                                          inlineSuccess = null;
+                                          inlineError = (res['error'] ?? 'Could not submit ticket. Try again.').toString();
+                                        });
                                       }
                                     },
                               child: Text(submitting ? 'Submitting...' : 'Submit Support Ticket', style: const TextStyle(fontWeight: FontWeight.w900)),
@@ -6310,15 +6504,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         )
                       else
                         ...tickets.map((t) {
+                          final tid = int.tryParse((t['id'] ?? '0').toString()) ?? 0;
                           final msgs = (t['messages'] is List) ? t['messages'] as List : [];
                           final st = (t['status'] ?? 'open').toString().toUpperCase();
+                          final isHighlighted = highlightTicketId != null && highlightTicketId == tid;
                           return Container(
                             margin: const EdgeInsets.only(bottom: 10),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
+                              border: Border.all(
+                                color: isHighlighted ? orangeAccent : const Color(0xFFE5E7EB),
+                                width: isHighlighted ? 1.8 : 1,
+                              ),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -6326,9 +6525,20 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: Text('#${t['id']} • ${t['subject']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: navyDark)),
+                                      child: Text('#$tid • ${t['subject']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: navyDark)),
                                     ),
-                                    Text(st, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: st == 'REPLIED' ? greenActive : orangeAccent)),
+                                    Text(
+                                      st,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: st == 'REPLIED'
+                                            ? greenActive
+                                            : st == 'CLOSED'
+                                                ? const Color(0xFF6B7280)
+                                                : orangeAccent,
+                                      ),
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 6),
@@ -6345,6 +6555,75 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                         style: const TextStyle(fontSize: 12),
                                       ),
                                     )),
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final replyCtrl = TextEditingController();
+                                      String? replyErr;
+                                      final sent = await showDialog<bool>(
+                                        context: ctx,
+                                        builder: (dCtx) => StatefulBuilder(
+                                          builder: (dCtx, setD) => AlertDialog(
+                                            title: Text('Reply to Ticket #$tid', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: navyDark)),
+                                            content: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                TextField(
+                                                  controller: replyCtrl,
+                                                  maxLines: 3,
+                                                  decoration: const InputDecoration(
+                                                    labelText: 'Your reply message',
+                                                    border: OutlineInputBorder(),
+                                                  ),
+                                                ),
+                                                if (replyErr != null)
+                                                  Padding(
+                                                    padding: const EdgeInsets.only(top: 8),
+                                                    child: Text(replyErr!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                                                  ),
+                                              ],
+                                            ),
+                                            actions: [
+                                              TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+                                              ElevatedButton(
+                                                style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                                                onPressed: () async {
+                                                  final txt = replyCtrl.text.trim();
+                                                  if (txt.isEmpty) {
+                                                    setD(() => replyErr = 'Write a message first.');
+                                                    return;
+                                                  }
+                                                  final r = await cloud.replySupportTicket(tid, txt);
+                                                  if (!dCtx.mounted) return;
+                                                  if (r['ok'] == true) {
+                                                    Navigator.pop(dCtx, true);
+                                                  } else {
+                                                    setD(() => replyErr = (r['error'] ?? 'Failed to reply').toString());
+                                                  }
+                                                },
+                                                child: const Text('Send Reply'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                      replyCtrl.dispose();
+                                      if (sent == true && sheetCtx.mounted) {
+                                        final updated = await cloud.fetchMyTickets();
+                                        if (sheetCtx.mounted) {
+                                          setS(() {
+                                            tickets = updated;
+                                            inlineSuccess = 'Reply sent on Ticket #$tid!';
+                                          });
+                                        }
+                                      }
+                                    },
+                                    icon: const Icon(Icons.reply_rounded, size: 15),
+                                    label: const Text('Reply', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                  ),
+                                ),
                               ],
                             ),
                           );

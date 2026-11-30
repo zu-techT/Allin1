@@ -80,28 +80,33 @@ async function optionalDriverAuth(req, res, next) {
   return next();
 }
 
-async function requireDriverAuth(req, res, next) {
-  const token = extractBearer(req);
-  if (!token) {
-    return res.status(401).json({ error: 'AUTH_REQUIRED', message: 'Google sign-in token required' });
-  }
-  try {
-    const driver = await resolveDriverFromToken(token);
-    if (!driver) {
-      return res.status(401).json({ error: 'INVALID_TOKEN', message: 'Session expired. Please sign in again.' });
+function createRequireDriverAuth({ allowBlocked = false } = {}) {
+  return async function driverAuthMiddleware(req, res, next) {
+    const token = extractBearer(req);
+    if (!token) {
+      return res.status(401).json({ error: 'AUTH_REQUIRED', message: 'Google sign-in token required' });
     }
-    if (driver.status === 'blocked') {
-      return res.status(403).json({
-        error: 'ACCOUNT_BLOCKED',
-        message: 'Your account has been suspended by admin.',
-      });
+    try {
+      const driver = await resolveDriverFromToken(token);
+      if (!driver) {
+        return res.status(401).json({ error: 'INVALID_TOKEN', message: 'Session expired. Please sign in again.' });
+      }
+      if (!allowBlocked && driver.status === 'blocked') {
+        return res.status(403).json({
+          error: 'ACCOUNT_BLOCKED',
+          message: 'Your account has been suspended by admin.',
+        });
+      }
+      req.driver = driver;
+      return next();
+    } catch (err) {
+      return res.status(401).json({ error: 'AUTH_FAILED', message: err.message });
     }
-    req.driver = driver;
-    return next();
-  } catch (err) {
-    return res.status(401).json({ error: 'AUTH_FAILED', message: err.message });
-  }
+  };
 }
+
+const requireDriverAuth = createRequireDriverAuth({ allowBlocked: false });
+const requireDriverAuthAllowBlocked = createRequireDriverAuth({ allowBlocked: true });
 
 async function requireAdminAuth(req, res, next) {
   const token = extractBearer(req);
@@ -137,5 +142,6 @@ module.exports = {
   safeEqual,
   optionalDriverAuth,
   requireDriverAuth,
+  requireDriverAuthAllowBlocked,
   requireAdminAuth,
 };

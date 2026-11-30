@@ -168,4 +168,11 @@ class AdminApi {
       _req('PUT', '/api/admin/cities/$id', body: payload);
   Future<Map<String, dynamic>> deleteCity(int id) =>
       _req('DELETE', '/api/admin/cities/$id');
+
+  Future<Map<String, dynamic>> getAdminNotifications() =>
+      _req('GET', '/api/admin/admin-notifications');
+  Future<Map<String, dynamic>> markAdminNotificationRead(int id) =>
+      _req('POST', '/api/admin/admin-notifications/$id/read');
+  Future<Map<String, dynamic>> markAllAdminNotificationsRead() =>
+      _req('POST', '/api/admin/admin-notifications/read-all');
 }

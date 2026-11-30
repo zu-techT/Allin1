@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
 const firebase = require('../firebase');
+const { notifyDriver, notifyAdmin } = require('../notify');
 const { evaluateUserPlan, buildAccessStatus } = require('../access');
 const { requireDriverAuth, requireAdminAuth } = require('../middleware/auth');
 
@@ -159,7 +160,7 @@ async function fulfillSuccessfulPayment(
   clientTxnId,
   { ekqrTxnId = '', gatewayOrderId = '', paidAmount = null, note = '' } = {}
 ) {
-  return db.withTransaction(async (client) => {
+  const result = await db.withTransaction(async (client) => {
     const payRes = await client.query(
       'SELECT * FROM payments WHERE client_txn_id = $1 FOR UPDATE',
       [clientTxnId]
@@ -240,6 +241,30 @@ async function fulfillSuccessfulPayment(
       alreadyProcessed: false,
     };
   });
+
+  if (result && !result.alreadyProcessed && !result.amountMismatch && result.user) {
+    const pay = result.payment;
+    const u = result.user;
+    notifyDriver({
+      userId: u.id,
+      fcmToken: u.fcm_token,
+      title: `${String(pay.plan || 'vip').toUpperCase()} Plan Activated (${pay.plan_days || 30}d)`,
+      body: `Payment of ₹${pay.amount} verified! Your RIDOVEXA auto-accept plan is now active.`,
+      actionType: 'open_plans',
+      actionPayload: { paymentId: pay.id, plan: pay.plan },
+      createdBy: 'payment',
+    }).catch(() => {});
+
+    notifyAdmin({
+      type: 'payment_success',
+      title: `Payment Received: ₹${pay.amount}`,
+      body: `${u.display_name || u.email || 'Driver'} activated ${String(pay.plan || 'vip').toUpperCase()} (${pay.plan_days || 30}d)`,
+      actionType: 'open_payment',
+      actionPayload: { paymentId: pay.id, userId: u.id, amount: pay.amount },
+    }).catch(() => {});
+  }
+
+  return result;
 }
 
 async function verifyPaymentWithEkqr(payment) {
@@ -973,18 +998,19 @@ router.post('/admin/grant', requireAdminAuth, async (req, res) => {
       return uRes.rows[0];
     });
 
-    if (updatedUser?.fcm_token && firebase.isFirebaseReady()) {
+    if (updatedUser) {
       const isRevoked = updatedUser.plan === 'free';
-      firebase
-        .sendPush({
-          tokens: [updatedUser.fcm_token],
-          title: isRevoked ? 'Subscription Expired / Revoked' : `${updatedUser.plan.toUpperCase()} Plan Activated`,
-          body: isRevoked
-            ? 'Your plan has ended. Activate a plan or key to continue using auto-accept services.'
-            : 'Your RIDOVEXA subscription has been updated by admin.',
-          data: { type: 'plan_updated' },
-        })
-        .catch(() => {});
+      await notifyDriver({
+        userId: updatedUser.id,
+        fcmToken: updatedUser.fcm_token,
+        title: isRevoked ? 'Subscription Expired / Revoked' : `${updatedUser.plan.toUpperCase()} Plan Activated`,
+        body: isRevoked
+          ? 'Your plan has ended. Activate a plan or key to continue using auto-accept services.'
+          : 'Your RIDOVEXA subscription has been updated by admin.',
+        actionType: 'open_plans',
+        actionPayload: { userId: updatedUser.id, plan: updatedUser.plan },
+        createdBy: req.admin?.email || 'admin',
+      });
     }
 
     res.json({ ok: true, user: db.sanitizeUser(updatedUser) });

@@ -59,11 +59,36 @@ class RidovexaCloudService {
   bool initialized = false;
   DateTime? lastSyncAt;
   bool lastBootstrapOk = false;
+  int lastSeenNotifId = 0;
+  Map<String, dynamic>? pendingLaunchNotifAction;
 
   VoidCallback? onStateChanged;
-  void Function(String title, String body)? onForegroundPush;
+  void Function(String title, String body, String actionType, Map<String, dynamic> payload)? onForegroundPush;
+  void Function(String actionType, Map<String, dynamic> payload)? onNotificationAction;
 
   bool get isSignedIn => remoteUser != null && (backendJwt ?? '').isNotEmpty;
+
+  int get unreadNotifCount {
+    if (notifications.isEmpty) return 0;
+    return notifications.where((n) {
+      final nid = int.tryParse((n['id'] ?? '0').toString()) ?? 0;
+      return nid > lastSeenNotifId;
+    }).length;
+  }
+
+  Future<void> markNotificationsRead() async {
+    int maxId = lastSeenNotifId;
+    for (final n in notifications) {
+      final nid = int.tryParse((n['id'] ?? '0').toString()) ?? 0;
+      if (nid > maxId) maxId = nid;
+    }
+    if (maxId > lastSeenNotifId) {
+      lastSeenNotifId = maxId;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('last_seen_notif_id', maxId);
+      onStateChanged?.call();
+    }
+  }
 
   String get driverCity {
     final remote = (remoteUser?['city'] ?? '').toString().trim();
@@ -278,6 +303,7 @@ class RidovexaCloudService {
         : (compileUrl.isNotEmpty ? compileUrl : defaultServerUrl);
     backendJwt = prefs.getString('backend_jwt');
     selectedCity = (prefs.getString('selected_city') ?? '').trim();
+    lastSeenNotifId = prefs.getInt('last_seen_notif_id') ?? 0;
 
     try {
       final rawCities = prefs.getString('remote_cities_json');
@@ -379,19 +405,39 @@ class RidovexaCloudService {
       FirebaseMessaging.onMessage.listen((msg) {
         final title = msg.notification?.title ?? msg.data['title']?.toString() ?? 'RIDOVEXA';
         final body = msg.notification?.body ?? msg.data['body']?.toString() ?? '';
+        final actionType = (msg.data['actionType'] ?? msg.data['type'] ?? 'none').toString();
+        final payload = Map<String, dynamic>.from(msg.data);
         notifications.insert(0, {
           'id': DateTime.now().millisecondsSinceEpoch,
           'title': title,
           'body': body,
           'target_type': 'push',
+          'action_type': actionType,
+          'action_payload': payload,
           'created_at': DateTime.now().toIso8601String(),
         });
         if (notifications.length > 30) {
           notifications = notifications.sublist(0, 30);
         }
-        onForegroundPush?.call(title, body);
+        onForegroundPush?.call(title, body, actionType, payload);
         refreshBootstrap();
       });
+
+      void dispatchOpenedMsg(RemoteMessage msg) {
+        final actionType = (msg.data['actionType'] ?? msg.data['type'] ?? 'none').toString();
+        final payload = Map<String, dynamic>.from(msg.data);
+        if (onNotificationAction != null) {
+          onNotificationAction!.call(actionType, payload);
+        } else {
+          pendingLaunchNotifAction = {'actionType': actionType, 'payload': payload};
+        }
+      }
+
+      FirebaseMessaging.onMessageOpenedApp.listen(dispatchOpenedMsg);
+      final initialMsg = await messaging.getInitialMessage();
+      if (initialMsg != null) {
+        dispatchOpenedMsg(initialMsg);
+      }
 
       if (fcmToken != null && isSignedIn) {
         _uploadFcmToken();
@@ -1054,19 +1100,28 @@ class RidovexaCloudService {
             },
             body: jsonEncode({'category': category, 'subject': subject, 'message': message}),
           )
-          .timeout(const Duration(seconds: 12));
-      final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+          .timeout(const Duration(seconds: 15));
+      Map<String, dynamic> data = {};
+      try {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map) data = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
       if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
         return data;
       }
-      return {'ok': false, 'error': (data['message'] ?? 'Failed to submit ticket').toString()};
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Server error (${resp.statusCode})').toString(),
+      };
     } catch (e) {
       return {'ok': false, 'error': e.toString()};
     }
   }
 
-  Future<bool> replySupportTicket(int ticketId, String message) async {
-    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return false;
+  Future<Map<String, dynamic>> replySupportTicket(int ticketId, String message) async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
+      return {'ok': false, 'error': 'Please sign in first.'};
+    }
     try {
       final resp = await http
           .post(
@@ -1077,10 +1132,21 @@ class RidovexaCloudService {
             },
             body: jsonEncode({'message': message}),
           )
-          .timeout(const Duration(seconds: 10));
-      return resp.statusCode >= 200 && resp.statusCode < 300;
-    } catch (_) {
-      return false;
+          .timeout(const Duration(seconds: 12));
+      Map<String, dynamic> data = {};
+      try {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map) data = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && data['ok'] == true) {
+        return data;
+      }
+      return {
+        'ok': false,
+        'error': (data['message'] ?? data['error'] ?? 'Reply failed (${resp.statusCode})').toString(),
+      };
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
     }
   }
 }

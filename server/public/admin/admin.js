@@ -21,6 +21,9 @@
     tickets: [],
     ticketFilter: 'all',
     cities: [],
+    adminAlerts: [],
+    adminUnread: 0,
+    lastAlertId: 0,
   };
 
   function showToast(msg) {
@@ -105,7 +108,7 @@
 
   async function loadAll(toast = false) {
     try {
-      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt, cts] = await Promise.all([
+      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt, cts, alt] = await Promise.all([
         api('/api/admin/overview'),
         api('/api/admin/users'),
         api('/api/admin/config'),
@@ -118,6 +121,7 @@
         api('/api/admin/referrals').catch(() => ({ topReferrers: [], recentReferrals: [], settings: {} })),
         api('/api/admin/tickets').catch(() => ({ tickets: [] })),
         api('/api/admin/cities').catch(() => ({ cities: [] })),
+        api('/api/admin/admin-notifications').catch(() => ({ notifications: [], unreadCount: 0 })),
       ]);
       state.overview = ov;
       state.users = usr.users || [];
@@ -136,6 +140,12 @@
       state.referrals = rfs || { topReferrers: [], recentReferrals: [], settings: {} };
       state.tickets = tkt.tickets || [];
       state.cities = cts.cities || [];
+      state.adminAlerts = alt.notifications || [];
+      state.adminUnread = Number(alt.unreadCount || 0);
+      if (state.adminAlerts[0]?.id) {
+        state.lastAlertId = Math.max(state.lastAlertId, Number(state.adminAlerts[0].id));
+      }
+      updateAlertsBadge();
 
       const dbPill = document.getElementById('pill-db');
       dbPill.textContent = ov.dbReady ? 'DB: PostgreSQL OK' : 'DB: Not Configured';
@@ -585,7 +595,20 @@
             <input type="text" id="push-title" required placeholder="New Update Available!" />
             <label class="field-lbl">Message Body</label>
             <textarea id="push-body" required placeholder="Write notification message for drivers..."></textarea>
-            <button type="submit" class="btn btn-orange" style="width:100%;margin-top:14px;">🚀 Send Push Notification</button>
+            <label class="field-lbl">Tap Action (What opens when driver taps)</label>
+            <select id="push-action-type">
+              <option value="none">Info Only (No redirect)</option>
+              <option value="open_plans">Open Plans &amp; Buy Screen</option>
+              <option value="open_ticket">Open Help &amp; Support Tickets</option>
+              <option value="open_profile">Open Driver Profile</option>
+              <option value="app_update">Open App Update Dialog</option>
+              <option value="open_url">Open External Link (URL)</option>
+            </select>
+            <div id="push-url-wrap" class="hidden">
+              <label class="field-lbl">External URL</label>
+              <input type="url" id="push-action-url" placeholder="https://..." />
+            </div>
+            <button type="submit" class="btn btn-orange" style="width:100%;margin-top:14px;">🚀 Send Actionable Notification</button>
           </form>
 
           <div class="card">
@@ -596,9 +619,12 @@
                 : state.notifications
                     .map(
                       (n) => `<div style="padding:10px 0;border-bottom:1px solid var(--border);">
-                        <div style="display:flex;justify-content:space-between;">
+                        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                           <strong>${esc(n.title)}</strong>
-                          <span class="pill ok">Sent: ${n.sent_count}</span>
+                          <div style="display:flex;gap:6px;">
+                            ${n.action_type && n.action_type !== 'none' ? `<span class="pill info">${esc(n.action_type)}</span>` : ''}
+                            <span class="pill ok">Sent: ${n.sent_count}</span>
+                          </div>
                         </div>
                         <div style="font-size:12.5px;color:#cbd5e1;margin:4px 0;">${esc(n.body)}</div>
                         <div style="font-size:11px;color:var(--muted);">Target: ${esc(n.target_type)} ${esc(n.target_value)} • ${new Date(n.created_at).toLocaleString()}</div>
@@ -610,6 +636,10 @@
         </div>
       `;
 
+      document.getElementById('push-action-type').onchange = (e) => {
+        document.getElementById('push-url-wrap').classList.toggle('hidden', e.target.value !== 'open_url');
+      };
+
       document.getElementById('push-form').onsubmit = async (e) => {
         e.preventDefault();
         const res = await api('/api/admin/notifications/send', {
@@ -619,6 +649,8 @@
             targetValue: document.getElementById('push-target-val').value,
             title: document.getElementById('push-title').value,
             body: document.getElementById('push-body').value,
+            actionType: document.getElementById('push-action-type').value,
+            actionUrl: document.getElementById('push-action-url')?.value.trim() || '',
           }),
         });
         showToast(`Notification recorded! FCM delivered: ${res.pushResult?.sentCount || 0}`);
@@ -1211,7 +1243,8 @@
                         ${esc(t.display_name || 'Driver')} (${esc(t.email || '')}) ${t.mobile ? `• 📱 ${esc(t.mobile)}` : ''} • Category: ${esc(t.category)}
                       </div>
                     </div>
-                    <div style="display:flex;gap:6px;align-items:center;">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                      ${t.user_status === 'blocked' ? `<span class="pill err">BLOCKED</span><button class="btn btn-sm btn-green" data-tkt-unblock="${t.user_id}">Unblock</button>` : ''}
                       <span class="pill ${stCls}">${esc(t.status.toUpperCase())}</span>
                       <button class="btn btn-sm btn-dark" data-tkt-status="${t.id}" data-next="${t.status === 'closed' ? 'open' : 'closed'}">
                         ${t.status === 'closed' ? 'Reopen' : 'Close'}
@@ -1245,6 +1278,13 @@
           if (!msg) return;
           await api(`/api/admin/tickets/${id}/reply`, { method: 'POST', body: JSON.stringify({ message: msg }) });
           showToast('Reply sent & driver notified!');
+          loadAll();
+        };
+      });
+      document.querySelectorAll('[data-tkt-unblock]').forEach(b => {
+        b.onclick = async () => {
+          await api(`/api/admin/users/${b.dataset.tktUnblock}`, { method: 'PATCH', body: JSON.stringify({ status: 'active' }) });
+          showToast('Driver unblocked & notified!');
           loadAll();
         };
       });
@@ -1527,6 +1567,140 @@
       el.style.color = d === 0 ? '#f59e0b' : '#22c55e';
     });
   }
+
+  function updateAlertsBadge() {
+    const b = document.getElementById('admin-alerts-badge');
+    if (!b) return;
+    if (state.adminUnread > 0) {
+      b.textContent = state.adminUnread > 99 ? '99+' : String(state.adminUnread);
+      b.style.display = 'inline-block';
+    } else {
+      b.style.display = 'none';
+    }
+  }
+
+  function jumpToSection(sec) {
+    state.section = sec;
+    document.querySelectorAll('.nav-btn[data-section]').forEach((x) => x.classList.toggle('active', x.dataset.section === sec));
+    renderSection();
+  }
+
+  function renderAdminAlertsList() {
+    const el = document.getElementById('admin-alerts-list');
+    if (!el) return;
+    if (!state.adminAlerts.length) {
+      el.innerHTML = '<div style="color:var(--muted);text-align:center;padding:24px;">No admin alerts yet.</div>';
+      return;
+    }
+    el.innerHTML = state.adminAlerts.map((a) => {
+      const p = a.action_payload && typeof a.action_payload === 'object' ? a.action_payload : {};
+      const unread = !a.is_read;
+      const ticketId = p.ticketId || '';
+      const userId = p.userId || '';
+      const paymentId = p.paymentId || '';
+      const actions = [];
+      if (a.action_type === 'open_ticket' && ticketId) {
+        actions.push(`<button class="btn btn-orange btn-sm" data-alert-nav="support" data-aid="${a.id}">💬 Open Ticket</button>`);
+        actions.push(`<button class="btn btn-dark btn-sm" data-alert-reply="${ticketId}" data-aid="${a.id}">✍️ Quick Reply</button>`);
+        if (p.userStatus === 'blocked' && userId) {
+          actions.push(`<button class="btn btn-green btn-sm" data-alert-unblock="${userId}" data-aid="${a.id}">✅ Unblock User</button>`);
+        }
+      } else if (a.action_type === 'open_driver' && userId) {
+        actions.push(`<button class="btn btn-orange btn-sm" data-alert-nav="users" data-aid="${a.id}">👤 View Driver</button>`);
+        actions.push(`<button class="btn btn-green btn-sm" data-alert-approve-photo="${userId}" data-aid="${a.id}">✓ Approve Photo</button>`);
+      } else if (a.action_type === 'open_payment') {
+        actions.push(`<button class="btn btn-orange btn-sm" data-alert-nav="payments" data-aid="${a.id}">💳 View Payment #${paymentId}</button>`);
+      }
+      if (unread) {
+        actions.push(`<button class="btn btn-dark btn-sm" data-alert-read="${a.id}">Mark Read</button>`);
+      }
+      return `<div style="padding:12px;border-radius:12px;background:${unread ? 'rgba(244,123,30,0.12)' : 'var(--bg)'};border:1px solid ${unread ? 'var(--orange)' : 'var(--border)'};">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <strong style="font-size:13.5px;">${unread ? '🟠 ' : ''}${esc(a.title)}</strong>
+          <span style="font-size:10.5px;color:var(--muted);">${new Date(a.created_at).toLocaleString()}</span>
+        </div>
+        <div style="font-size:12px;color:#cbd5e1;margin:4px 0 8px;">${esc(a.body)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">${actions.join('')}</div>
+      </div>`;
+    }).join('');
+
+    el.querySelectorAll('[data-alert-read]').forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/admin-notifications/${b.dataset.alertRead}/read`, { method: 'POST' });
+        await loadAll();
+        renderAdminAlertsList();
+      };
+    });
+    el.querySelectorAll('[data-alert-nav]').forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/admin-notifications/${b.dataset.aid}/read`, { method: 'POST' }).catch(() => {});
+        document.getElementById('admin-alerts-overlay')?.classList.add('hidden');
+        jumpToSection(b.dataset.alertNav);
+        loadAll();
+      };
+    });
+    el.querySelectorAll('[data-alert-reply]').forEach((b) => {
+      b.onclick = async () => {
+        const msg = prompt(`Reply to Ticket #${b.dataset.alertReply}:`);
+        if (!msg || !msg.trim()) return;
+        await api(`/api/admin/tickets/${b.dataset.alertReply}/reply`, { method: 'POST', body: JSON.stringify({ message: msg.trim() }) });
+        await api(`/api/admin/admin-notifications/${b.dataset.aid}/read`, { method: 'POST' }).catch(() => {});
+        showToast('Reply sent & user notified!');
+        await loadAll();
+        renderAdminAlertsList();
+      };
+    });
+    el.querySelectorAll('[data-alert-unblock]').forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/users/${b.dataset.alertUnblock}`, { method: 'PATCH', body: JSON.stringify({ status: 'active' }) });
+        await api(`/api/admin/admin-notifications/${b.dataset.aid}/read`, { method: 'POST' }).catch(() => {});
+        showToast('Driver unblocked & notified!');
+        await loadAll();
+        renderAdminAlertsList();
+      };
+    });
+    el.querySelectorAll('[data-alert-approve-photo]').forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/users/${b.dataset.alertApprovePhoto}`, { method: 'PATCH', body: JSON.stringify({ photoStatus: 'approved' }) });
+        await api(`/api/admin/admin-notifications/${b.dataset.aid}/read`, { method: 'POST' }).catch(() => {});
+        showToast('Photo approved!');
+        await loadAll();
+        renderAdminAlertsList();
+      };
+    });
+  }
+
+  document.getElementById('btn-admin-alerts')?.addEventListener('click', async () => {
+    renderAdminAlertsList();
+    document.getElementById('admin-alerts-overlay')?.classList.remove('hidden');
+    await loadAll();
+    renderAdminAlertsList();
+  });
+  document.getElementById('admin-alerts-close')?.addEventListener('click', () => {
+    document.getElementById('admin-alerts-overlay')?.classList.add('hidden');
+  });
+  document.getElementById('btn-alerts-read-all')?.addEventListener('click', async () => {
+    await api('/api/admin/admin-notifications/read-all', { method: 'POST' });
+    await loadAll();
+    renderAdminAlertsList();
+    showToast('All alerts marked read');
+  });
+
+  setInterval(async () => {
+    if (!state.token) return;
+    try {
+      const alt = await api('/api/admin/admin-notifications');
+      const list = alt.notifications || [];
+      const newestId = Number(list[0]?.id || 0);
+      if (state.lastAlertId > 0 && newestId > state.lastAlertId && !list[0].is_read) {
+        showToast(`🔔 ${list[0].title}`);
+      }
+      if (newestId > state.lastAlertId) state.lastAlertId = newestId;
+      state.adminAlerts = list;
+      state.adminUnread = Number(alt.unreadCount || 0);
+      updateAlertsBadge();
+    } catch (_) {}
+  }, 10000);
 
   setInterval(updateAdminLiveCountdowns, 1000);
 })();

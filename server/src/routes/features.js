@@ -5,8 +5,9 @@ const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
 const firebase = require('../firebase');
+const { notifyDriver, notifyAdmin } = require('../notify');
 const { evaluateUserPlan, buildAccessStatus } = require('../access');
-const { requireDriverAuth, requireAdminAuth } = require('../middleware/auth');
+const { requireDriverAuth, requireDriverAuthAllowBlocked, requireAdminAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -175,6 +176,13 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
 
     const evalUser = await evaluateUserPlan(updated);
     const sanitized = db.sanitizeUser(evalUser);
+    notifyAdmin({
+      type: 'photo_review',
+      title: `Selfie Verification Needed: ${displayName}`,
+      body: `${driver.email || ''} • 📱 ${mobile}${city ? ' • 📍 ' + city : ''}`,
+      actionType: 'open_driver',
+      actionPayload: { userId: driver.id, userEmail: driver.email, driverName: displayName },
+    }).catch(() => {});
     res.json({
       ok: true,
       user: sanitized,
@@ -208,6 +216,13 @@ router.post('/driver/reupload-photo', requireDriverAuth, async (req, res) => {
     const remoteConfig = await db.getRemoteConfig();
     const evalUser = await evaluateUserPlan(upd.rows[0]);
     const sanitized = db.sanitizeUser(evalUser);
+    notifyAdmin({
+      type: 'photo_review',
+      title: `Driver Re-Uploaded Selfie: ${req.driver.display_name || req.driver.email || 'Driver'}`,
+      body: 'New live photo uploaded — tap to approve or reject.',
+      actionType: 'open_driver',
+      actionPayload: { userId: req.driver.id, userEmail: req.driver.email, driverName: req.driver.display_name },
+    }).catch(() => {});
     res.json({
       ok: true,
       user: sanitized,
@@ -359,7 +374,7 @@ router.get('/driver/referral', requireDriverAuth, async (req, res) => {
 
 // ── Driver Support Tickets ───────────────────────────────────────────────────
 
-router.get('/driver/tickets', requireDriverAuth, async (req, res) => {
+router.get('/driver/tickets', requireDriverAuthAllowBlocked, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.json({ ok: true, tickets: [] });
     const tRes = await db.query(
@@ -388,7 +403,7 @@ router.get('/driver/tickets', requireDriverAuth, async (req, res) => {
   }
 });
 
-router.post('/driver/tickets', requireDriverAuth, async (req, res) => {
+router.post('/driver/tickets', requireDriverAuthAllowBlocked, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
     const category = String(req.body?.category || 'general').trim().slice(0, 40);
@@ -414,13 +429,30 @@ router.post('/driver/tickets', requireDriverAuth, async (req, res) => {
       return t;
     });
 
+    const driverLabel = req.driver.display_name || req.driver.email || `User #${req.driver.id}`;
+    const blockedTag = req.driver.status === 'blocked' ? ' [BLOCKED]' : '';
+    notifyAdmin({
+      type: 'ticket_created',
+      title: `New Ticket #${ticket.id}: ${subject}`,
+      body: `${driverLabel}${blockedTag} (${category}): ${message.slice(0, 120)}`,
+      actionType: 'open_ticket',
+      actionPayload: {
+        ticketId: ticket.id,
+        userId: req.driver.id,
+        driverName: req.driver.display_name || '',
+        userEmail: req.driver.email || '',
+        userStatus: req.driver.status || 'active',
+        category,
+      },
+    }).catch(() => {});
+
     res.status(201).json({ ok: true, ticket });
   } catch (err) {
     res.status(500).json({ error: 'TICKET_CREATE_FAILED', message: err.message });
   }
 });
 
-router.post('/driver/tickets/:id/reply', requireDriverAuth, async (req, res) => {
+router.post('/driver/tickets/:id/reply', requireDriverAuthAllowBlocked, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
     const ticketId = Number(req.params.id);
@@ -443,6 +475,22 @@ router.post('/driver/tickets/:id/reply', requireDriverAuth, async (req, res) => 
       `UPDATE support_tickets SET status = 'open', updated_at = NOW() WHERE id = $1`,
       [ticketId]
     );
+
+    const driverLabel = req.driver.display_name || req.driver.email || `User #${req.driver.id}`;
+    notifyAdmin({
+      type: 'ticket_reply',
+      title: `Ticket #${ticketId} Reply: ${check.rows[0].subject}`,
+      body: `${driverLabel}: ${message.slice(0, 120)}`,
+      actionType: 'open_ticket',
+      actionPayload: {
+        ticketId,
+        userId: req.driver.id,
+        driverName: req.driver.display_name || '',
+        userEmail: req.driver.email || '',
+        userStatus: req.driver.status || 'active',
+      },
+    }).catch(() => {});
+
     res.json({ ok: true, message: mRes.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'REPLY_FAILED', message: err.message });
@@ -585,7 +633,7 @@ router.get('/admin/tickets', requireAdminAuth, async (req, res) => {
       where = `WHERE st.status = $1`;
     }
     const tRes = await db.query(
-      `SELECT st.*, u.display_name, u.email, u.mobile, u.plan, u.fcm_token
+      `SELECT st.*, u.display_name, u.email, u.mobile, u.plan, u.status AS user_status, u.fcm_token
        FROM support_tickets st
        LEFT JOIN users u ON u.id = st.user_id
        ${where}
@@ -643,16 +691,15 @@ router.post('/admin/tickets/:id/reply', requireAdminAuth, async (req, res) => {
       [ticketId]
     );
 
-    if (ticket.fcm_token && firebase.isFirebaseReady()) {
-      firebase
-        .sendPush({
-          tokens: [ticket.fcm_token],
-          title: `Support Reply: ${ticket.subject}`,
-          body: message.slice(0, 120),
-          data: { type: 'support_reply', ticketId: String(ticketId) },
-        })
-        .catch(() => {});
-    }
+    await notifyDriver({
+      userId: ticket.user_id,
+      fcmToken: ticket.fcm_token,
+      title: `Support Reply #${ticketId}: ${ticket.subject}`,
+      body: message.slice(0, 140),
+      actionType: 'open_ticket',
+      actionPayload: { ticketId, status: 'replied' },
+      createdBy: req.admin?.email || 'support',
+    });
 
     res.json({ ok: true, message: mRes.rows[0] });
   } catch (err) {
@@ -669,8 +716,21 @@ router.patch('/admin/tickets/:id', requireAdminAuth, async (req, res) => {
       `UPDATE support_tickets SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
       [status, ticketId]
     );
-    if (!r.rows[0]) return res.status(404).json({ error: 'TICKET_NOT_FOUND' });
-    res.json({ ok: true, ticket: r.rows[0] });
+    const ticket = r.rows[0];
+    if (!ticket) return res.status(404).json({ error: 'TICKET_NOT_FOUND' });
+
+    const uRes = await db.query(`SELECT fcm_token FROM users WHERE id = $1`, [ticket.user_id]);
+    await notifyDriver({
+      userId: ticket.user_id,
+      fcmToken: uRes.rows[0]?.fcm_token || '',
+      title: `Ticket #${ticketId} ${status === 'closed' ? 'Closed' : 'Reopened'}`,
+      body: `Subject: ${ticket.subject}`,
+      actionType: 'open_ticket',
+      actionPayload: { ticketId, status },
+      createdBy: req.admin?.email || 'support',
+    });
+
+    res.json({ ok: true, ticket });
   } catch (err) {
     res.status(500).json({ error: 'TICKET_UPDATE_FAILED', message: err.message });
   }

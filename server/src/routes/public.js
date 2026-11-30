@@ -83,7 +83,7 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
 
     if (db.isDbReady()) {
       const notifRes = await db.query(
-        `SELECT id, title, body, target_type, target_value, created_at
+        `SELECT id, title, body, target_type, target_value, action_type, action_payload, created_at
          FROM push_notifications
          WHERE target_type = 'all'
             OR ($1::text <> '' AND target_type = 'plan' AND target_value = $1)
@@ -350,7 +350,7 @@ router.get('/driver/notifications', optionalDriverAuth, async (req, res) => {
     }
     const user = req.driver;
     const notifRes = await db.query(
-      `SELECT id, title, body, target_type, target_value, created_at
+      `SELECT id, title, body, target_type, target_value, action_type, action_payload, created_at
        FROM push_notifications
        WHERE target_type = 'all'
           OR ($1::text <> '' AND target_type = 'plan' AND target_value = $1)
