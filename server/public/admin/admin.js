@@ -146,6 +146,7 @@
         state.lastAlertId = Math.max(state.lastAlertId, Number(state.adminAlerts[0].id));
       }
       updateAlertsBadge();
+      connectAdminEventStream();
 
       const dbPill = document.getElementById('pill-db');
       dbPill.textContent = ov.dbReady ? 'DB: PostgreSQL OK' : 'DB: Not Configured';
@@ -273,7 +274,11 @@
                       <div>${esc(u.vehicle_id)} • <span class="pill ${pCls}">Photo: ${esc(pStat)}</span></div>
                       <div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(u.selected_apps)}</div>
                     </td>
-                    <td><strong>${u.total_accepted}</strong></td>
+                    <td>
+                      <button type="button" class="btn btn-sm btn-dark" data-view-orders="${u.id}" data-name="${esc(u.display_name || u.email || 'Driver')}">
+                        📦 ${u.total_accepted || 0} ↗
+                      </button>
+                    </td>
                     <td>
                       <select data-plan-user="${u.id}" style="width:125px;padding:6px;">
                         <option value="free" ${u.plan === 'free' ? 'selected' : ''}>No Plan (Locked)</option>
@@ -325,6 +330,10 @@
                   </tr>`;
                 })
                 .join('');
+
+        document.querySelectorAll('[data-view-orders]').forEach((btn) => {
+          btn.onclick = () => openDriverOrdersModal(btn.dataset.viewOrders, btn.dataset.name);
+        });
 
         document.querySelectorAll('[data-plan-user]').forEach((sel) => {
           sel.onchange = async () => {
@@ -578,8 +587,44 @@
         };
       });
     } else if (state.section === 'push') {
-      titleEl.textContent = 'Push Notifications Studio (Firebase FCM)';
+      titleEl.textContent = 'Notification Management & Push Studio';
+      const as = (state.config && state.config.admin_alert_settings) || {};
+      const chk = (k, def = true) => (as[k] === undefined ? def : Boolean(as[k])) ? 'checked' : '';
       body.innerHTML = `
+        <form class="card" id="admin-alert-settings-form" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">🔔 Admin Real-Time Push Management (On / Off Controls)</h3>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">
+            Turn ON/OFF which driver events trigger instant push notifications to Admin App &amp; Web Admin.
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="toggle-row" style="margin-top:0;">
+              <span>👤 New User Joined Alerts</span>
+              <input type="checkbox" id="al-new-user" ${chk('new_user', true)} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>💳 New Plan Buy / Key Redeem</span>
+              <input type="checkbox" id="al-plan-buy" ${chk('new_plan_buy', true)} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>💬 Support Ticket &amp; Reply Alerts</span>
+              <input type="checkbox" id="al-ticket" ${chk('support_ticket', true)} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>📷 Selfie / Photo Upload Alerts</span>
+              <input type="checkbox" id="al-photo" ${chk('photo_upload', true)} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>🚕 Real-Time Order Accepted Alerts</span>
+              <input type="checkbox" id="al-order" ${chk('order_accepted', true)} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>⚠️ Payment Failed / Attempt Alerts</span>
+              <input type="checkbox" id="al-pay-fail" ${chk('payment_attempt', false)} />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-orange" style="margin-top:12px;">💾 Save Admin Notification Rules</button>
+        </form>
+
         <div class="grid-2">
           <form class="card" id="push-form">
             <h3 style="margin-top:0;">Send Push Notification</h3>
@@ -636,6 +681,29 @@
         </div>
       `;
 
+      document.getElementById('admin-alert-settings-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/config', {
+            method: 'PUT',
+            body: JSON.stringify({
+              admin_alert_settings: {
+                new_user: document.getElementById('al-new-user').checked,
+                new_plan_buy: document.getElementById('al-plan-buy').checked,
+                support_ticket: document.getElementById('al-ticket').checked,
+                photo_upload: document.getElementById('al-photo').checked,
+                order_accepted: document.getElementById('al-order').checked,
+                payment_attempt: document.getElementById('al-pay-fail').checked,
+              },
+            }),
+          });
+          showToast('Admin notification rules saved!');
+          loadAll();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
       document.getElementById('push-action-type').onchange = (e) => {
         document.getElementById('push-url-wrap').classList.toggle('hidden', e.target.value !== 'open_url');
       };
@@ -662,7 +730,7 @@
         <div class="card" style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Time</th><th>Driver</th><th>Platform</th><th>Fare</th><th>Pickup</th><th>Log</th></tr>
+              <tr><th>Time</th><th>Driver</th><th>Platform</th><th>Fare</th><th>Pickup Address</th><th>Drop Address</th></tr>
             </thead>
             <tbody>
               ${
@@ -671,12 +739,12 @@
                   : state.orders
                       .map(
                         (o) => `<tr>
-                          <td style="font-size:11.5px;">${new Date(o.created_at).toLocaleString()}</td>
+                          <td style="font-size:11.5px;">${new Date(o.accepted_at || o.created_at).toLocaleString()}</td>
                           <td>${esc(o.display_name || o.email || 'Driver')}</td>
-                          <td><strong style="text-transform:uppercase;">${esc(o.platform)}</strong></td>
-                          <td>${o.fare != null ? `₹${o.fare}` : '-'}</td>
-                          <td>${o.pickup_km != null ? `${o.pickup_km}km` : '-'}</td>
-                          <td style="font-size:11.5px;color:#cbd5e1;">${esc(o.log_text)}</td>
+                          <td><strong style="text-transform:uppercase;">${esc(o.platform)}</strong>${o.sub_type ? `<div style="font-size:10.5px;color:var(--muted);">${esc(o.sub_type)}</div>` : ''}</td>
+                          <td><strong>${o.fare != null ? `₹${o.fare}` : 'Any'}</strong></td>
+                          <td style="font-size:11.5px;max-width:220px;">${esc(o.pickup_address || '-')} ${o.pickup_km != null ? `<span class="pill info">${o.pickup_km}km</span>` : ''}</td>
+                          <td style="font-size:11.5px;max-width:220px;">${esc(o.drop_address || o.log_text || '-')} ${o.drop_km != null ? `<span class="pill ok">${o.drop_km}km</span>` : ''}</td>
                         </tr>`
                       )
                       .join('')
@@ -1217,10 +1285,44 @@
         loadAll();
       };
     } else if (state.section === 'support') {
-      titleEl.textContent = 'Driver Support Tickets';
+      titleEl.textContent = 'Support Channels & Tickets';
       const list = state.ticketFilter === 'all' ? state.tickets : state.tickets.filter(t => t.status === state.ticketFilter);
+      const cfg = state.config || {};
 
       body.innerHTML = `
+        <form class="card" id="support-channels-form" style="margin-bottom:14px;">
+          <h3 style="margin-top:0;">🎧 User Support Channels (Call / WhatsApp / Ticket)</h3>
+          <div class="grid-3" style="gap:10px;">
+            <div class="toggle-row" style="margin-top:0;">
+              <span>🎫 Ticket Support</span>
+              <input type="checkbox" id="sup-tkt-on" ${cfg.ticket_support_enabled !== false ? 'checked' : ''} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>📞 Call Support</span>
+              <input type="checkbox" id="sup-call-on" ${cfg.call_support_enabled ? 'checked' : ''} />
+            </div>
+            <div class="toggle-row" style="margin-top:0;">
+              <span>💬 WhatsApp Support</span>
+              <input type="checkbox" id="sup-wa-on" ${cfg.whatsapp_support_enabled ? 'checked' : ''} />
+            </div>
+          </div>
+          <div class="grid-3" style="gap:10px;margin-top:10px;">
+            <div>
+              <label class="field-lbl">Call Support Phone</label>
+              <input type="text" id="sup-phone" value="${esc(cfg.support_phone || '')}" placeholder="+91 9876543210" />
+            </div>
+            <div>
+              <label class="field-lbl">WhatsApp Number (with country code)</label>
+              <input type="text" id="sup-wa" value="${esc(cfg.support_whatsapp || '')}" placeholder="919876543210" />
+            </div>
+            <div>
+              <label class="field-lbl">WhatsApp Prefill Message</label>
+              <input type="text" id="sup-wa-msg" value="${esc(cfg.whatsapp_prefill || 'Hello RIDOVEXA Support, I need help.')}" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-orange" style="margin-top:12px;">💾 Save Support Settings Live</button>
+        </form>
+
         <div class="card" style="margin-bottom:14px;">
           <div class="filter-tabs">
             <button class="filter-tab ${state.ticketFilter === 'all' ? 'active' : ''}" data-tf="all">All (${state.tickets.length})</button>
@@ -1267,6 +1369,27 @@
               }).join('')
         }
       `;
+
+      document.getElementById('support-channels-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/config', {
+            method: 'PUT',
+            body: JSON.stringify({
+              ticket_support_enabled: document.getElementById('sup-tkt-on').checked,
+              call_support_enabled: document.getElementById('sup-call-on').checked,
+              support_phone: document.getElementById('sup-phone').value.trim(),
+              whatsapp_support_enabled: document.getElementById('sup-wa-on').checked,
+              support_whatsapp: document.getElementById('sup-wa').value.trim(),
+              whatsapp_prefill: document.getElementById('sup-wa-msg').value.trim(),
+            }),
+          });
+          showToast('Support channels updated live in User App!');
+          loadAll();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
 
       document.querySelectorAll('.filter-tab[data-tf]').forEach(b => {
         b.onclick = () => { state.ticketFilter = b.dataset.tf; renderSection(); };
@@ -1608,6 +1731,8 @@
       } else if (a.action_type === 'open_driver' && userId) {
         actions.push(`<button class="btn btn-orange btn-sm" data-alert-nav="users" data-aid="${a.id}">👤 View Driver</button>`);
         actions.push(`<button class="btn btn-green btn-sm" data-alert-approve-photo="${userId}" data-aid="${a.id}">✓ Approve Photo</button>`);
+      } else if (a.action_type === 'open_driver_orders' && userId) {
+        actions.push(`<button class="btn btn-orange btn-sm" data-alert-orders="${userId}" data-name="${esc(p.driverName || p.userEmail || 'Driver')}" data-aid="${a.id}">📦 View Order Details</button>`);
       } else if (a.action_type === 'open_payment') {
         actions.push(`<button class="btn btn-orange btn-sm" data-alert-nav="payments" data-aid="${a.id}">💳 View Payment #${paymentId}</button>`);
       }
@@ -1659,6 +1784,14 @@
         renderAdminAlertsList();
       };
     });
+    el.querySelectorAll('[data-alert-orders]').forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/admin-notifications/${b.dataset.aid}/read`, { method: 'POST' }).catch(() => {});
+        document.getElementById('admin-alerts-overlay')?.classList.add('hidden');
+        openDriverOrdersModal(b.dataset.alertOrders, b.dataset.name);
+        loadAll();
+      };
+    });
     el.querySelectorAll('[data-alert-approve-photo]').forEach((b) => {
       b.onclick = async () => {
         await api(`/api/admin/users/${b.dataset.alertApprovePhoto}`, { method: 'PATCH', body: JSON.stringify({ photoStatus: 'approved' }) });
@@ -1668,6 +1801,73 @@
         renderAdminAlertsList();
       };
     });
+  }
+
+  async function openDriverOrdersModal(userId, driverName) {
+    const overlay = document.getElementById('driver-orders-overlay');
+    const titleEl = document.getElementById('driver-orders-title');
+    const listEl = document.getElementById('driver-orders-list');
+    if (!overlay || !listEl) return;
+    titleEl.textContent = `📦 Accepted Orders — ${driverName || 'Driver #' + userId}`;
+    listEl.innerHTML = '<div style="color:var(--muted);padding:18px;text-align:center;">Loading orders...</div>';
+    overlay.classList.remove('hidden');
+    try {
+      const data = await api(`/api/admin/users/${userId}/orders`);
+      const orders = data.orders || [];
+      if (!orders.length) {
+        listEl.innerHTML = '<div style="color:var(--muted);padding:20px;text-align:center;">No accepted orders synced for this driver yet.</div>';
+        return;
+      }
+      listEl.innerHTML = orders.map((o) => `
+        <div style="padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="text-transform:uppercase;color:var(--orange);">${esc(o.platform)}</strong>
+              ${o.sub_type ? `<span class="pill info" style="margin-left:6px;">${esc(o.sub_type)}</span>` : ''}
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span class="pill ok" style="font-size:12px;">${o.fare != null ? `₹${o.fare}` : 'Fare Any'}</span>
+              <span style="font-size:11px;color:var(--muted);">${new Date(o.accepted_at || o.created_at).toLocaleString()}</span>
+            </div>
+          </div>
+          <div style="margin-top:8px;font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+            <div>📍 <strong>Pickup:</strong> ${esc(o.pickup_address || 'Not captured on screen')}${o.pickup_km != null ? ` <span class="pill info">${o.pickup_km} km</span>` : ''}</div>
+            <div>🏁 <strong>Drop:</strong> ${esc(o.drop_address || 'Not captured on screen')}${o.drop_km != null ? ` <span class="pill ok">${o.drop_km} km</span>` : ''}</div>
+          </div>
+          ${o.log_text ? `<div style="margin-top:6px;font-size:11px;color:var(--muted);">${esc(o.log_text)}</div>` : ''}
+        </div>
+      `).join('');
+    } catch (err) {
+      listEl.innerHTML = `<div style="color:#fca5a5;padding:18px;">${esc(err.message)}</div>`;
+    }
+  }
+
+  document.getElementById('driver-orders-close')?.addEventListener('click', () => {
+    document.getElementById('driver-orders-overlay')?.classList.add('hidden');
+  });
+
+  function connectAdminEventStream() {
+    if (!state.token || typeof EventSource === 'undefined') return;
+    if (window._ridovexaAdminEs && window._ridovexaAdminEs.readyState !== 2) {
+      return;
+    }
+    const url = `${API_BASE}/api/admin/alerts/stream?token=${encodeURIComponent(state.token)}&sinceId=${state.lastAlertId || 0}`;
+    const es = new EventSource(url);
+    es.addEventListener('alert', (e) => {
+      try {
+        const a = JSON.parse(e.data || '{}');
+        if (!a || !a.id) return;
+        const nid = Number(a.id);
+        if (nid > state.lastAlertId) {
+          state.lastAlertId = nid;
+          state.adminAlerts = [a, ...state.adminAlerts.filter((x) => Number(x.id) !== nid)].slice(0, 60);
+          state.adminUnread = (state.adminUnread || 0) + (a.is_read ? 0 : 1);
+          updateAlertsBadge();
+          showToast(`🔔 ${a.title}`);
+        }
+      } catch (_) {}
+    });
+    window._ridovexaAdminEs = es;
   }
 
   document.getElementById('btn-admin-alerts')?.addEventListener('click', async () => {

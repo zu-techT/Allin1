@@ -330,6 +330,13 @@ router.post('/driver/redeem-key', requireDriverAuth, async (req, res) => {
     const remoteConfig = await db.getRemoteConfig();
     const evalUser = await evaluateUserPlan(result.user);
     const sanitized = db.sanitizeUser(evalUser);
+    notifyAdmin({
+      type: 'new_plan_buy',
+      title: `Key Redeemed: ${result.key.code} (${result.key.plan.toUpperCase()} • ${result.key.duration_days}d)`,
+      body: `${sanitized.display_name || sanitized.email || 'Driver'} activated via Activation Key.`,
+      actionType: 'open_driver',
+      actionPayload: { userId: sanitized.id, userEmail: sanitized.email, driverName: sanitized.display_name },
+    }).catch(() => {});
     return res.json({
       ok: true,
       message: `${result.key.plan.toUpperCase()} (${result.key.duration_days} days) activated!`,

@@ -23,8 +23,11 @@ function safeEqual(a, b) {
 
 function extractBearer(req) {
   const auth = req.headers.authorization || '';
-  if (!auth.startsWith('Bearer ')) return '';
-  return auth.slice(7).trim();
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  if (req.query && typeof req.query.token === 'string' && req.query.token.trim()) {
+    return req.query.token.trim();
+  }
+  return '';
 }
 
 async function resolveDriverFromToken(token) {

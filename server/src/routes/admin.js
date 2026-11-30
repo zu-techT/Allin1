@@ -4,7 +4,7 @@ const express = require('express');
 const config = require('../config');
 const db = require('../db');
 const firebase = require('../firebase');
-const { notifyDriver } = require('../notify');
+const { notifyDriver, alertEmitter } = require('../notify');
 const { expireStalePlans, evaluateUserPlan } = require('../access');
 const {
   signSessionToken,
@@ -172,7 +172,12 @@ router.get('/users', async (req, res) => {
               role, status, plan, plan_expires_at, plan_started_at,
               plan_source, active_key_code, welcome_trial_granted,
               vehicle_id, selected_apps, lang,
-              (fcm_token <> '') AS has_fcm, app_version, total_accepted, last_active_at, created_at
+              (fcm_token <> '') AS has_fcm, app_version,
+              GREATEST(
+                total_accepted,
+                COALESCE((SELECT COUNT(*)::int FROM order_events oe WHERE oe.user_id = users.id AND oe.action = 'ACCEPTED'), 0)
+              ) AS total_accepted,
+              last_active_at, created_at
        FROM users ${where}
        ORDER BY last_active_at DESC
        LIMIT 200`,
@@ -188,6 +193,34 @@ router.get('/users', async (req, res) => {
     res.json({ users });
   } catch (err) {
     res.status(500).json({ error: 'USERS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.get('/users/:id/orders', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, orders: [] });
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+
+    const [uRes, ordRes] = await Promise.all([
+      db.query(
+        `SELECT id, display_name, email, mobile, city, vehicle_id, total_accepted
+         FROM users WHERE id = $1`,
+        [userId]
+      ),
+      db.query(
+        `SELECT *
+         FROM order_events
+         WHERE user_id = $1
+         ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC
+         LIMIT 200`,
+        [userId]
+      ),
+    ]);
+    if (!uRes.rows[0]) return res.status(404).json({ error: 'USER_NOT_FOUND' });
+    res.json({ ok: true, user: uRes.rows[0], orders: ordRes.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'USER_ORDERS_FAILED', message: err.message });
   }
 });
 
@@ -390,6 +423,13 @@ router.put('/config', async (req, res) => {
         referral_referee_days = COALESCE($18, referral_referee_days),
         referral_reward_on = COALESCE($19, referral_reward_on),
         new_user_trial_days = COALESCE($20, new_user_trial_days),
+        admin_alert_settings = COALESCE($21::jsonb, admin_alert_settings),
+        ticket_support_enabled = COALESCE($22, ticket_support_enabled),
+        call_support_enabled = COALESCE($23, call_support_enabled),
+        support_phone = COALESCE($24, support_phone),
+        whatsapp_support_enabled = COALESCE($25, whatsapp_support_enabled),
+        support_whatsapp = COALESCE($26, support_whatsapp),
+        whatsapp_prefill = COALESCE($27, whatsapp_prefill),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -420,6 +460,15 @@ router.put('/config', async (req, res) => {
         body.new_user_trial_days != null
           ? Math.max(0, Math.min(365, Math.trunc(Number(body.new_user_trial_days) || 0)))
           : null,
+        body.admin_alert_settings && typeof body.admin_alert_settings === 'object'
+          ? JSON.stringify(body.admin_alert_settings)
+          : null,
+        typeof body.ticket_support_enabled === 'boolean' ? body.ticket_support_enabled : null,
+        typeof body.call_support_enabled === 'boolean' ? body.call_support_enabled : null,
+        body.support_phone !== undefined ? String(body.support_phone).trim().slice(0, 40) : null,
+        typeof body.whatsapp_support_enabled === 'boolean' ? body.whatsapp_support_enabled : null,
+        body.support_whatsapp !== undefined ? String(body.support_whatsapp).trim().slice(0, 40) : null,
+        body.whatsapp_prefill !== undefined ? String(body.whatsapp_prefill).trim().slice(0, 300) : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });
@@ -758,6 +807,50 @@ router.post('/admin-notifications/read-all', async (_req, res) => {
   } catch (err) {
     res.status(500).json({ error: 'ADMIN_NOTIF_READ_ALL_FAILED', message: err.message });
   }
+});
+
+router.get('/alerts/stream', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  const sendEvent = (eventName, payload) => {
+    try {
+      const idPart = payload && payload.id ? `id: ${payload.id}\n` : '';
+      res.write(`${idPart}event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+    } catch (_) {}
+  };
+
+  sendEvent('connected', { ts: Date.now() });
+
+  const sinceId = Number(req.query.sinceId || req.headers['last-event-id'] || 0);
+  if (db.isDbReady() && sinceId > 0) {
+    try {
+      const missed = await db.query(
+        `SELECT * FROM admin_notifications WHERE id > $1 AND is_read = FALSE ORDER BY id ASC LIMIT 20`,
+        [sinceId]
+      );
+      for (const row of missed.rows) {
+        sendEvent('alert', row);
+      }
+    } catch (_) {}
+  }
+
+  const onAlert = (alertRow) => sendEvent('alert', alertRow);
+  alertEmitter.on('alert', onAlert);
+
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {}
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    alertEmitter.off('alert', onAlert);
+  });
 });
 
 module.exports = router;

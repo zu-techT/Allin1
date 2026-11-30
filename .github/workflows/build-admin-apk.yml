@@ -53,6 +53,7 @@ jobs:
           cp admin_app/android/strings.xml admin_build/android/app/src/main/res/values/strings.xml
           mkdir -p admin_build/android/app/src/main/kotlin/com/autoaccept/ridovexa_admin
           cp admin_app/android/MainActivity.kt admin_build/android/app/src/main/kotlin/com/autoaccept/ridovexa_admin/MainActivity.kt
+          cp admin_app/android/AdminAlertService.kt admin_build/android/app/src/main/kotlin/com/autoaccept/ridovexa_admin/AdminAlertService.kt
 
           # Generate RIDOVEXA circular launcher icons into admin_build/android/app/src/main/res
           if ! python3 -c "import PIL" 2>/dev/null; then

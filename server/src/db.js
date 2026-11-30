@@ -25,6 +25,20 @@ const DEFAULT_REMOTE_CONFIG = {
   referral_referrer_days: 3,
   referral_referee_days: 2,
   referral_reward_on: 'onboarding',
+  admin_alert_settings: {
+    new_user: true,
+    new_plan_buy: true,
+    support_ticket: true,
+    photo_upload: true,
+    order_accepted: true,
+    payment_attempt: false,
+  },
+  ticket_support_enabled: true,
+  call_support_enabled: false,
+  support_phone: '',
+  whatsapp_support_enabled: false,
+  support_whatsapp: '',
+  whatsapp_prefill: 'Hello RIDOVEXA Support, I need help.',
   updated_at: new Date().toISOString(),
 };
 
@@ -288,6 +302,19 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_referee_days INTEGER NOT NULL DEFAULT 2;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS referral_reward_on TEXT NOT NULL DEFAULT 'onboarding';
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS new_user_trial_days INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS admin_alert_settings JSONB NOT NULL DEFAULT '{"new_user":true,"new_plan_buy":true,"support_ticket":true,"photo_upload":true,"order_accepted":true,"payment_attempt":false}'::jsonb;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS ticket_support_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS call_support_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS support_phone TEXT DEFAULT '';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS whatsapp_support_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS support_whatsapp TEXT DEFAULT '';
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS whatsapp_prefill TEXT DEFAULT 'Hello RIDOVEXA Support, I need help.';
+
+      ALTER TABLE order_events ADD COLUMN IF NOT EXISTS pickup_address TEXT DEFAULT '';
+      ALTER TABLE order_events ADD COLUMN IF NOT EXISTS drop_address TEXT DEFAULT '';
+      ALTER TABLE order_events ADD COLUMN IF NOT EXISTS client_event_id TEXT DEFAULT '';
+      ALTER TABLE order_events ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ NULL;
+      CREATE INDEX IF NOT EXISTS idx_order_events_user_client ON order_events(user_id, client_event_id);
 
       ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE;

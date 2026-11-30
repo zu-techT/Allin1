@@ -109,6 +109,8 @@ class AdminApi {
 
   Future<Map<String, dynamic>> getOverview() => _req('GET', '/api/admin/overview');
   Future<Map<String, dynamic>> getUsers() => _req('GET', '/api/admin/users');
+  Future<Map<String, dynamic>> getUserOrders(int id) =>
+      _req('GET', '/api/admin/users/$id/orders');
   Future<Map<String, dynamic>> updateUser(int id, Map<String, dynamic> patch) =>
       _req('PATCH', '/api/admin/users/$id', body: patch);
 

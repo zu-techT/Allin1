@@ -11,9 +11,13 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.regex.Pattern
 
 class OrderAccessibilityService : AccessibilityService() {
@@ -155,10 +159,17 @@ class OrderAccessibilityService : AccessibilityService() {
 
                 lastActionTimestamp = now
                 executeAccept(appKey, acceptNode, remoteRule)
-                incrementAcceptedCount(prefs)
-                val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
-                val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
-                addLog(prefs, "PORTER ACCEPTED [${matchedSubLabel}Area: $matchedArea | Fare: $fareStr | Pick: $pickStr]")
+                recordAndSyncAcceptedOrder(
+                    prefs = prefs,
+                    appKey = appKey,
+                    displayTitle = "PORTER",
+                    matchedSubLabel = matchedSubLabel,
+                    fare = fare,
+                    pickupKm = pickupKm,
+                    dropKm = dropKm,
+                    nodes = allNodes,
+                    areaHint = matchedArea
+                )
                 return
             }
         }
@@ -178,10 +189,17 @@ class OrderAccessibilityService : AccessibilityService() {
         // All checks passed -> Accept Order!
         lastActionTimestamp = now
         executeAccept(appKey, acceptNode, remoteRule)
-        incrementAcceptedCount(prefs)
-        val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
-        val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
-        addLog(prefs, "$displayTitle ACCEPTED [${matchedSubLabel}Fare: $fareStr | Pick: $pickStr]")
+        recordAndSyncAcceptedOrder(
+            prefs = prefs,
+            appKey = appKey,
+            displayTitle = displayTitle,
+            matchedSubLabel = matchedSubLabel,
+            fare = fare,
+            pickupKm = pickupKm,
+            dropKm = dropKm,
+            nodes = allNodes,
+            areaHint = null
+        )
     }
 
     data class SubMatch(val index: Int, val label: String)
@@ -472,6 +490,166 @@ class OrderAccessibilityService : AccessibilityService() {
                 dispatchGesture(gesture, null, null)
             }
         }
+    }
+
+    private fun recordAndSyncAcceptedOrder(
+        prefs: SharedPreferences,
+        appKey: String,
+        displayTitle: String,
+        matchedSubLabel: String,
+        fare: Double?,
+        pickupKm: Double?,
+        dropKm: Double?,
+        nodes: List<NodeItem>,
+        areaHint: String?
+    ) {
+        incrementAcceptedCount(prefs)
+        val (pickupAddr, rawDropAddr) = extractOrderAddresses(nodes)
+        val dropAddr = if (rawDropAddr.isNotEmpty()) rawDropAddr else (areaHint ?: "")
+
+        val fareStr = if (fare != null) "₹${fare.toInt()}" else "Any"
+        val pickStr = if (pickupKm != null) "${pickupKm}km" else "-"
+        val areaPart = if (!areaHint.isNullOrBlank()) "Area: $areaHint | " else ""
+        val logMsg = "$displayTitle ACCEPTED [${matchedSubLabel}${areaPart}Fare: $fareStr | Pick: $pickStr]"
+        addLog(prefs, logMsg)
+
+        val nowMs = System.currentTimeMillis()
+        val timeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(nowMs))
+        val fullLogText = "[$timeStr] $logMsg"
+        val subClean = matchedSubLabel.trim().trimEnd('|').trim()
+        val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val acceptedIso = isoFmt.format(Date(nowMs))
+        val clientEventId = "${appKey}_${nowMs}"
+
+        val orderObj = JSONObject().apply {
+            put("clientEventId", clientEventId)
+            put("platform", appKey)
+            put("action", "ACCEPTED")
+            if (fare != null) put("fare", fare)
+            if (pickupKm != null) put("pickupKm", pickupKm)
+            if (dropKm != null) put("dropKm", dropKm)
+            put("subType", subClean)
+            put("pickupAddress", pickupAddr)
+            put("dropAddress", dropAddr)
+            put("acceptedAt", acceptedIso)
+            put("acceptedAtMs", nowMs)
+            put("logText", fullLogText)
+        }
+
+        try {
+            val rawOrders = prefs.getString("flutter.accepted_orders", "[]") ?: "[]"
+            val oldArr = try { JSONArray(rawOrders) } catch (_: Exception) { JSONArray() }
+            val newArr = JSONArray()
+            newArr.put(orderObj)
+            val maxItems = minOf(oldArr.length(), 99)
+            for (i in 0 until maxItems) {
+                newArr.put(oldArr.get(i))
+            }
+            prefs.edit().putString("flutter.accepted_orders", newArr.toString()).apply()
+        } catch (_: Exception) {}
+
+        val baseUrl = (prefs.getString("flutter.backend_url", "") ?: "").trim().trimEnd('/')
+        val jwt = (prefs.getString("flutter.backend_jwt", "") ?: "").trim()
+        val totalAccepted = prefs.getString("flutter.total_accepted", "0")?.toIntOrNull() ?: 0
+        if (baseUrl.isNotEmpty() && jwt.isNotEmpty()) {
+            orderObj.put("totalAccepted", totalAccepted)
+            Thread {
+                try {
+                    val conn = (URL("$baseUrl/api/driver/order-event").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $jwt")
+                    }
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { w ->
+                        w.write(orderObj.toString())
+                        w.flush()
+                    }
+                    conn.responseCode
+                    conn.disconnect()
+                } catch (_: Exception) {}
+            }.start()
+        }
+    }
+
+    private fun extractOrderAddresses(nodes: List<NodeItem>): Pair<String, String> {
+        val ignoreExact = setOf(
+            "accept", "accept order", "accept ride", "accept trip", "accept delivery",
+            "accept booking", "slide to accept", "swipe to accept", "decline", "reject",
+            "skip", "cancel", "cash", "online", "upi", "verified", "pickup", "pick up",
+            "drop", "drop off", "delivery", "trip details", "order details", "new order"
+        )
+        val currencyOnly = Pattern.compile("^(?:₹|rs\\.?|inr)\\s*\\d+(?:\\.\\d+)?$", Pattern.CASE_INSENSITIVE)
+        val distOnly = Pattern.compile("^\\d+(?:\\.\\d+)?\\s*(?:km|kms|m|meter|meters|min|mins|hr|hrs)(?:\\s+away)?$", Pattern.CASE_INSENSITIVE)
+        val numOnly = Pattern.compile("^[\\d\\s.,:/+-]+$")
+
+        val cleanedLines = mutableListOf<String>()
+        val seenLower = mutableSetOf<String>()
+        var labeledPickup = ""
+        var labeledDrop = ""
+        var expectNext: String? = null
+
+        for (item in nodes) {
+            val raw = item.text.replace(Regex("\\s+"), " ").trim()
+            if (raw.length < 4 || raw.length > 180) continue
+            val lower = raw.lowercase(Locale.getDefault())
+
+            if (lower == "pickup" || lower == "pick up" || lower.startsWith("pickup:") || lower.startsWith("pick up:")) {
+                val afterColon = raw.substringAfter(":", "").trim()
+                if (afterColon.length >= 6 && labeledPickup.isEmpty()) {
+                    labeledPickup = afterColon
+                } else {
+                    expectNext = "pickup"
+                }
+                continue
+            }
+            if (lower == "drop" || lower == "drop off" || lower.startsWith("drop:") || lower.startsWith("drop off:") || lower.startsWith("deliver to:")) {
+                val afterColon = raw.substringAfter(":", "").trim()
+                if (afterColon.length >= 6 && labeledDrop.isEmpty()) {
+                    labeledDrop = afterColon
+                } else {
+                    expectNext = "drop"
+                }
+                continue
+            }
+
+            if (ignoreExact.contains(lower)) continue
+            if (lower.contains("to accept") || lower.contains("auto accept")) continue
+            if (currencyOnly.matcher(raw).matches() || distOnly.matcher(raw).matches() || numOnly.matcher(raw).matches()) continue
+            if (lower.endsWith("km away") || lower.endsWith("mins away") || lower.endsWith("min away")) continue
+
+            if (expectNext == "pickup" && labeledPickup.isEmpty() && raw.length >= 6) {
+                labeledPickup = raw
+                expectNext = null
+            } else if (expectNext == "drop" && labeledDrop.isEmpty() && raw.length >= 6) {
+                labeledDrop = raw
+                expectNext = null
+            }
+
+            if (raw.length >= 8 && seenLower.add(lower)) {
+                cleanedLines.add(raw)
+            }
+        }
+
+        val candidates = cleanedLines.filter { line ->
+            val l = line.lowercase(Locale.getDefault())
+            !l.startsWith("est.") && !l.startsWith("customer") && !l.contains("rating")
+        }
+
+        val finalCandidates = mutableListOf<String>()
+        for (line in candidates) {
+            val hasAddrSignal = line.contains(",") || line.contains("-") || line.split(" ").size >= 2
+            if (hasAddrSignal) finalCandidates.add(line)
+        }
+        val pool = if (finalCandidates.size >= 2) finalCandidates else candidates
+
+        val pick = labeledPickup.ifEmpty { pool.getOrNull(0) ?: "" }
+        val drop = labeledDrop.ifEmpty { pool.firstOrNull { !it.equals(pick, ignoreCase = true) } ?: "" }
+        return Pair(pick.take(220), drop.take(220))
     }
 
     private fun incrementAcceptedCount(prefs: SharedPreferences) {

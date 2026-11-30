@@ -256,9 +256,9 @@ async function fulfillSuccessfulPayment(
     }).catch(() => {});
 
     notifyAdmin({
-      type: 'payment_success',
-      title: `Payment Received: ₹${pay.amount}`,
-      body: `${u.display_name || u.email || 'Driver'} activated ${String(pay.plan || 'vip').toUpperCase()} (${pay.plan_days || 30}d)`,
+      type: 'new_plan_buy',
+      title: `Plan Purchased: ₹${pay.amount} (${String(pay.plan || 'vip').toUpperCase()})`,
+      body: `${u.display_name || u.email || 'Driver'} activated ${String(pay.plan || 'vip').toUpperCase()} for ${pay.plan_days || 30}d`,
       actionType: 'open_payment',
       actionPayload: { paymentId: pay.id, userId: u.id, amount: pay.amount },
     }).catch(() => {});
@@ -509,6 +509,13 @@ router.post('/create', requireDriverAuth, async (req, res) => {
           `UPDATE payments SET status = 'failed', note = $2, updated_at = NOW() WHERE id = $1`,
           [insertRes.rows[0].id, String(errMsg).slice(0, 250)]
         );
+        notifyAdmin({
+          type: 'payment_failed',
+          title: `Payment Failed: ₹${amountStr}`,
+          body: `${customerName} (${customerEmail}): ${errMsg}`.slice(0, 180),
+          actionType: 'open_payment',
+          actionPayload: { paymentId: insertRes.rows[0].id, userId: driver.id },
+        }).catch(() => {});
         return res.status(502).json({ error: 'EAGLEPAY_ERROR', message: errMsg });
       }
 
@@ -554,6 +561,13 @@ router.post('/create', requireDriverAuth, async (req, res) => {
         `UPDATE payments SET status = 'failed', note = $2, updated_at = NOW() WHERE id = $1`,
         [insertRes.rows[0].id, String(errMsg).slice(0, 250)]
       );
+      notifyAdmin({
+        type: 'payment_failed',
+        title: `Payment Failed: ₹${amountStr}`,
+        body: `${customerName} (${customerEmail}): ${errMsg}`.slice(0, 180),
+        actionType: 'open_payment',
+        actionPayload: { paymentId: insertRes.rows[0].id, userId: driver.id },
+      }).catch(() => {});
       return res.status(502).json({ error: 'EKQR_ERROR', message: errMsg });
     }
 

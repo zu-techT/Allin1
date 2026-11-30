@@ -36,6 +36,7 @@ class RidovexaCloudService {
   Map<String, dynamic> platformRules = {};
   List<Map<String, dynamic>> subscriptionPlans = [];
   List<Map<String, dynamic>> notifications = [];
+  List<Map<String, dynamic>> driverOrders = [];
   static const List<String> defaultCities = [
     'Bengaluru',
     'Mumbai',
@@ -249,6 +250,16 @@ class RidovexaCloudService {
   bool get hasUpdateAvailable =>
       latestVersionCode > appVersionCode && apkDownloadUrl.isNotEmpty;
 
+  bool get ticketSupportEnabled => remoteConfig?['ticket_support_enabled'] != false;
+  bool get callSupportEnabled =>
+      remoteConfig?['call_support_enabled'] == true && supportPhone.isNotEmpty;
+  String get supportPhone => (remoteConfig?['support_phone'] ?? '').toString().trim();
+  bool get whatsappSupportEnabled =>
+      remoteConfig?['whatsapp_support_enabled'] == true && supportWhatsapp.isNotEmpty;
+  String get supportWhatsapp => (remoteConfig?['support_whatsapp'] ?? '').toString().trim();
+  String get whatsappPrefill =>
+      (remoteConfig?['whatsapp_prefill'] ?? 'Hello RIDOVEXA Support, I need help.').toString().trim();
+
   Map<String, dynamic>? get announcement {
     if (remoteConfig?['announcement_enabled'] != true) return null;
     final title = (remoteConfig?['announcement_title'] ?? '').toString().trim();
@@ -301,11 +312,24 @@ class RidovexaCloudService {
     backendUrl = savedUrl.isNotEmpty
         ? savedUrl
         : (compileUrl.isNotEmpty ? compileUrl : defaultServerUrl);
+    if (savedUrl.isEmpty && backendUrl.isNotEmpty) {
+      await prefs.setString('backend_url', backendUrl);
+    }
     backendJwt = prefs.getString('backend_jwt');
     selectedCity = (prefs.getString('selected_city') ?? '').trim();
     lastSeenNotifId = prefs.getInt('last_seen_notif_id') ?? 0;
 
     try {
+      final rawDriverOrders = prefs.getString('driver_orders_json');
+      if (rawDriverOrders != null && rawDriverOrders.isNotEmpty) {
+        final decodedOrd = jsonDecode(rawDriverOrders);
+        if (decodedOrd is List) {
+          driverOrders = decodedOrd
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+      }
       final rawCities = prefs.getString('remote_cities_json');
       if (rawCities != null && rawCities.isNotEmpty) {
         final decoded = jsonDecode(rawCities);
@@ -589,6 +613,14 @@ class RidovexaCloudService {
       await prefs.setString('subscription_plans_json', jsonEncode(subscriptionPlans));
     }
 
+    if (bundle['myOrders'] is List) {
+      driverOrders = (bundle['myOrders'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
+    }
+
     await _syncSubscriptionPrefs(prefs);
   }
 
@@ -714,18 +746,61 @@ class RidovexaCloudService {
     } catch (_) {}
   }
 
+  Future<List<Map<String, dynamic>>> fetchMyOrders() async {
+    if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return driverOrders;
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('$backendUrl/api/driver/orders'),
+            headers: {'Authorization': 'Bearer $backendJwt'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        final list = data['orders'];
+        if (list is List) {
+          driverOrders = list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
+          onStateChanged?.call();
+        }
+      }
+    } catch (_) {}
+    return driverOrders;
+  }
+
   Future<void> syncStatsToBackend() async {
     if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
       final totalAccepted = int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
+      final rawOrders = prefs.getString('accepted_orders') ?? '[]';
       final rawLogs = prefs.getString('activity_logs') ?? '[]';
-      final List<dynamic> decoded = jsonDecode(rawLogs);
       final orderEvents = <Map<String, dynamic>>[];
+      final seenTexts = <String>{};
 
+      try {
+        final parsedOrders = jsonDecode(rawOrders);
+        if (parsedOrders is List) {
+          for (final item in parsedOrders.take(30)) {
+            if (item is Map) {
+              final m = Map<String, dynamic>.from(item);
+              orderEvents.add(m);
+              final lt = (m['logText'] ?? '').toString().trim();
+              if (lt.isNotEmpty) seenTexts.add(lt);
+            }
+          }
+        }
+      } catch (_) {}
+
+      final List<dynamic> decoded = jsonDecode(rawLogs);
       for (final item in decoded.take(15)) {
         final txt = item.toString();
+        if (seenTexts.contains(txt)) continue;
         final lower = txt.toLowerCase();
         String plat = 'unknown';
         if (lower.contains('porter')) plat = 'porter';

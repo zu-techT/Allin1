@@ -433,6 +433,23 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
     _adminAlertChannel.setMethodCallHandler((call) async {
       if (call.method == 'onAdminNotifTap' && call.arguments is String) {
         _handleNativeTapPayload(call.arguments as String);
+      } else if (call.method == 'onAdminLiveAlert' && call.arguments is String) {
+        try {
+          final decoded = jsonDecode(call.arguments as String);
+          if (decoded is Map) {
+            final alert = Map<String, dynamic>.from(decoded);
+            final id = int.tryParse((alert['id'] ?? 0).toString()) ?? 0;
+            if (id > _lastNotifiedAlertId) {
+              _lastNotifiedAlertId = id;
+              _toast(
+                '🔔 ${alert['title'] ?? 'New Alert'}',
+                actionLabel: 'OPEN',
+                onAction: () => _handleAdminNotifAction(alert),
+              );
+              await _loadAll(silent: true);
+            }
+          }
+        } catch (_) {}
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -443,6 +460,17 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         }
       } catch (_) {}
     });
+  }
+
+  Future<void> _syncNativeAlertService() async {
+    if (!AdminApi.instance.isLoggedIn) return;
+    try {
+      await _adminAlertChannel.invokeMethod('startAlertService', {
+        'baseUrl': AdminApi.instance.baseUrl,
+        'token': AdminApi.instance.token,
+        'lastAlertId': _lastNotifiedAlertId,
+      });
+    } catch (_) {}
   }
 
   void _handleNativeTapPayload(String rawJson) {
@@ -579,6 +607,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         _unreadAlertCount = loadedUnread;
         _loading = false;
       });
+      _syncNativeAlertService();
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
       if (!AdminApi.instance.isLoggedIn) {
@@ -752,6 +781,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
             ),
             onPressed: () async {
+              try {
+                await _adminAlertChannel.invokeMethod('stopAlertService');
+              } catch (_) {}
               await AdminApi.instance.logout();
               widget.onLoggedOut();
             },
@@ -1116,7 +1148,35 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                               ? const Color(0xFF0F766E)
                               : const Color(0xFF6B7280),
                         ),
-                        _miniChip('Orders: ${u['total_accepted'] ?? 0}'),
+                        GestureDetector(
+                          onTap: () => _openDriverOrdersModal(
+                            id,
+                            (u['display_name'] ?? u['email'] ?? 'Driver #$id').toString(),
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: orangeAccent.withOpacity(0.14),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: orangeAccent.withOpacity(0.55)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.receipt_long_rounded, size: 11.5, color: orangeAccent),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Orders: ${u['total_accepted'] ?? 0} ↗',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: navyDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         _miniChip(
                           'Photo: ${(u['photo_status'] ?? 'none').toString().toUpperCase()}',
                           color: u['photo_status'] == 'approved'
@@ -1703,7 +1763,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 const SizedBox(width: 6),
                 _subTabBtn('💬 Support (${_tickets.length})', _controlSubTab == 6, () => setState(() => _controlSubTab = 6)),
                 const SizedBox(width: 6),
-                _subTabBtn('🔔 Push', _controlSubTab == 2, () => setState(() => _controlSubTab = 2)),
+                _subTabBtn('🔔 Alert Rules', _controlSubTab == 8, () => setState(() => _controlSubTab = 8)),
+                const SizedBox(width: 6),
+                _subTabBtn('📣 Push', _controlSubTab == 2, () => setState(() => _controlSubTab = 2)),
                 const SizedBox(width: 6),
                 _subTabBtn('📋 Orders', _controlSubTab == 3, () => setState(() => _controlSubTab = 3)),
               ],
@@ -1736,7 +1798,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                                   ? _buildReferralsView()
                                   : _controlSubTab == 7
                                       ? _buildCitiesView()
-                                      : _buildSupportTicketsView(),
+                                      : _controlSubTab == 8
+                                          ? _buildAlertRulesView()
+                                          : _buildSupportTicketsView(),
         ),
       ],
     );
@@ -1880,6 +1944,10 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 ),
               ]
             : _orders.map((o) {
+                final pickAddr = (o['pickup_address'] ?? '').toString().trim();
+                final dropAddr = (o['drop_address'] ?? '').toString().trim();
+                final subType = (o['sub_type'] ?? '').toString().trim();
+                final fareVal = o['fare'];
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(12),
@@ -1894,18 +1962,36 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                       Row(
                         children: [
                           _badgePill((o['platform'] ?? '').toString().toUpperCase(), navyDark),
+                          if (subType.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Text(subType, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF4B5563))),
+                          ],
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               (o['display_name'] ?? o['email'] ?? 'Driver').toString(),
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: navyDark),
                             ),
                           ),
-                          Text(_fmtDate(o['created_at']), style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280))),
+                          if (fareVal != null)
+                            _badgePill('₹${num.tryParse(fareVal.toString())?.toInt() ?? fareVal}', greenActive),
                         ],
                       ),
-                      const SizedBox(height: 5),
-                      Text((o['log_text'] ?? '').toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+                      const SizedBox(height: 4),
+                      Text('🕒 ${_fmtFullTime(o['accepted_at'] ?? o['created_at'])}', style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280))),
+                      if (pickAddr.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text('📍 Pickup: $pickAddr${o['pickup_km'] != null ? ' (${o['pickup_km']} km)' : ''}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: navyDark)),
+                      ],
+                      if (dropAddr.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text('🏁 Drop: $dropAddr${o['drop_km'] != null ? ' (${o['drop_km']} km)' : ''}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF374151))),
+                      ],
+                      if ((o['log_text'] ?? '').toString().isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text((o['log_text'] ?? '').toString(), style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                      ],
                     ],
                   ),
                 );
@@ -2154,17 +2240,150 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
     );
   }
 
+  Widget _buildAlertRulesView() {
+    final raw = _config['admin_alert_settings'];
+    final settings = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    bool isOn(String key, {bool def = true}) => settings.containsKey(key) ? settings[key] == true : def;
+
+    Future<void> toggleRule(String key, bool val) async {
+      final next = <String, dynamic>{
+        'new_user': isOn('new_user'),
+        'new_plan_buy': isOn('new_plan_buy'),
+        'support_ticket': isOn('support_ticket'),
+        'photo_upload': isOn('photo_upload'),
+        'order_accepted': isOn('order_accepted'),
+        'payment_attempt': isOn('payment_attempt', def: false),
+        key: val,
+      };
+      setState(() => _config['admin_alert_settings'] = next);
+      try {
+        await AdminApi.instance.updateConfig({'admin_alert_settings': next});
+        _toast('Notification rule updated live!');
+      } catch (e) {
+        _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+      children: [
+        _whiteCard(
+          title: 'Real-Time Push Alert Management',
+          icon: Icons.notifications_active_rounded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Control which driver actions send real-time push alerts to the Admin App (even in background) and Web Admin.',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('👤 New User Joined', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Alert when a new driver signs in for the first time', style: TextStyle(fontSize: 11)),
+                value: isOn('new_user'),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('new_user', v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('💳 New Plan Buy / Key Redeem', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Alert when a driver buys a plan or redeems a key', style: TextStyle(fontSize: 11)),
+                value: isOn('new_plan_buy'),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('new_plan_buy', v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('💬 Support Tickets & Replies', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Alert immediately when a driver opens or replies to a ticket', style: TextStyle(fontSize: 11)),
+                value: isOn('support_ticket'),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('support_ticket', v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('📷 Selfie / Photo Upload', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Alert when a driver submits KYC selfie for approval', style: TextStyle(fontSize: 11)),
+                value: isOn('photo_upload'),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('photo_upload', v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('🚕 Real-Time Order Accepted', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Push fare, pickup & drop details whenever a driver accepts an order', style: TextStyle(fontSize: 11)),
+                value: isOn('order_accepted'),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('order_accepted', v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('⚠️ Payment Failed / Attempt', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: navyDark)),
+                subtitle: const Text('Alert when a checkout fails on payment gateway', style: TextStyle(fontSize: 11)),
+                value: isOn('payment_attempt', def: false),
+                activeColor: orangeAccent,
+                onChanged: (v) => toggleRule('payment_attempt', v),
+              ),
+            ],
+          ),
+        ),
+        _whiteCard(
+          title: '24×7 Background Alert Service',
+          icon: Icons.battery_saver_rounded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Keep background battery unrestricted so RIDOVEXA Admin receives instant push alerts even when closed.',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+                onPressed: () async {
+                  await _syncNativeAlertService();
+                  await _adminAlertChannel.invokeMethod('requestIgnoreBatteryOptimization');
+                },
+                icon: const Icon(Icons.bolt_rounded, color: orangeAccent),
+                label: const Text('Enable 24×7 Background Push Service', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildSupportTicketsView() {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
-      children: _tickets.isEmpty
-          ? [
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('No support tickets yet.', style: TextStyle(color: Color(0xFF6B7280)))),
-              ),
-            ]
-          : _tickets.map((t) {
+      children: [
+        _SupportChannelsConfigCard(
+          config: _config,
+          onSave: (payload) async {
+            try {
+              await AdminApi.instance.updateConfig(payload);
+              _toast('Support channels updated live in Driver App!');
+              await _loadAll(silent: true);
+            } catch (e) {
+              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+            }
+          },
+        ),
+        if (_tickets.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('No support tickets yet.', style: TextStyle(color: Color(0xFF6B7280)))),
+          )
+        else
+          ..._tickets.map((t) {
               final id = int.tryParse((t['id'] ?? '').toString()) ?? 0;
               final msgs = _toMapList(t['messages']);
               final status = (t['status'] ?? 'open').toString();
@@ -2239,7 +2458,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                   ],
                 ),
               );
-            }).toList(),
+            }),
+      ],
     );
   }
 
@@ -2514,6 +2734,174 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
     ctrl.dispose();
   }
 
+  String _fmtFullTime(dynamic raw) {
+    if (raw == null) return '—';
+    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return raw.toString();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hr12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final ap = dt.hour >= 12 ? 'PM' : 'AM';
+    return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}, $hr12:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')} $ap';
+  }
+
+  Future<void> _openDriverOrdersModal(int userId, String driverName) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        List<Map<String, dynamic>> orders = [];
+        bool loaded = false;
+        bool fetching = true;
+        String? err;
+
+        return StatefulBuilder(
+          builder: (ctx, setS) {
+            Future<void> loadOrders() async {
+              setS(() {
+                fetching = true;
+                err = null;
+              });
+              try {
+                final res = await AdminApi.instance.getUserOrders(userId);
+                if (sheetCtx.mounted) {
+                  setS(() {
+                    orders = _toMapList(res['orders']);
+                    fetching = false;
+                  });
+                }
+              } catch (e) {
+                if (sheetCtx.mounted) {
+                  setS(() {
+                    err = e.toString().replaceFirst('Exception: ', '');
+                    fetching = false;
+                  });
+                }
+              }
+            }
+
+            if (!loaded) {
+              loaded = true;
+              loadOrders();
+            }
+
+            return Container(
+              height: MediaQuery.of(ctx).size.height * 0.84,
+              padding: EdgeInsets.fromLTRB(14, 14, 14, 14 + MediaQuery.of(ctx).padding.bottom),
+              decoration: const BoxDecoration(
+                color: bgCream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.receipt_long_rounded, color: orangeAccent, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Orders — $driverName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: navyDark),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                        onPressed: fetching ? null : loadOrders,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.pop(sheetCtx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: fetching && orders.isEmpty
+                        ? const Center(child: CircularProgressIndicator(color: orangeAccent))
+                        : err != null
+                            ? Center(child: Text(err!, style: const TextStyle(color: Colors.red)))
+                            : orders.isEmpty
+                                ? const Center(
+                                    child: Text(
+                                      'No orders accepted yet for this driver.',
+                                      style: TextStyle(color: Color(0xFF6B7280)),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    itemCount: orders.length,
+                                    itemBuilder: (_, idx) {
+                                      final o = orders[idx];
+                                      final plat = (o['platform'] ?? 'ORDER').toString().toUpperCase();
+                                      final sub = (o['sub_type'] ?? '').toString().trim();
+                                      final fare = o['fare'];
+                                      final fareStr = fare != null ? '₹${num.tryParse(fare.toString())?.toInt() ?? fare}' : 'Any';
+                                      final pickAddr = (o['pickup_address'] ?? '').toString().trim();
+                                      final dropAddr = (o['drop_address'] ?? '').toString().trim();
+                                      final pickKm = o['pickup_km']?.toString() ?? '';
+                                      final dropKm = o['drop_km']?.toString() ?? '';
+                                      final acceptedStr = _fmtFullTime(o['accepted_at'] ?? o['created_at']);
+
+                                      return Container(
+                                        margin: const EdgeInsets.only(bottom: 10),
+                                        padding: const EdgeInsets.all(13),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(color: const Color(0xFFE7E5DF)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                _badgePill(plat, navyDark),
+                                                if (sub.isNotEmpty) ...[
+                                                  const SizedBox(width: 6),
+                                                  Expanded(
+                                                    child: Text(
+                                                      sub,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF4B5563)),
+                                                    ),
+                                                  ),
+                                                ] else
+                                                  const Spacer(),
+                                                _badgePill(fareStr, greenActive),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text('🕒 $acceptedStr', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF6B7280))),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              '📍 Pickup: ${pickAddr.isNotEmpty ? pickAddr : "Not captured"}${pickKm.isNotEmpty ? " ($pickKm km)" : ""}',
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: navyDark),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              '🏁 Drop: ${dropAddr.isNotEmpty ? dropAddr : "Not captured"}${dropKm.isNotEmpty ? " ($dropKm km)" : ""}',
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF374151)),
+                                            ),
+                                            if ((o['log_text'] ?? '').toString().isNotEmpty) ...[
+                                              const SizedBox(height: 5),
+                                              Text(o['log_text'].toString(), style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280))),
+                                            ],
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _handleAdminNotifAction(Map<String, dynamic> alert) async {
     final aid = int.tryParse((alert['id'] ?? 0).toString()) ?? 0;
     if (aid > 0 && alert['is_read'] != true) {
@@ -2546,6 +2934,13 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
           _plansPaySubTab = 1;
         });
         await _loadAll(silent: true);
+        break;
+      case 'open_driver_orders':
+        final oidUser = int.tryParse((payload['userId'] ?? 0).toString()) ?? 0;
+        final dName = (payload['driverName'] ?? payload['userEmail'] ?? 'Driver #$oidUser').toString();
+        if (oidUser > 0) {
+          await _openDriverOrdersModal(oidUser, dName);
+        }
         break;
       default:
         await _openAdminAlertsSheet();
@@ -2588,6 +2983,17 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                             if (sheetCtx.mounted) setS(() {});
                           },
                     child: const Text('Mark All Read', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  IconButton(
+                    tooltip: 'Notification Rules',
+                    icon: const Icon(Icons.tune_rounded, color: navyDark, size: 20),
+                    onPressed: () {
+                      Navigator.pop(sheetCtx);
+                      setState(() {
+                        _navIdx = 3;
+                        _controlSubTab = 8;
+                      });
+                    },
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
@@ -2701,6 +3107,16 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                                             _handleAdminNotifAction(a);
                                           },
                                           child: const Text('View Driver', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                      ] else if (actionType == 'open_driver_orders' && userId > 0) ...[
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                                          onPressed: () {
+                                            Navigator.pop(sheetCtx);
+                                            _handleAdminNotifAction(a);
+                                          },
+                                          icon: const Icon(Icons.receipt_long_rounded, size: 15),
+                                          label: const Text('View Order Details', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                                         ),
                                       ] else if (actionType == 'open_payment') ...[
                                         ElevatedButton(
@@ -3862,6 +4278,163 @@ class _PushComposerState extends State<_PushComposer> {
           label: Text(_sending ? 'Sending...' : 'Send Actionable Notification Now', style: const TextStyle(fontWeight: FontWeight.w900)),
         ),
       ],
+    );
+  }
+}
+
+class _SupportChannelsConfigCard extends StatefulWidget {
+  final Map<String, dynamic> config;
+  final Future<void> Function(Map<String, dynamic> payload) onSave;
+  const _SupportChannelsConfigCard({required this.config, required this.onSave});
+
+  @override
+  State<_SupportChannelsConfigCard> createState() => _SupportChannelsConfigCardState();
+}
+
+class _SupportChannelsConfigCardState extends State<_SupportChannelsConfigCard> {
+  late bool _ticketOn;
+  late bool _callOn;
+  late bool _waOn;
+  late TextEditingController _phoneCtrl;
+  late TextEditingController _waCtrl;
+  late TextEditingController _prefillCtrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromConfig();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SupportChannelsConfigCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.config != widget.config) {
+      _ticketOn = widget.config['ticket_support_enabled'] != false;
+      _callOn = widget.config['call_support_enabled'] == true;
+      _waOn = widget.config['whatsapp_support_enabled'] == true;
+    }
+  }
+
+  void _syncFromConfig() {
+    _ticketOn = widget.config['ticket_support_enabled'] != false;
+    _callOn = widget.config['call_support_enabled'] == true;
+    _waOn = widget.config['whatsapp_support_enabled'] == true;
+    _phoneCtrl = TextEditingController(text: (widget.config['support_phone'] ?? '').toString());
+    _waCtrl = TextEditingController(text: (widget.config['support_whatsapp'] ?? '').toString());
+    _prefillCtrl = TextEditingController(
+      text: (widget.config['whatsapp_prefill'] ?? 'Hello RIDOVEXA Support, I need help.').toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    _waCtrl.dispose();
+    _prefillCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.headset_mic_rounded, color: orangeAccent, size: 19),
+              SizedBox(width: 7),
+              Text(
+                'Support Channels (Call / WhatsApp / Ticket)',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('🎫 Ticket Support ON / OFF', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            value: _ticketOn,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _ticketOn = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('📞 Call Me Support ON / OFF', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            value: _callOn,
+            activeColor: orangeAccent,
+            onChanged: (v) => setState(() => _callOn = v),
+          ),
+          if (_callOn)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TextField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Support Call Number (+91...)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('💬 WhatsApp Support ON / OFF', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            value: _waOn,
+            activeColor: greenActive,
+            onChanged: (v) => setState(() => _waOn = v),
+          ),
+          if (_waOn) ...[
+            TextField(
+              controller: _waCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'WhatsApp Number (with country code, e.g. 9198...)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _prefillCtrl,
+              decoration: const InputDecoration(
+                labelText: 'WhatsApp Default Message',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+            onPressed: _saving
+                ? null
+                : () async {
+                    setState(() => _saving = true);
+                    await widget.onSave({
+                      'ticket_support_enabled': _ticketOn,
+                      'call_support_enabled': _callOn,
+                      'support_phone': _phoneCtrl.text.trim(),
+                      'whatsapp_support_enabled': _waOn,
+                      'support_whatsapp': _waCtrl.text.trim(),
+                      'whatsapp_prefill': _prefillCtrl.text.trim(),
+                    });
+                    if (mounted) setState(() => _saving = false);
+                  },
+            icon: const Icon(Icons.save_rounded, color: orangeAccent, size: 17),
+            label: Text(
+              _saving ? 'Saving...' : 'Save Support Settings Live',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

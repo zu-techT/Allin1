@@ -2001,6 +2001,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   int _bottomNavIdx = 0;
   int _totalAccepted = 0;
   List<String> _logs = [];
+  List<Map<String, dynamic>> _localOrders = [];
   Timer? _pollTimer;
 
   Set<String> _selectedAppKeys = {'porter', 'rapido', 'ola', 'uber'};
@@ -2746,15 +2747,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     await prefs.reload();
     final accepted = int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
     final rawLogs = prefs.getString('activity_logs') ?? '[]';
+    final rawOrders = prefs.getString('accepted_orders') ?? '[]';
     List<String> parsedLogs = [];
+    List<Map<String, dynamic>> parsedOrders = [];
     try {
       parsedLogs = List<String>.from(jsonDecode(rawLogs));
+    } catch (_) {}
+    try {
+      final dec = jsonDecode(rawOrders);
+      if (dec is List) {
+        parsedOrders = dec.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
     } catch (_) {}
 
     if (mounted) {
       setState(() {
         _totalAccepted = accepted;
         _logs = parsedLogs;
+        _localOrders = parsedOrders;
       });
     }
   }
@@ -5275,8 +5285,119 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
+  String _formatOrderTime(dynamic raw) {
+    if (raw == null) return '—';
+    final dt = raw is int
+        ? DateTime.fromMillisecondsSinceEpoch(raw).toLocal()
+        : DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return raw.toString();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hr12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final ap = dt.hour >= 12 ? 'PM' : 'AM';
+    final min = dt.minute.toString().padLeft(2, '0');
+    final sec = dt.second.toString().padLeft(2, '0');
+    return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}, $hr12:$min:$sec $ap';
+  }
+
+  List<Map<String, dynamic>> _mergedDriverOrders() {
+    final cloud = RidovexaCloudService.instance;
+    final out = <Map<String, dynamic>>[];
+    final seen = <String>{};
+
+    void addItem(Map<String, dynamic> m) {
+      final cid = (m['clientEventId'] ?? m['client_event_id'] ?? '').toString().trim();
+      final lt = (m['logText'] ?? m['log_text'] ?? '').toString().trim();
+      final key = cid.isNotEmpty ? cid : lt;
+      if (key.isNotEmpty && !seen.add(key)) return;
+      out.add(m);
+    }
+
+    for (final o in _localOrders) {
+      addItem(o);
+    }
+    for (final o in cloud.driverOrders) {
+      addItem(o);
+    }
+    return out;
+  }
+
+  void _showOrderDetailDialog(Map<String, dynamic> o) {
+    final plat = (o['platform'] ?? 'ORDER').toString().toUpperCase();
+    final subType = (o['subType'] ?? o['sub_type'] ?? '').toString().trim();
+    final fareRaw = o['fare'];
+    final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}' : 'Any';
+    final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '').toString().trim();
+    final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '').toString().trim();
+    final pickKm = (o['pickupKm'] ?? o['pickup_km'])?.toString() ?? '';
+    final dropKm = (o['dropKm'] ?? o['drop_km'])?.toString() ?? '';
+    final timeRaw = o['acceptedAt'] ?? o['accepted_at'] ?? o['acceptedAtMs'] ?? o['created_at'];
+    final timeStr = _formatOrderTime(timeRaw);
+    final logText = (o['logText'] ?? o['log_text'] ?? '').toString().trim();
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.receipt_long_rounded, color: orangeAccent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('$plat Order Details', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark)),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _orderDetailRow('💰 Fare', fareTxt),
+            if (subType.isNotEmpty) _orderDetailRow('🛵 Mode', subType),
+            _orderDetailRow('🕒 Accepted Time', timeStr),
+            _orderDetailRow('📍 Pickup Address', pickAddr.isNotEmpty ? pickAddr : 'Not captured'),
+            if (pickKm.isNotEmpty) _orderDetailRow('📏 Pickup Distance', '$pickKm km'),
+            _orderDetailRow('🏁 Drop Address', dropAddr.isNotEmpty ? dropAddr : 'Not captured'),
+            if (dropKm.isNotEmpty) _orderDetailRow('📏 Drop Distance', '$dropKm km'),
+            if (logText.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: bgCream, borderRadius: BorderRadius.circular(8)),
+                child: Text(logText, style: const TextStyle(fontSize: 11, color: Color(0xFF4B5563))),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: navyDark, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _orderDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280))),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: navyDark)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildOrdersTab() {
+    final structuredOrders = _mergedDriverOrders();
     final acceptedLogs = _logs.where((e) => e.contains('ACCEPTED')).toList();
+    final totalShown = _totalAccepted > structuredOrders.length ? _totalAccepted : structuredOrders.length;
+
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -5299,7 +5420,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       style: const TextStyle(color: Colors.white70, fontSize: 12.2),
                     ),
                     Text(
-                      '$_totalAccepted ${AppLang.tr(_lang, 'orders_unit')}',
+                      '$totalShown ${AppLang.tr(_lang, 'orders_unit')}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 21,
@@ -5308,6 +5429,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Sync Orders',
+                onPressed: () async {
+                  await _refreshLiveStats();
+                  await RidovexaCloudService.instance.fetchMyOrders();
+                },
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
               ),
               if (_totalAccepted > 0)
                 TextButton(
@@ -5321,7 +5450,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ),
         ),
         const SizedBox(height: 12),
-        if (acceptedLogs.isEmpty)
+        if (structuredOrders.isEmpty && acceptedLogs.isEmpty)
           Container(
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
@@ -5340,6 +5469,88 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ],
             ),
           )
+        else if (structuredOrders.isNotEmpty)
+          ...structuredOrders.map((o) {
+            final plat = (o['platform'] ?? 'ORDER').toString().toUpperCase();
+            final subType = (o['subType'] ?? o['sub_type'] ?? '').toString().trim();
+            final fareRaw = o['fare'];
+            final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty
+                ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}'
+                : 'Any';
+            final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '').toString().trim();
+            final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '').toString().trim();
+            final pickKm = (o['pickupKm'] ?? o['pickup_km'])?.toString() ?? '';
+            final dropKm = (o['dropKm'] ?? o['drop_km'])?.toString() ?? '';
+            final timeStr = _formatOrderTime(o['acceptedAt'] ?? o['accepted_at'] ?? o['acceptedAtMs'] ?? o['created_at']);
+
+            return GestureDetector(
+              onTap: () => _showOrderDetailDialog(o),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE7E5DF)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: navyDark,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            plat,
+                            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                        if (subType.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            subType,
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF4B5563)),
+                          ),
+                        ],
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            fareTxt,
+                            style: const TextStyle(color: greenActive, fontWeight: FontWeight.w900, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('🕒 $timeStr', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280), fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(
+                      '📍 Pickup: ${pickAddr.isNotEmpty ? pickAddr : "Detected at accept"}${pickKm.isNotEmpty ? " ($pickKm km)" : ""}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: navyDark),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '🏁 Drop: ${dropAddr.isNotEmpty ? dropAddr : ((o['logText'] ?? o['log_text'] ?? 'Not specified').toString())}${dropKm.isNotEmpty ? " ($dropKm km)" : ""}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF374151)),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          })
         else
           ...acceptedLogs.map((item) => Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -6310,7 +6521,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Future<void> _openSupportTicketsSheet({int? highlightTicketId}) async {
     final cloud = RidovexaCloudService.instance;
-    if (!cloud.isSignedIn) {
+    if (!cloud.isSignedIn && !cloud.callSupportEnabled && !cloud.whatsappSupportEnabled) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -6338,7 +6549,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setS) {
-          if (!loaded) {
+          if (!loaded && cloud.isSignedIn && cloud.ticketSupportEnabled) {
             loaded = true;
             cloud.fetchMyTickets().then((list) {
               if (sheetCtx.mounted) setS(() => tickets = list);
@@ -6360,17 +6571,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'Help & Support Tickets',
+                        'Help & Support Center',
                         style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: navyDark),
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.refresh_rounded, color: navyDark),
-                      onPressed: () async {
-                        final list = await cloud.fetchMyTickets();
-                        if (sheetCtx.mounted) setS(() => tickets = list);
-                      },
-                    ),
+                    if (cloud.isSignedIn && cloud.ticketSupportEnabled)
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded, color: navyDark),
+                        onPressed: () async {
+                          final list = await cloud.fetchMyTickets();
+                          if (sheetCtx.mounted) setS(() => tickets = list);
+                        },
+                      ),
                     IconButton(
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () => Navigator.pop(sheetCtx),
@@ -6381,6 +6593,93 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 Expanded(
                   child: ListView(
                     children: [
+                      if (cloud.callSupportEnabled || cloud.whatsappSupportEnabled) ...[
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Instant Support',
+                                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: navyDark),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  if (cloud.callSupportEnabled)
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: navyDark,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 11),
+                                        ),
+                                        onPressed: () async {
+                                          final clean = cloud.supportPhone.replaceAll(RegExp(r'[^0-9+]'), '');
+                                          await _channel.invokeMethod('openExternalUrl', {'url': 'tel:$clean'});
+                                        },
+                                        icon: const Icon(Icons.call_rounded, size: 18, color: orangeAccent),
+                                        label: const Text('Call Me', style: TextStyle(fontWeight: FontWeight.w900)),
+                                      ),
+                                    ),
+                                  if (cloud.callSupportEnabled && cloud.whatsappSupportEnabled)
+                                    const SizedBox(width: 8),
+                                  if (cloud.whatsappSupportEnabled)
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: greenActive,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 11),
+                                        ),
+                                        onPressed: () async {
+                                          final digits = cloud.supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
+                                          final email = (cloud.remoteUser?['email'] ?? '').toString();
+                                          final baseMsg = cloud.whatsappPrefill;
+                                          final fullMsg = email.isNotEmpty ? '$baseMsg ($email)' : baseMsg;
+                                          final url = 'https://wa.me/$digits?text=${Uri.encodeComponent(fullMsg)}';
+                                          await _channel.invokeMethod('openExternalUrl', {'url': url});
+                                        },
+                                        icon: const Icon(Icons.chat_rounded, size: 18),
+                                        label: const Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.w900)),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (!cloud.ticketSupportEnabled && !cloud.callSupportEnabled && !cloud.whatsappSupportEnabled)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(
+                            child: Text(
+                              'Support channels are currently disabled by admin.',
+                              style: TextStyle(color: Color(0xFF6B7280)),
+                            ),
+                          ),
+                        ),
+                      if (cloud.ticketSupportEnabled && !cloud.isSignedIn)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: const Text(
+                            'Sign in with Google from Profile tab to submit & track support tickets.',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: navyDark),
+                          ),
+                        ),
+                      if (cloud.ticketSupportEnabled && cloud.isSignedIn) ...[
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -6624,10 +6923,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                     label: const Text('Reply', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                                   ),
                                 ),
-                              ],
-                            ),
-                          );
-                        }),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
                     ],
                   ),
                 ),

@@ -4,6 +4,7 @@ const express = require('express');
 const config = require('../config');
 const db = require('../db');
 const firebase = require('../firebase');
+const { notifyAdmin } = require('../notify');
 const { evaluateUserPlan, buildAccessStatus } = require('../access');
 const {
   signSessionToken,
@@ -156,7 +157,7 @@ router.post('/auth/google', async (req, res) => {
         fcm_token = COALESCE(NULLIF($10, ''), users.fcm_token),
         city = COALESCE(NULLIF($11, ''), users.city),
         last_active_at = NOW()
-      RETURNING *`,
+      RETURNING *, (xmax = 0) AS is_new_user`,
       [
         uid,
         email,
@@ -172,7 +173,17 @@ router.post('/auth/google', async (req, res) => {
       ]
     );
 
+    const isNewUser = upsert.rows[0]?.is_new_user === true;
     let user = await evaluateUserPlan(upsert.rows[0]);
+    if (isNewUser && user) {
+      notifyAdmin({
+        type: 'new_user',
+        title: `New Driver Joined: ${user.display_name || user.email || 'Driver'}`,
+        body: `${user.email || ''}${cleanCity ? ' • 📍 ' + cleanCity : ''}`,
+        actionType: 'open_driver',
+        actionPayload: { userId: user.id, userEmail: user.email, driverName: user.display_name, city: cleanCity },
+      }).catch(() => {});
+    }
     if (user && !user.referral_code) {
       const crypto = require('crypto');
       const code = `RDX${user.id}${crypto.randomBytes(2).toString('hex').toUpperCase().slice(0, 3)}`;
@@ -239,6 +250,136 @@ router.post('/driver/fcm-token', requireDriverAuth, async (req, res) => {
   }
 });
 
+async function insertOrderEventAndNotify(driver, ev) {
+  if (!driver || !ev) return null;
+  const logText = String(ev.logText || '').trim();
+  const platform = String(ev.platform || 'unknown').toLowerCase().slice(0, 32);
+  const action = String(ev.action || 'ACCEPTED').toUpperCase().slice(0, 24);
+  const clientEventId = String(ev.clientEventId || '').trim().slice(0, 100);
+  const pickupAddress = String(ev.pickupAddress || '').trim().slice(0, 250);
+  const dropAddress = String(ev.dropAddress || '').trim().slice(0, 250);
+  const subType = String(ev.subType || '').trim().slice(0, 64);
+  const fareVal = ev.fare != null && Number.isFinite(Number(ev.fare)) ? Number(ev.fare) : null;
+  const pickupKmVal = ev.pickupKm != null && Number.isFinite(Number(ev.pickupKm)) ? Number(ev.pickupKm) : null;
+  const dropKmVal = ev.dropKm != null && Number.isFinite(Number(ev.dropKm)) ? Number(ev.dropKm) : null;
+  const acceptedAtRaw = ev.acceptedAt ? new Date(ev.acceptedAt) : null;
+  const acceptedAt = acceptedAtRaw && !Number.isNaN(acceptedAtRaw.getTime()) ? acceptedAtRaw : new Date();
+
+  const fallbackLog =
+    logText ||
+    `${platform.toUpperCase()} ${action}${fareVal != null ? ` ₹${fareVal}` : ''}${pickupAddress ? ` | Pick: ${pickupAddress}` : ''}`;
+  if (!fallbackLog) return null;
+
+  if (clientEventId) {
+    const dupClient = await db.query(
+      `SELECT id FROM order_events WHERE user_id = $1 AND client_event_id = $2 LIMIT 1`,
+      [driver.id, clientEventId]
+    );
+    if (dupClient.rowCount > 0) return null;
+  } else {
+    const dupLog = await db.query(
+      `SELECT id FROM order_events
+       WHERE user_id = $1 AND log_text = $2 AND created_at > NOW() - INTERVAL '24 hours'
+       LIMIT 1`,
+      [driver.id, fallbackLog]
+    );
+    if (dupLog.rowCount > 0) return null;
+  }
+
+  const ins = await db.query(
+    `INSERT INTO order_events (
+       user_id, platform, action, fare, pickup_km, drop_km, sub_type,
+       pickup_address, drop_address, client_event_id, accepted_at, log_text
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     RETURNING *`,
+    [
+      driver.id,
+      platform,
+      action,
+      fareVal,
+      pickupKmVal,
+      dropKmVal,
+      subType,
+      pickupAddress,
+      dropAddress,
+      clientEventId,
+      acceptedAt,
+      fallbackLog.slice(0, 500),
+    ]
+  );
+
+  const row = ins.rows[0];
+  if (row && action === 'ACCEPTED') {
+    const drvName = driver.display_name || driver.email || `Driver #${driver.id}`;
+    const fareLabel = fareVal != null ? `₹${Math.round(fareVal)}` : 'Fare Any';
+    const routeParts = [];
+    if (pickupAddress) routeParts.push(`Pick: ${pickupAddress}`);
+    if (dropAddress) routeParts.push(`Drop: ${dropAddress}`);
+    const routeSummary = routeParts.join(' → ') || fallbackLog;
+    notifyAdmin({
+      type: 'order_accepted',
+      title: `Order Accepted (${platform.toUpperCase()} • ${fareLabel})`,
+      body: `${drvName}: ${routeSummary}`.slice(0, 220),
+      actionType: 'open_driver_orders',
+      actionPayload: {
+        userId: driver.id,
+        driverName: drvName,
+        userEmail: driver.email || '',
+        orderId: row.id,
+        platform,
+        fare: fareVal,
+        pickupAddress,
+        dropAddress,
+        pickupKm: pickupKmVal,
+        dropKm: dropKmVal,
+        acceptedAt: acceptedAt.toISOString(),
+      },
+    }).catch(() => {});
+  }
+  return row;
+}
+
+router.post('/driver/order-event', requireDriverAuth, async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const row = await insertOrderEventAndNotify(req.driver, req.body || {});
+    if (row && String(row.action).toUpperCase() === 'ACCEPTED') {
+      const total = req.body?.totalAccepted;
+      if (total != null && Number.isFinite(Number(total))) {
+        await db.query(
+          `UPDATE users SET total_accepted = GREATEST(total_accepted, $1::int), last_active_at = NOW() WHERE id = $2`,
+          [Math.max(0, Math.floor(Number(total))), req.driver.id]
+        );
+      } else {
+        await db.query(
+          `UPDATE users SET total_accepted = total_accepted + 1, last_active_at = NOW() WHERE id = $1`,
+          [req.driver.id]
+        );
+      }
+    }
+    res.json({ ok: true, inserted: Boolean(row), order: row });
+  } catch (err) {
+    res.status(500).json({ error: 'ORDER_EVENT_FAILED', message: err.message });
+  }
+});
+
+router.get('/driver/orders', requireDriverAuth, async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, orders: [] });
+    const result = await db.query(
+      `SELECT *
+       FROM order_events
+       WHERE user_id = $1 AND action = 'ACCEPTED'
+       ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC
+       LIMIT 100`,
+      [req.driver.id]
+    );
+    res.json({ ok: true, orders: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'DRIVER_ORDERS_FAILED', message: err.message });
+  }
+});
+
 router.post('/driver/sync', requireDriverAuth, async (req, res) => {
   try {
     const { vehicleId, selectedApps, lang, appVersion, totalAccepted, orderEvents, city } = req.body || {};
@@ -269,43 +410,24 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
     let inserted = 0;
     if (Array.isArray(orderEvents) && orderEvents.length > 0) {
       for (const ev of orderEvents.slice(0, 30)) {
-        const logText = String(ev.logText || '').trim();
-        const platform = String(ev.platform || 'unknown').toLowerCase().slice(0, 32);
-        const action = String(ev.action || 'ACCEPTED').toUpperCase().slice(0, 24);
-        if (!logText) continue;
-
-        const exists = await db.query(
-          `SELECT 1 FROM order_events
-           WHERE user_id = $1 AND log_text = $2 AND created_at > NOW() - INTERVAL '24 hours'
-           LIMIT 1`,
-          [req.driver.id, logText]
-        );
-        if (exists.rowCount === 0) {
-          await db.query(
-            `INSERT INTO order_events (user_id, platform, action, fare, pickup_km, drop_km, sub_type, log_text)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-            [
-              req.driver.id,
-              platform,
-              action,
-              ev.fare != null ? Number(ev.fare) : null,
-              ev.pickupKm != null ? Number(ev.pickupKm) : null,
-              ev.dropKm != null ? Number(ev.dropKm) : null,
-              String(ev.subType || '').slice(0, 64),
-              logText.slice(0, 500),
-            ]
-          );
-          inserted++;
-        }
+        const created = await insertOrderEventAndNotify(updated.rows[0] || req.driver, ev);
+        if (created) inserted++;
       }
     }
 
     const user = await evaluateUserPlan(updated.rows[0]);
-    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
+    const [remoteConfig, platformRules, todayCount, cities, myOrdersRes] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
       getTodayOrderCount(user.id),
       db.getCities(),
+      db.isDbReady()
+        ? db.query(
+            `SELECT * FROM order_events WHERE user_id = $1 AND action = 'ACCEPTED'
+             ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC LIMIT 60`,
+            [user.id]
+          )
+        : Promise.resolve({ rows: [] }),
     ]);
 
     res.json({
@@ -316,6 +438,7 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
       remoteConfig,
       platformRules,
       cities,
+      myOrders: myOrdersRes.rows || [],
     });
   } catch (err) {
     res.status(500).json({ error: 'SYNC_FAILED', message: err.message });
