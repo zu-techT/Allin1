@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
 const firebase = require('../firebase');
+const { evaluateUserPlan, buildAccessStatus } = require('../access');
 const { requireDriverAuth, requireAdminAuth } = require('../middleware/auth');
 
 const router = express.Router();
@@ -132,16 +133,12 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
       return userRow;
     });
 
-    const sanitized = db.sanitizeUser(updated);
+    const evalUser = await evaluateUserPlan(updated);
+    const sanitized = db.sanitizeUser(evalUser);
     res.json({
       ok: true,
       user: sanitized,
-      access: {
-        hasAccess:
-          sanitized.status !== 'blocked' &&
-          (!remoteConfig.require_subscription || (sanitized.plan && sanitized.plan !== 'free')),
-        reason: sanitized.plan || 'free',
-      },
+      access: buildAccessStatus(sanitized, remoteConfig),
     });
   } catch (err) {
     res.status(500).json({ error: 'ONBOARDING_FAILED', message: err.message });
@@ -168,7 +165,14 @@ router.post('/driver/reupload-photo', requireDriverAuth, async (req, res) => {
        RETURNING *`,
       [photoB64, photoUrl, req.driver.id]
     );
-    res.json({ ok: true, user: db.sanitizeUser(upd.rows[0]) });
+    const remoteConfig = await db.getRemoteConfig();
+    const evalUser = await evaluateUserPlan(upd.rows[0]);
+    const sanitized = db.sanitizeUser(evalUser);
+    res.json({
+      ok: true,
+      user: sanitized,
+      access: buildAccessStatus(sanitized, remoteConfig),
+    });
   } catch (err) {
     res.status(500).json({ error: 'PHOTO_UPLOAD_FAILED', message: err.message });
   }
@@ -262,15 +266,13 @@ router.post('/driver/redeem-key', requireDriverAuth, async (req, res) => {
     }
 
     const remoteConfig = await db.getRemoteConfig();
-    const sanitized = db.sanitizeUser(result.user);
+    const evalUser = await evaluateUserPlan(result.user);
+    const sanitized = db.sanitizeUser(evalUser);
     return res.json({
       ok: true,
       message: `${result.key.plan.toUpperCase()} (${result.key.duration_days} days) activated!`,
       user: sanitized,
-      access: {
-        hasAccess: sanitized.status !== 'blocked' && sanitized.photo_status !== 'rejected',
-        reason: sanitized.plan || 'vip',
-      },
+      access: buildAccessStatus(sanitized, remoteConfig),
       remoteConfig,
     });
   } catch (err) {

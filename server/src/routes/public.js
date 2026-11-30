@@ -4,6 +4,7 @@ const express = require('express');
 const config = require('../config');
 const db = require('../db');
 const firebase = require('../firebase');
+const { evaluateUserPlan, buildAccessStatus } = require('../access');
 const {
   signSessionToken,
   optionalDriverAuth,
@@ -11,26 +12,6 @@ const {
 } = require('../middleware/auth');
 
 const router = express.Router();
-
-async function evaluateUserPlan(user) {
-  if (!user) return null;
-  if (
-    user.plan &&
-    user.plan !== 'free' &&
-    user.plan_expires_at &&
-    new Date(user.plan_expires_at).getTime() < Date.now()
-  ) {
-    if (db.isDbReady()) {
-      const updated = await db.query(
-        `UPDATE users SET plan = 'free', plan_expires_at = NULL WHERE id = $1 RETURNING *`,
-        [user.id]
-      );
-      if (updated.rows[0]) return updated.rows[0];
-    }
-    return { ...user, plan: 'free', plan_expires_at: null };
-  }
-  return user;
-}
 
 async function getTodayOrderCount(userId) {
   if (!db.isDbReady() || !userId) return 0;
@@ -40,43 +21,6 @@ async function getTodayOrderCount(userId) {
     [userId]
   );
   return res.rows[0]?.cnt || 0;
-}
-
-function buildAccessStatus(user, remoteConfig, todayCount = 0) {
-  const limit = Number(remoteConfig.free_daily_limit || 0);
-  if (!user) {
-    return {
-      hasAccess: !remoteConfig.require_subscription,
-      reason: 'guest',
-      todayCount,
-      freeDailyLimit: limit,
-    };
-  }
-  if (user.status === 'blocked') {
-    return { hasAccess: false, reason: 'blocked', todayCount, freeDailyLimit: limit };
-  }
-  if (user.photo_status === 'rejected') {
-    return { hasAccess: false, reason: 'photo_rejected', todayCount, freeDailyLimit: limit };
-  }
-  if (!user.onboarding_completed) {
-    return { hasAccess: false, reason: 'onboarding_required', todayCount, freeDailyLimit: limit };
-  }
-  if (!remoteConfig.require_subscription) {
-    return { hasAccess: true, reason: 'free_global', todayCount, freeDailyLimit: limit };
-  }
-  if (user.plan && user.plan !== 'free') {
-    return { hasAccess: true, reason: user.plan, todayCount, freeDailyLimit: limit };
-  }
-  if (limit > 0 && todayCount < limit) {
-    return {
-      hasAccess: true,
-      reason: 'free_quota',
-      remaining: limit - todayCount,
-      todayCount,
-      freeDailyLimit: limit,
-    };
-  }
-  return { hasAccess: false, reason: 'upgrade_required', todayCount, freeDailyLimit: limit };
 }
 
 router.get('/media/user-photo/:id', async (req, res) => {

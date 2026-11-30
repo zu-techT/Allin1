@@ -990,6 +990,16 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                           label: const Text('±Days', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                           onPressed: () => _openDeltaDaysDialog(id),
                         ),
+                        if (plan != 'FREE')
+                          ActionChip(
+                            avatar: const Icon(Icons.timer_off_rounded, size: 15, color: Colors.red),
+                            label: const Text('Expire Plan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.red)),
+                            onPressed: () async {
+                              await AdminApi.instance.updateUser(id, {'plan': 'free'});
+                              _toast('Plan expired! Services locked.');
+                              await _loadAll(silent: true);
+                            },
+                          ),
                       ],
                     ),
                     const SizedBox(height: 10),

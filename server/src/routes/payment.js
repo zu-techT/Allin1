@@ -5,6 +5,8 @@ const https = require('https');
 const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
+const firebase = require('../firebase');
+const { evaluateUserPlan, buildAccessStatus } = require('../access');
 const { requireDriverAuth, requireAdminAuth } = require('../middleware/auth');
 
 const router = express.Router();
@@ -571,17 +573,14 @@ router.get('/status/:txnId', requireDriverAuth, async (req, res) => {
     }
 
     const remoteConfig = await db.getRemoteConfig();
+    const evalUser = await evaluateUserPlan(user);
+    const sanitized = db.sanitizeUser(evalUser);
     return res.json({
       ok: true,
       status: payment.status,
       payment,
-      user,
-      access: {
-        hasAccess:
-          user.status !== 'blocked' &&
-          (!remoteConfig.require_subscription || (user.plan && user.plan !== 'free')),
-        reason: user.plan || 'free',
-      },
+      user: sanitized,
+      access: buildAccessStatus(sanitized, remoteConfig),
     });
   } catch (err) {
     return res.status(500).json({ error: 'STATUS_CHECK_FAILED', message: err.message });
@@ -949,7 +948,21 @@ router.post('/admin/grant', requireAdminAuth, async (req, res) => {
       return uRes.rows[0];
     });
 
-    res.json({ ok: true, user: updatedUser });
+    if (updatedUser?.fcm_token && firebase.isFirebaseReady()) {
+      const isRevoked = updatedUser.plan === 'free';
+      firebase
+        .sendPush({
+          tokens: [updatedUser.fcm_token],
+          title: isRevoked ? 'Subscription Expired / Revoked' : `${updatedUser.plan.toUpperCase()} Plan Activated`,
+          body: isRevoked
+            ? 'Your plan has ended. Activate a plan or key to continue using auto-accept services.'
+            : 'Your RIDOVEXA subscription has been updated by admin.',
+          data: { type: 'plan_updated' },
+        })
+        .catch(() => {});
+    }
+
+    res.json({ ok: true, user: db.sanitizeUser(updatedUser) });
   } catch (err) {
     res.status(500).json({ error: 'GRANT_FAILED', message: err.message });
   }

@@ -4,6 +4,7 @@ const express = require('express');
 const config = require('../config');
 const db = require('../db');
 const firebase = require('../firebase');
+const { expireStalePlans, evaluateUserPlan } = require('../access');
 const {
   signSessionToken,
   safeEqual,
@@ -65,6 +66,8 @@ router.get('/overview', async (_req, res) => {
         recentOrders: [],
       });
     }
+
+    await expireStalePlans();
 
     const [
       userCounts,
@@ -136,6 +139,7 @@ router.get('/overview', async (_req, res) => {
 router.get('/users', async (req, res) => {
   try {
     if (!db.isDbReady()) return res.json({ users: [] });
+    await expireStalePlans();
     const q = String(req.query.q || '').trim().toLowerCase();
     const status = String(req.query.status || '').trim();
     const plan = String(req.query.plan || '').trim();
@@ -224,9 +228,12 @@ router.patch('/users/:id', async (req, res) => {
     if (planExpiresDeltaDays !== undefined) {
       const delta = Math.trunc(Number(planExpiresDeltaDays));
       if (Number.isFinite(delta) && delta !== 0) {
+        if (!plan && delta > 0) {
+          updates.push(`plan = CASE WHEN plan = 'free' THEN 'trial' ELSE plan END`);
+        }
         params.push(delta);
         updates.push(
-          `plan_expires_at = COALESCE(plan_expires_at, NOW()) + ($${params.length}::int * INTERVAL '1 day')`
+          `plan_expires_at = (CASE WHEN plan_expires_at IS NOT NULL AND plan_expires_at > NOW() THEN plan_expires_at ELSE NOW() END) + ($${params.length}::int * INTERVAL '1 day')`
         );
       }
     }
@@ -256,21 +263,47 @@ router.patch('/users/:id', async (req, res) => {
       `UPDATE users SET ${updates.join(', ')} WHERE id = $${params.length} RETURNING *`,
       params
     );
-    const updatedUser = result.rows[0];
+    let updatedUser = result.rows[0];
     if (!updatedUser) {
       return res.status(404).json({ error: 'USER_NOT_FOUND' });
     }
 
-    // Notify driver via FCM if photo was rejected
-    if (photoStatus === 'rejected' && updatedUser.fcm_token && firebase.isFirebaseReady()) {
-      firebase
-        .sendPush({
-          tokens: [updatedUser.fcm_token],
-          title: 'Real Human Photo Required',
-          body: updatedUser.photo_reject_reason || 'Please upload a real human selfie to unlock your account.',
-          data: { type: 'photo_rejected' },
-        })
-        .catch(() => {});
+    // Immediately downgrade to free if plan_expires_at fell into the past
+    updatedUser = await evaluateUserPlan(updatedUser);
+
+    // Notify driver via FCM on important account/plan/photo changes
+    if (updatedUser.fcm_token && firebase.isFirebaseReady()) {
+      if (photoStatus === 'rejected') {
+        firebase
+          .sendPush({
+            tokens: [updatedUser.fcm_token],
+            title: 'Real Human Photo Required',
+            body: updatedUser.photo_reject_reason || 'Please upload a real human selfie to unlock your account.',
+            data: { type: 'photo_rejected' },
+          })
+          .catch(() => {});
+      } else if (plan !== undefined || planExpiresDeltaDays !== undefined || status !== undefined) {
+        const title =
+          status === 'blocked'
+            ? 'Account Suspended'
+            : updatedUser.plan === 'free'
+            ? 'Plan Expired / Revoked'
+            : `${String(updatedUser.plan).toUpperCase()} Plan Updated`;
+        const body =
+          status === 'blocked'
+            ? 'Your RIDOVEXA account has been suspended by admin.'
+            : updatedUser.plan === 'free'
+            ? 'Your plan is now inactive. Activate a plan or key to use RIDOVEXA services.'
+            : 'Your subscription validity has been updated by admin.';
+        firebase
+          .sendPush({
+            tokens: [updatedUser.fcm_token],
+            title,
+            body,
+            data: { type: 'plan_updated' },
+          })
+          .catch(() => {});
+      }
     }
 
     res.json({ ok: true, user: db.sanitizeUser(updatedUser) });

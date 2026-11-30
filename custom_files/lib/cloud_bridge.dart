@@ -65,13 +65,14 @@ class RidovexaCloudService {
     return (diff / 24).ceil();
   }
 
-  bool get requireSubscription => remoteConfig?['require_subscription'] == true;
+  bool get requireSubscription =>
+      remoteConfig == null ? true : remoteConfig?['require_subscription'] != false;
 
   int get todayAcceptedCount =>
       int.tryParse((accessInfo?['todayCount'] ?? '0').toString()) ?? 0;
 
   int get freeDailyLimit =>
-      int.tryParse((accessInfo?['freeDailyLimit'] ?? remoteConfig?['free_daily_limit'] ?? '50').toString()) ?? 50;
+      int.tryParse((accessInfo?['freeDailyLimit'] ?? remoteConfig?['free_daily_limit'] ?? '0').toString()) ?? 0;
 
   bool get isMaintenanceMode => remoteConfig?['maintenance_mode'] == true;
 
@@ -100,17 +101,25 @@ class RidovexaCloudService {
   int get referralCount =>
       int.tryParse((remoteUser?['referral_count'] ?? '0').toString()) ?? 0;
 
+  bool get _rawServerAccessBlocked =>
+      accessInfo != null && accessInfo?['hasAccess'] == false;
+
+  bool get isPlanExpiredLocally {
+    final exp = planExpiresAt;
+    return exp != null && !exp.isAfter(DateTime.now());
+  }
+
   bool get canUseAutoAccept {
     if (isUserBlocked || isPhotoRejected || needsOnboarding) return false;
     if (requireSubscription) {
       if (!isSignedIn) return false;
-      return userPlan != 'free' && !isSubscriptionLocked;
+      if (userPlan == 'free' || isPlanExpiredLocally) return false;
+      return !_rawServerAccessBlocked;
     }
-    return !isSubscriptionLocked;
+    return !_rawServerAccessBlocked;
   }
 
-  bool get isSubscriptionLocked =>
-      accessInfo != null && accessInfo?['hasAccess'] == false && !isUserBlocked;
+  bool get isSubscriptionLocked => !canUseAutoAccept && !isUserBlocked;
 
   String get apkDownloadUrl => (remoteConfig?['apk_download_url'] ?? '').toString().trim();
 
@@ -192,6 +201,10 @@ class RidovexaCloudService {
       if (rawCfg != null && rawCfg.isNotEmpty) {
         remoteConfig = Map<String, dynamic>.from(jsonDecode(rawCfg));
       }
+      final rawAccess = prefs.getString('access_info_json');
+      if (rawAccess != null && rawAccess.isNotEmpty) {
+        accessInfo = Map<String, dynamic>.from(jsonDecode(rawAccess));
+      }
       final rawNotifs = prefs.getString('notifications_json');
       if (rawNotifs != null && rawNotifs.isNotEmpty) {
         final decoded = jsonDecode(rawNotifs);
@@ -221,8 +234,30 @@ class RidovexaCloudService {
       }
     } catch (_) {}
 
+    await _syncSubscriptionPrefs(prefs);
     await _initFirebase();
     await refreshBootstrap();
+  }
+
+  Future<void> _syncSubscriptionPrefs(SharedPreferences prefs) async {
+    final allowed = canUseAutoAccept;
+    await prefs.setBool('remote_subscription_blocked', !allowed);
+    await prefs.setBool('remote_require_subscription', requireSubscription);
+    await prefs.setString(
+      'remote_user_plan',
+      isPlanExpiredLocally ? 'free' : userPlan,
+    );
+    await prefs.setString(
+      'remote_plan_expires_at_ms',
+      (isPlanExpiredLocally ? 0 : (planExpiresAt?.millisecondsSinceEpoch ?? 0)).toString(),
+    );
+    if (!allowed) {
+      for (final key in const ['porter', 'rapido', 'ola', 'uber']) {
+        if (prefs.getBool('${key}_enabled') == true) {
+          await prefs.setBool('${key}_enabled', false);
+        }
+      }
+    }
   }
 
   Future<void> _initFirebase() async {
@@ -355,13 +390,7 @@ class RidovexaCloudService {
 
     if (bundle['access'] is Map) {
       accessInfo = Map<String, dynamic>.from(bundle['access']);
-      final blocked = accessInfo?['hasAccess'] == false;
-      await prefs.setBool('remote_subscription_blocked', blocked);
-    } else if (bundle['subscriptionBlocked'] != null) {
-      await prefs.setBool(
-        'remote_subscription_blocked',
-        bundle['subscriptionBlocked'] == true,
-      );
+      await prefs.setString('access_info_json', jsonEncode(accessInfo));
     }
 
     if (bundle['platformRules'] is List) {
@@ -390,6 +419,8 @@ class RidovexaCloudService {
           .toList();
       await prefs.setString('subscription_plans_json', jsonEncode(subscriptionPlans));
     }
+
+    await _syncSubscriptionPrefs(prefs);
   }
 
   Future<Map<String, dynamic>> signInWithGoogle() async {
@@ -464,6 +495,11 @@ class RidovexaCloudService {
     }
   }
 
+  Future<void> enforceSubscriptionPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _syncSubscriptionPrefs(prefs);
+  }
+
   Future<void> signOut() async {
     try {
       await GoogleSignIn().signOut();
@@ -474,10 +510,11 @@ class RidovexaCloudService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('backend_jwt');
     await prefs.remove('remote_user_json');
-    await prefs.setBool('remote_subscription_blocked', false);
+    await prefs.remove('access_info_json');
     backendJwt = null;
     remoteUser = null;
     accessInfo = null;
+    await _syncSubscriptionPrefs(prefs);
     onStateChanged?.call();
   }
 

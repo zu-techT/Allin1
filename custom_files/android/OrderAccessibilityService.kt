@@ -35,7 +35,15 @@ class OrderAccessibilityService : AccessibilityService() {
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         if (prefs.getBoolean("flutter.remote_maintenance_mode", false)) return
-        if (prefs.getBoolean("flutter.remote_subscription_blocked", false)) return
+        if (prefs.getBoolean("flutter.remote_subscription_blocked", true)) return
+
+        val requireSub = prefs.getBoolean("flutter.remote_require_subscription", true)
+        if (requireSub) {
+            val userPlan = prefs.getString("flutter.remote_user_plan", "free") ?: "free"
+            val expMs = prefs.getString("flutter.remote_plan_expires_at_ms", "0")?.toLongOrNull() ?: 0L
+            if (userPlan == "free" || userPlan.isEmpty()) return
+            if (expMs > 0L && System.currentTimeMillis() > expMs) return
+        }
 
         val appKey = resolveEnabledAppKey(pkg, prefs) ?: return
         val remoteRule = getRemoteRuleFor(prefs, appKey)

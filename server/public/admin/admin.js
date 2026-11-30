@@ -284,6 +284,11 @@
                         <button class="btn btn-sm btn-green" data-approve-photo="${u.id}">📷 Approve</button>
                         <button class="btn btn-sm btn-red" data-reject-photo="${u.id}">⚠️ Real Photo</button>
                         <button class="btn btn-sm btn-dark" data-delta-days="${u.id}">⏱ ±Days</button>
+                        ${
+                          u.plan !== 'free'
+                            ? `<button class="btn btn-sm btn-red" data-expire-plan="${u.id}">⛔ Expire</button>`
+                            : ''
+                        }
                         <button class="btn btn-sm ${u.status === 'active' ? 'btn-red' : 'btn-green'}" data-toggle-block="${u.id}" data-cur="${u.status}">
                           ${u.status === 'active' ? 'Block' : 'Unblock'}
                         </button>
@@ -381,6 +386,18 @@
               body: JSON.stringify({ planExpiresDeltaDays: delta }),
             });
             showToast(`Validity adjusted by ${delta > 0 ? '+' : ''}${delta} days!`);
+            loadAll();
+          };
+        });
+
+        document.querySelectorAll('[data-expire-plan]').forEach((btn) => {
+          btn.onclick = async () => {
+            if (!confirm('Expire/Revoke this driver’s active plan immediately?')) return;
+            await api(`/api/admin/users/${btn.dataset.expirePlan}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ plan: 'free' }),
+            });
+            showToast('Driver plan expired/revoked! Services locked.');
             loadAll();
           };
         });

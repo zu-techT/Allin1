@@ -2069,6 +2069,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     RidovexaCloudService.instance.onStateChanged = () {
       if (!mounted) return;
+      _enforceSubscriptionGate();
       setState(() {});
       _maybeShowUpdateDialog();
     };
@@ -2090,14 +2091,31 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _refreshLiveStats();
       _checkSystemPermissions();
+      _enforceSubscriptionGate();
       _pollTick++;
       if (_pollTick % 10 == 0) {
         RidovexaCloudService.instance.syncStatsToBackend();
       }
-      if (_pollTick % 30 == 0) {
+      if (_pollTick % 15 == 0) {
         RidovexaCloudService.instance.refreshBootstrap();
       }
     });
+  }
+
+  void _enforceSubscriptionGate() {
+    final cloud = RidovexaCloudService.instance;
+    if (cloud.canUseAutoAccept) return;
+    bool changed = false;
+    for (final p in _allPlatforms) {
+      if (p.enabled) {
+        p.enabled = false;
+        changed = true;
+      }
+    }
+    cloud.enforceSubscriptionPrefs();
+    if (changed && mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -2650,6 +2668,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
     await _syncSubCounts(prefs);
     await _refreshLiveStats();
+    _enforceSubscriptionGate();
   }
 
   Future<void> _syncSubCounts(SharedPreferences prefs) async {
@@ -3804,10 +3823,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             ),
           ),
         ],
-        if (cloud.isSubscriptionLocked) ...[
+        if (!cloud.canUseAutoAccept) ...[
           const SizedBox(height: 8),
           GestureDetector(
-            onTap: _showSubscriptionPlansSheet,
+            onTap: () {
+              if (!cloud.isSignedIn) {
+                setState(() => _bottomNavIdx = 3);
+              } else {
+                _showSubscriptionPlansSheet();
+              }
+            },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
@@ -3817,27 +3842,30 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.workspace_premium_rounded, color: orangeAccent, size: 22),
+                  const Icon(Icons.lock_rounded, color: orangeAccent, size: 21),
                   const SizedBox(width: 9),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Free limit reached or subscription required — Tap to unlock with UPI',
-                      style: TextStyle(
-                        fontSize: 11.8,
+                      !cloud.isSignedIn
+                          ? 'Sign in with Google & activate a plan to unlock toggles'
+                          : 'No active plan or plan expired — All toggles locked. Activate Plan or Key',
+                      style: const TextStyle(
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: navyDark,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: orangeAccent,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Text(
-                      'Upgrade',
-                      style: TextStyle(
+                    child: Text(
+                      !cloud.isSignedIn ? 'Sign In' : 'Activate',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
@@ -3862,8 +3890,26 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildAccessibilityNavyCard() {
+    final cloud = RidovexaCloudService.instance;
+    final hasPlan = cloud.canUseAutoAccept;
+    final badgeColor = !hasPlan
+        ? orangeAccent
+        : (_accessibilityEnabled ? greenActive : const Color(0xFFD9383A));
+    final badgeBorder = !hasPlan
+        ? const Color(0xFFFFD180)
+        : (_accessibilityEnabled ? const Color(0xFF81E07A) : const Color(0xFFFF8A80));
+    final badgeText = !hasPlan
+        ? 'LOCKED'
+        : (_accessibilityEnabled ? AppLang.tr(_lang, 'active_badge') : AppLang.tr(_lang, 'enable_badge'));
+
     return GestureDetector(
-      onTap: () => _channel.invokeMethod('openAccessibilitySettings'),
+      onTap: () {
+        if (!hasPlan) {
+          _promptPlanRequired('Activate a plan first to use Auto Accept Accessibility Service.');
+          return;
+        }
+        _channel.invokeMethod('openAccessibilitySettings');
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
@@ -3911,9 +3957,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     ),
                   ),
                   Text(
-                    _accessibilityEnabled
-                        ? AppLang.tr(_lang, 'acc_active_sub')
-                        : AppLang.tr(_lang, 'acc_inactive_sub'),
+                    !hasPlan
+                        ? 'Plan inactive/expired — Auto Accept service paused'
+                        : (_accessibilityEnabled
+                            ? AppLang.tr(_lang, 'acc_active_sub')
+                            : AppLang.tr(_lang, 'acc_inactive_sub')),
                     style: const TextStyle(
                       color: Colors.white70,
                       fontSize: 10.5,
@@ -3926,12 +3974,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
               decoration: BoxDecoration(
-                color: _accessibilityEnabled ? greenActive : const Color(0xFFD9383A),
+                color: badgeColor,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _accessibilityEnabled
-                      ? const Color(0xFF81E07A)
-                      : const Color(0xFFFF8A80),
+                  color: badgeBorder,
                   width: 1.2,
                 ),
               ),
@@ -3939,15 +3985,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    _accessibilityEnabled ? Icons.check_circle : Icons.error_outline,
+                    !hasPlan
+                        ? Icons.lock_rounded
+                        : (_accessibilityEnabled ? Icons.check_circle : Icons.error_outline),
                     color: Colors.white,
                     size: 14,
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    _accessibilityEnabled
-                        ? AppLang.tr(_lang, 'active_badge')
-                        : AppLang.tr(_lang, 'enable_badge'),
+                    badgeText,
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
@@ -4094,7 +4140,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 borderRadius: BorderRadius.circular(13),
                 child: Stack(
                   children: [
-                    if (p.enabled)
+                    if (RidovexaCloudService.instance.canUseAutoAccept && p.enabled)
                       Positioned(
                         top: 6,
                         right: 6,
@@ -4511,8 +4557,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: p.minFareEnabled,
-                        onChanged: (val) {
+                        value: RidovexaCloudService.instance.canUseAutoAccept && p.minFareEnabled,
+                        onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() {
                             p.minFareEnabled = val;
                             if (val && p.keyName == 'porter' && p.dropLocEnabled) {
@@ -4520,11 +4566,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                             }
                           });
                           _savePlatform(p);
-                        },
+                        }),
                       ),
                     ],
                   ),
-                  if (p.minFareEnabled) ...[
+                  if (RidovexaCloudService.instance.canUseAutoAccept && p.minFareEnabled) ...[
                     const SizedBox(height: 7),
                     Row(
                       children: [
@@ -4654,15 +4700,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: p.pickupEnabled,
-                        onChanged: (val) {
+                        value: RidovexaCloudService.instance.canUseAutoAccept && p.pickupEnabled,
+                        onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() => p.pickupEnabled = val);
                           _savePlatform(p);
-                        },
+                        }),
                       ),
                     ],
                   ),
-                  if (p.pickupEnabled) ...[
+                  if (RidovexaCloudService.instance.canUseAutoAccept && p.pickupEnabled) ...[
                     const SizedBox(height: 6),
                     _RangeSliderWithBubble(
                       value: p.maxPickupKm,
@@ -4721,15 +4767,15 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ),
                       _CustomPillSwitch(
-                        value: p.dropRangeEnabled,
-                        onChanged: (val) {
+                        value: RidovexaCloudService.instance.canUseAutoAccept && p.dropRangeEnabled,
+                        onChanged: (val) => _handleGuardedSwitch(val, () {
                           setState(() => p.dropRangeEnabled = val);
                           _savePlatform(p);
-                        },
+                        }),
                       ),
                     ],
                   ),
-                  if (p.dropRangeEnabled) ...[
+                  if (RidovexaCloudService.instance.canUseAutoAccept && p.dropRangeEnabled) ...[
                     const SizedBox(height: 6),
                     _RangeSliderWithBubble(
                       value: p.maxDropKm,
@@ -4786,11 +4832,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ),
                     ),
                     _CustomPillSwitch(
-                      value: p.subFilters[i].enabled,
-                      onChanged: (val) {
+                      value: RidovexaCloudService.instance.canUseAutoAccept && p.subFilters[i].enabled,
+                      onChanged: (val) => _handleGuardedSwitch(val, () {
                         setState(() => p.subFilters[i].enabled = val);
                         _savePlatform(p);
-                      },
+                      }),
                     ),
                   ],
                 ),
@@ -4838,8 +4884,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           ),
                         ),
                         _CustomPillSwitch(
-                          value: p.dropLocEnabled,
-                          onChanged: (val) {
+                          value: RidovexaCloudService.instance.canUseAutoAccept && p.dropLocEnabled,
+                          onChanged: (val) => _handleGuardedSwitch(val, () {
                             setState(() {
                               p.dropLocEnabled = val;
                               if (val) {
@@ -4857,7 +4903,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                 ),
                               );
                             }
-                          },
+                          }),
                         ),
                         const SizedBox(width: 2),
                         const Icon(
@@ -4867,7 +4913,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                         ),
                       ],
                     ),
-                    if (p.dropLocEnabled) ...[
+                    if (RidovexaCloudService.instance.canUseAutoAccept && p.dropLocEnabled) ...[
                       const SizedBox(height: 8),
                       Padding(
                         padding: const EdgeInsets.only(right: 4),
@@ -5451,7 +5497,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   Widget _buildCloudAccountCard() {
     final cloud = RidovexaCloudService.instance;
     final user = cloud.remoteUser;
-    final plan = (user?['plan'] ?? 'free').toString().toUpperCase();
+    final effectivePlan = (cloud.isPlanExpiredLocally || cloud.userPlan == 'free')
+        ? 'FREE'
+        : cloud.userPlan.toUpperCase();
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -5517,9 +5565,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    cloud.planExpiresAt != null && cloud.userPlan != 'free'
-                        ? '${user['email'] ?? ''} • $plan (${cloud.planRemainingDays}d left)'
-                        : '${user['email'] ?? ''} • Plan: $plan',
+                    cloud.planExpiresAt != null && !cloud.isPlanExpiredLocally && cloud.userPlan != 'free'
+                        ? '${user['email'] ?? ''} • $effectivePlan (${cloud.planRemainingDays}d left)'
+                        : '${user['email'] ?? ''} • Plan: $effectivePlan',
                     style: const TextStyle(fontSize: 11),
                   ),
                   if ((user['mobile'] ?? '').toString().isNotEmpty || (user['photo_status'] ?? '') != 'none')
@@ -5573,7 +5621,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 ),
               ),
             ),
-          if (cloud.isSubscriptionLocked) ...[
+          if (!cloud.canUseAutoAccept) ...[
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
@@ -5582,9 +5630,11 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 color: const Color(0xFFFFF3E0),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Text(
-                'Daily free quota reached or subscription needed. Upgrade instantly below via UPI.',
-                style: TextStyle(
+              child: Text(
+                !cloud.isSignedIn
+                    ? 'Please sign in with Google and activate a plan to use auto-accept services.'
+                    : 'No active plan or plan expired — Upgrade with UPI or redeem an activation key.',
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFFE65100),
@@ -5605,9 +5655,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
               onPressed: _showSubscriptionPlansSheet,
               icon: const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 19),
               label: Text(
-                cloud.userPlan == 'free'
+                (cloud.userPlan == 'free' || cloud.isPlanExpiredLocally)
                     ? 'Upgrade Plan with UPI ⚡'
-                    : 'Manage / Extend $plan (${cloud.planRemainingDays}d left)',
+                    : 'Manage / Extend $effectivePlan (${cloud.planRemainingDays}d left)',
                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.8),
               ),
             ),
@@ -5732,38 +5782,48 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     );
   }
 
-  void _handlePlatformToggle(
-    PlatformConfig p,
-    bool val, {
-    VoidCallback? onModalRefresh,
-  }) {
+  bool _promptPlanRequired([String? customMsg]) {
     final cloud = RidovexaCloudService.instance;
-    if (val && !cloud.canUseAutoAccept) {
-      if (!cloud.isSignedIn) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              backgroundColor: navyDark,
-              behavior: SnackBarBehavior.floating,
-              content: Text('Please sign in with Google & activate a plan to use Auto Accept.'),
-            ),
-          );
-        setState(() => _bottomNavIdx = 3);
-        return;
-      }
+    if (cloud.canUseAutoAccept) return false;
+    if (!cloud.isSignedIn) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
             backgroundColor: navyDark,
             behavior: SnackBarBehavior.floating,
-            content: Text('Active subscription plan or activation key required to turn ON services.'),
+            content: Text('Please sign in with Google & activate a plan to use services.'),
           ),
         );
-      _showSubscriptionPlansSheet();
-      return;
+      setState(() => _bottomNavIdx = 3);
+      return true;
     }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: navyDark,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            customMsg ?? 'Active subscription plan or activation key required to turn ON services.',
+          ),
+        ),
+      );
+    _showSubscriptionPlansSheet();
+    return true;
+  }
+
+  void _handleGuardedSwitch(bool val, VoidCallback onAllowed) {
+    if (val && _promptPlanRequired()) return;
+    onAllowed();
+  }
+
+  void _handlePlatformToggle(
+    PlatformConfig p,
+    bool val, {
+    VoidCallback? onModalRefresh,
+  }) {
+    if (val && _promptPlanRequired()) return;
     setState(() => p.enabled = val);
     onModalRefresh?.call();
     _savePlatform(p);
@@ -6037,8 +6097,10 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                     },
                   ];
 
-            final currentPlan = cloud.userPlan.toUpperCase();
-            final exp = cloud.planExpiresAt;
+            final currentPlan = (cloud.isPlanExpiredLocally || cloud.userPlan == 'free')
+                ? 'FREE'
+                : cloud.userPlan.toUpperCase();
+            final exp = cloud.isPlanExpiredLocally ? null : cloud.planExpiresAt;
 
             Future<void> startCheckout(Map<String, dynamic> planObj) async {
               final planCode = (planObj['code'] ?? '').toString();
@@ -6181,10 +6243,12 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                                     Text(
                                       !cloud.isSignedIn
                                           ? 'Sign in with Google to link your subscription'
-                                          : exp != null && cloud.userPlan != 'free'
+                                          : exp != null && currentPlan != 'FREE'
                                               ? 'Active until ${_formatDateShort(exp)} (${cloud.planRemainingDays} days left)'
                                               : cloud.requireSubscription
-                                                  ? 'Today Free Usage: ${cloud.todayAcceptedCount}/${cloud.freeDailyLimit} orders'
+                                                  ? (cloud.freeDailyLimit > 0
+                                                      ? 'Today Free Usage: ${cloud.todayAcceptedCount}/${cloud.freeDailyLimit} orders'
+                                                      : 'Plan inactive/expired — Purchase below or redeem key')
                                                   : 'All features active on ${cloud.remoteUser?['email'] ?? 'Account'}',
                                       style: const TextStyle(color: Colors.white70, fontSize: 11.5),
                                     ),
