@@ -219,24 +219,163 @@ class OrderAccessibilityService : AccessibilityService() {
             if (appNodes.isEmpty()) continue
             appNodes.sortWith(compareBy({ it.bounds.top }, { it.bounds.left }))
 
-            if (candidateAppKey == "porter" && isPorterActiveTripVisible(appNodes)) {
+            if (candidateAppKey == "porter") {
+                if (isPorterActiveTripVisible(appNodes)) continue
+                val foundAccept = findAcceptNode(appNodes, candidateAppKey, remoteRule, screenH)
+                if (foundAccept != null) {
+                    processMatchedOrderScreen(
+                        prefs = prefs,
+                        appKey = candidateAppKey,
+                        remoteRule = remoteRule,
+                        allNodes = appNodes,
+                        acceptNode = foundAccept,
+                        screenW = screenW,
+                        screenH = screenH
+                    )
+                    return
+                }
+            } else {
+                val tapCandidates = findGeneralAcceptCandidates(appNodes, candidateAppKey, remoteRule, screenH)
+                if (tapCandidates.isNotEmpty()) {
+                    if (evaluateGeneralCandidates(
+                            prefs = prefs,
+                            appKey = candidateAppKey,
+                            remoteRule = remoteRule,
+                            allNodes = appNodes,
+                            candidates = tapCandidates,
+                            screenW = screenW,
+                            screenH = screenH
+                        )
+                    ) {
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    private fun evaluateGeneralCandidates(
+        prefs: SharedPreferences,
+        appKey: String,
+        remoteRule: JSONObject?,
+        allNodes: List<NodeItem>,
+        candidates: List<NodeItem>,
+        screenW: Int,
+        screenH: Int
+    ): Boolean {
+        val cooldownMs = (remoteRule?.optLong("cooldown_ms", 2500L) ?: 2500L).coerceAtLeast(1000L)
+        val now = System.currentTimeMillis()
+        if (now - lastActionTimestamp < cooldownMs) return false
+
+        val vehicleType = prefs.getString("flutter.selected_vehicle", "2w") ?: "2w"
+        val displayTitle = appKey.uppercase(Locale.getDefault())
+
+        val minFareEnabled = prefs.getBoolean("flutter.${appKey}_min_fare_enabled", true)
+        val minFare = prefs.getString("flutter.${appKey}_min_fare", "50")?.toDoubleOrNull() ?: 50.0
+        val pickupRangeEnabled = prefs.getBoolean("flutter.${appKey}_pickup_enabled", false)
+        val maxPickupKm = prefs.getString("flutter.${appKey}_max_pickup", "3.0")?.toDoubleOrNull() ?: 3.0
+        val dropRangeEnabled = prefs.getBoolean("flutter.${appKey}_drop_range_enabled", false)
+        val maxDropKm = prefs.getString("flutter.${appKey}_max_drop", "15.0")?.toDoubleOrNull() ?: 15.0
+        val subCount = prefs.getString("flutter.${appKey}_sub_count", "0")?.toIntOrNull() ?: 0
+        val mode = remoteRule?.optString("accept_mode", "")?.lowercase(Locale.getDefault()).orEmpty()
+        val useSwipe = mode == "swipe"
+
+        var lastSkipReason: String? = null
+
+        for (idx in candidates.indices) {
+            val acceptNode = candidates[idx]
+            val sameWin = allNodes.filter { it.windowId == acceptNode.windowId }
+            val pool = if (sameWin.size >= 3) sameWin else allNodes
+
+            // Isolate ONLY this order card's vertical slice so Card 1 & Card 2 never mix
+            val sliceTop = if (idx == 0) {
+                (screenH * 0.03).toInt()
+            } else {
+                candidates[idx - 1].bounds.bottom + dpToPx(2)
+            }
+            val cardNodes = pool.filter {
+                it.bounds.top >= sliceTop &&
+                    it.bounds.bottom <= acceptNode.bounds.top + dpToPx(10) &&
+                    it != acceptNode
+            }.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+
+            val evalNodes = cardNodes.ifEmpty { pool.filter { it.bounds.bottom <= acceptNode.bounds.top + dpToPx(12) } }
+
+            val fareMatch = extractGeneralFare(evalNodes, acceptNode, screenW, screenH, isFirstCard = (idx == 0))
+            val fare = fareMatch?.amount
+
+            val locSplit = extractPorterLocations(evalNodes, acceptNode, fareMatch?.bottomY ?: sliceTop)
+            val fallbackDistances = extractDistancesKm(evalNodes)
+            val pickupKm = locSplit.pickupKm ?: fallbackDistances.getOrNull(0)
+            val dropKm = locSplit.dropKm ?: fallbackDistances.getOrNull(1)
+
+            if (pickupRangeEnabled && pickupKm != null && pickupKm > maxPickupKm) {
+                lastSkipReason = "$displayTitle SKIP: Pickup ${pickupKm}km > ${maxPickupKm}km"
                 continue
             }
 
-            val foundAccept = findAcceptNode(appNodes, candidateAppKey, remoteRule, screenH)
-            if (foundAccept != null) {
-                processMatchedOrderScreen(
-                    prefs = prefs,
-                    appKey = candidateAppKey,
-                    remoteRule = remoteRule,
-                    allNodes = appNodes,
-                    acceptNode = foundAccept,
-                    screenW = screenW,
-                    screenH = screenH
-                )
-                return
+            if (dropRangeEnabled && dropKm != null && dropKm > maxDropKm) {
+                lastSkipReason = "$displayTitle SKIP: Drop ${dropKm}km > ${maxDropKm}km"
+                continue
             }
+
+            var matchedSubLabel = ""
+            if (subCount > 0) {
+                val subStates = BooleanArray(subCount) { sIdx ->
+                    prefs.getBoolean("flutter.${appKey}_sub_$sIdx", true)
+                }
+                if (subStates.none { it }) {
+                    logOnce(prefs, "$displayTitle SKIP: Koi bhi service mode ON nahi hai")
+                    return false
+                }
+                val cardLower = evalNodes.joinToString(" | ") { it.text }.lowercase(Locale.getDefault())
+                val detectedSub = detectSubCategory(appKey, vehicleType, cardLower, subCount)
+                if (detectedSub.index in 0 until subCount && !subStates[detectedSub.index]) {
+                    lastSkipReason = "$displayTitle SKIP: ${detectedSub.label} OFF hai"
+                    continue
+                }
+                matchedSubLabel = "${detectedSub.label} | "
+            }
+
+            if (minFareEnabled) {
+                if (fare == null) {
+                    lastSkipReason = "$displayTitle WAIT: Fare detect nahi ho paya"
+                    continue
+                }
+                if (fare < minFare) {
+                    lastSkipReason = "$displayTitle SKIP: Fare ₹${fare.toInt()} < ₹${minFare.toInt()}"
+                    continue
+                }
+            }
+
+            val (fallbackPick, fallbackDrop) = extractOrderAddresses(evalNodes)
+            val pickupAddr = locSplit.cleanPickup.ifEmpty { fallbackPick }
+            val dropAddr = locSplit.cleanDrop.ifEmpty { fallbackDrop }
+
+            lastActionTimestamp = now
+            executeAcceptAndRecord(
+                prefs = prefs,
+                appKey = appKey,
+                displayTitle = displayTitle,
+                acceptNode = acceptNode,
+                remoteRule = remoteRule,
+                screenW = screenW,
+                screenH = screenH,
+                matchedSubLabel = matchedSubLabel,
+                fare = fare,
+                pickupKm = pickupKm,
+                dropKm = dropKm,
+                pickupAddr = pickupAddr,
+                dropAddr = dropAddr,
+                areaHint = null
+            )
+            return true
         }
+
+        if (lastSkipReason != null) {
+            logOnce(prefs, lastSkipReason)
+        }
+        return false
     }
 
     private fun processMatchedOrderScreen(
@@ -264,29 +403,12 @@ class OrderAccessibilityService : AccessibilityService() {
         val displayTitle = appKey.uppercase(Locale.getDefault())
 
         // 2. Parse Fare & Pickup/Drop Blocks
-        val fareMatch = if (appKey == "porter") {
-            extractPorterFareAndBottomY(activeNodes, acceptNode, screenH)
-        } else {
-            extractGeneralFare(activeNodes, acceptNode)
-        }
+        val fareMatch = extractPorterFareAndBottomY(activeNodes, acceptNode, screenH)
         val fare = fareMatch?.amount
 
-        val locationSplit = if (appKey == "porter") {
-            extractPorterLocations(activeNodes, acceptNode, fareMatch?.bottomY ?: 0)
-        } else {
-            null
-        }
-
-        val pickupKm: Double?
-        val dropKm: Double?
-        if (locationSplit != null && (locationSplit.pickupKm != null || locationSplit.dropKm != null)) {
-            pickupKm = locationSplit.pickupKm
-            dropKm = locationSplit.dropKm
-        } else {
-            val distances = extractDistancesKm(activeNodes)
-            pickupKm = distances.getOrNull(0)
-            dropKm = distances.getOrNull(1)
-        }
+        val locationSplit = extractPorterLocations(activeNodes, acceptNode, fareMatch?.bottomY ?: 0)
+        val pickupKm = locationSplit.pickupKm
+        val dropKm = locationSplit.dropKm
 
         val minFareEnabled = prefs.getBoolean("flutter.${appKey}_min_fare_enabled", true)
         val minFare = prefs.getString("flutter.${appKey}_min_fare", "50")?.toDoubleOrNull() ?: 50.0
@@ -407,46 +529,46 @@ class OrderAccessibilityService : AccessibilityService() {
         }
 
         lastActionTimestamp = now
-        val speedMode = prefs.getString("flutter.porter_swipe_speed", "QUICK") ?: "QUICK"
+        val resolvedDrop = if (rawDropAddr.isNotEmpty()) rawDropAddr else (matchedAreaHint ?: "")
+        executeAcceptAndRecord(
+            prefs = prefs,
+            appKey = appKey,
+            displayTitle = displayTitle,
+            acceptNode = acceptNode,
+            remoteRule = remoteRule,
+            screenW = screenW,
+            screenH = screenH,
+            matchedSubLabel = matchedSubLabel,
+            fare = fare,
+            pickupKm = pickupKm,
+            dropKm = dropKm,
+            pickupAddr = pickupAddr,
+            dropAddr = resolvedDrop,
+            areaHint = matchedAreaHint
+        )
+    }
 
+    private fun executeAcceptAndRecord(
+        prefs: SharedPreferences,
+        appKey: String,
+        displayTitle: String,
+        acceptNode: NodeItem,
+        remoteRule: JSONObject?,
+        screenW: Int,
+        screenH: Int,
+        matchedSubLabel: String,
+        fare: Double?,
+        pickupKm: Double?,
+        dropKm: Double?,
+        pickupAddr: String,
+        dropAddr: String,
+        areaHint: String?
+    ) {
+        val speedMode = prefs.getString("flutter.porter_swipe_speed", "QUICK") ?: "QUICK"
         val mode = remoteRule?.optString("accept_mode", "")?.lowercase(Locale.getDefault()).orEmpty()
         val useSwipe = if (mode == "swipe" || mode == "tap") mode == "swipe" else appKey == "porter"
 
-        if (useSwipe) {
-            performPorterSwipeGesture(
-                acceptNode = acceptNode,
-                screenW = screenW,
-                screenH = screenH,
-                speedMode = speedMode,
-                onSuccess = {
-                    recordAndSyncAcceptedOrder(
-                        prefs = prefs,
-                        appKey = appKey,
-                        displayTitle = displayTitle,
-                        matchedSubLabel = matchedSubLabel,
-                        fare = fare,
-                        pickupKm = pickupKm,
-                        dropKm = dropKm,
-                        pickupAddr = pickupAddr,
-                        dropAddr = if (rawDropAddr.isNotEmpty()) rawDropAddr else (matchedAreaHint ?: ""),
-                        areaHint = matchedAreaHint
-                    )
-                    if (appKey == "porter") {
-                        val fareTxt = if (fare != null) "₹${fare.toInt()}" else "Zone"
-                        Toast.makeText(
-                            applicationContext,
-                            "⚡ RIDOVEXA: Porter $fareTxt Swiped!",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onCancelled = {
-                    lastActionTimestamp = 0L
-                    logOnce(prefs, "$displayTitle RETRY: Swipe cancel hua, dubara try hoga")
-                }
-            )
-        } else {
-            performTapAction(acceptNode)
+        val handleSuccess: () -> Unit = {
             recordAndSyncAcceptedOrder(
                 prefs = prefs,
                 appKey = appKey,
@@ -456,8 +578,40 @@ class OrderAccessibilityService : AccessibilityService() {
                 pickupKm = pickupKm,
                 dropKm = dropKm,
                 pickupAddr = pickupAddr,
-                dropAddr = if (rawDropAddr.isNotEmpty()) rawDropAddr else (matchedAreaHint ?: ""),
-                areaHint = matchedAreaHint
+                dropAddr = dropAddr,
+                areaHint = areaHint
+            )
+            if (appKey == "porter" || appKey == "rapido") {
+                val fareTxt = if (fare != null) "₹${fare.toInt()}" else "Order"
+                val verb = if (useSwipe) "Swiped" else "Tapped"
+                Toast.makeText(
+                    applicationContext,
+                    "⚡ RIDOVEXA: $displayTitle $fareTxt $verb!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        val handleCancelled: () -> Unit = {
+            lastActionTimestamp = 0L
+            logOnce(prefs, "$displayTitle RETRY: Action cancel hua, dubara try hoga")
+        }
+
+        if (useSwipe) {
+            performPorterSwipeGesture(
+                acceptNode = acceptNode,
+                screenW = screenW,
+                screenH = screenH,
+                speedMode = speedMode,
+                onSuccess = handleSuccess,
+                onCancelled = handleCancelled
+            )
+        } else {
+            performTapAction(
+                acceptNode = acceptNode,
+                screenW = screenW,
+                screenH = screenH,
+                onSuccess = handleSuccess,
+                onCancelled = handleCancelled
             )
         }
     }
@@ -501,12 +655,10 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findAcceptNode(
-        nodes: List<NodeItem>,
+    private fun buildKeywordLists(
         appKey: String,
-        remoteRule: JSONObject?,
-        screenH: Int
-    ): NodeItem? {
+        remoteRule: JSONObject?
+    ): Pair<List<String>, Set<String>> {
         val acceptKeywords = when (appKey) {
             "porter" -> mutableListOf(
                 "swipe to accept",
@@ -541,7 +693,6 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        // NEVER clear safety rejects — always merge remote rejects on top
         val rejectKeywords = globalSafetyRejects.toMutableSet()
         val remoteReject = remoteRule?.optJSONArray("reject_keywords")
         if (remoteReject != null) {
@@ -550,58 +701,72 @@ class OrderAccessibilityService : AccessibilityService() {
                 if (kw.isNotEmpty()) rejectKeywords.add(kw)
             }
         }
+        return Pair(acceptKeywords, rejectKeywords)
+    }
 
-        fun matchesPhrase(rawText: String, kw: String): Boolean {
-            val lower = rawText.trim().lowercase(Locale.getDefault())
-            return when {
-                kw == "accept" -> exactBareAcceptRegex.matches(lower)
-                kw.contains(" ") -> lower == kw || lower.contains(kw)
-                else -> Regex("""\b${Regex.escape(kw)}\b""").containsMatchIn(lower)
-            }
+    private fun matchesAcceptPhrase(rawText: String, kw: String): Boolean {
+        val lower = rawText.trim().lowercase(Locale.getDefault())
+        return when {
+            kw == "accept" -> exactBareAcceptRegex.matches(lower)
+            kw.contains(" ") -> lower == kw || lower.contains(kw)
+            else -> Regex("""\b${Regex.escape(kw)}\b""").containsMatchIn(lower)
         }
+    }
 
-        if (appKey == "porter") {
-            val minY = (screenH * 0.20).toInt()
-            val maxY = (screenH * 0.86).toInt()
-            val prefMinY = (screenH * 0.24).toInt()
-            val prefMaxY = (screenH * 0.81).toInt()
+    private fun findAcceptNode(
+        nodes: List<NodeItem>,
+        appKey: String,
+        remoteRule: JSONObject?,
+        screenH: Int
+    ): NodeItem? {
+        val (acceptKeywords, rejectKeywords) = buildKeywordLists(appKey, remoteRule)
 
-            val porterCandidates = nodes.filter { item ->
-                val text = item.text.trim()
-                val lower = text.lowercase(Locale.getDefault())
-                val cy = item.bounds.centerY()
-                text.isNotEmpty() &&
-                    text.length <= 48 &&
-                    cy in minY..maxY &&
-                    rejectKeywords.none { r -> lower.contains(r) } &&
-                    acceptKeywords.any { kw -> matchesPhrase(text, kw) }
-            }
-            if (porterCandidates.isEmpty()) return null
+        val minY = (screenH * 0.20).toInt()
+        val maxY = (screenH * 0.86).toInt()
+        val prefMinY = (screenH * 0.24).toInt()
+        val prefMaxY = (screenH * 0.81).toInt()
 
-            // Prefer explicit slider phrases first (e.g. "Swipe to Accept") over bare "Accept"
-            val explicitSlider = porterCandidates.filter { item ->
-                val l = item.text.trim().lowercase(Locale.getDefault())
-                !exactBareAcceptRegex.matches(l)
-            }
-            val pool = explicitSlider.ifEmpty { porterCandidates }
-            return pool.firstOrNull { it.bounds.centerY() in prefMinY..prefMaxY }
-                ?: pool.first()
-        }
-
-        // Rapido / Ola / Uber
-        val generalMinY = (screenH * 0.14).toInt()
-        val generalMaxY = (screenH * 0.96).toInt()
-        val candidates = nodes.filter { item ->
+        val porterCandidates = nodes.filter { item ->
             val text = item.text.trim()
             val lower = text.lowercase(Locale.getDefault())
             val cy = item.bounds.centerY()
             text.isNotEmpty() &&
                 text.length <= 48 &&
+                cy in minY..maxY &&
+                rejectKeywords.none { r -> lower.contains(r) } &&
+                acceptKeywords.any { kw -> matchesAcceptPhrase(text, kw) }
+        }
+        if (porterCandidates.isEmpty()) return null
+
+        val explicitSlider = porterCandidates.filter { item ->
+            val l = item.text.trim().lowercase(Locale.getDefault())
+            !exactBareAcceptRegex.matches(l)
+        }
+        val pool = explicitSlider.ifEmpty { porterCandidates }
+        return pool.firstOrNull { it.bounds.centerY() in prefMinY..prefMaxY }
+            ?: pool.first()
+    }
+
+    private fun findGeneralAcceptCandidates(
+        nodes: List<NodeItem>,
+        appKey: String,
+        remoteRule: JSONObject?,
+        screenH: Int
+    ): List<NodeItem> {
+        val (acceptKeywords, rejectKeywords) = buildKeywordLists(appKey, remoteRule)
+        val generalMinY = (screenH * 0.14).toInt()
+        val generalMaxY = (screenH * 0.96).toInt()
+        return nodes.filter { item ->
+            val text = item.text.trim()
+            val lower = text.lowercase(Locale.getDefault())
+            val cy = item.bounds.centerY()
+            text.isNotEmpty() &&
+                text.length <= 48 &&
+                item.node.isEnabled &&
                 cy in generalMinY..generalMaxY &&
                 rejectKeywords.none { r -> lower.contains(r) } &&
-                acceptKeywords.any { kw -> matchesPhrase(text, kw) }
-        }
-        return candidates.maxByOrNull { it.bounds.centerY() }
+                acceptKeywords.any { kw -> matchesAcceptPhrase(text, kw) }
+        }.sortedBy { it.bounds.centerY() }
     }
 
     private fun extractPorterFareAndBottomY(
@@ -678,11 +843,26 @@ class OrderAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun extractGeneralFare(nodes: List<NodeItem>, acceptNode: NodeItem): FareMatch? {
-        val above = nodes.filter { it.bounds.bottom <= acceptNode.bounds.top + dpToPx(12) }
-        val pool = above.ifEmpty { nodes }
-        for (pass in listOf(pool, nodes)) {
-            for (item in pass) {
+    private fun extractGeneralFare(
+        cardNodes: List<NodeItem>,
+        acceptNode: NodeItem,
+        screenW: Int,
+        screenH: Int,
+        isFirstCard: Boolean
+    ): FareMatch? {
+        val above = cardNodes.filter { it.bounds.bottom <= acceptNode.bounds.top + dpToPx(12) }
+            .sortedBy { it.bounds.top }
+
+        // On Rapido "1 Order" list screen, a small floating corner ring shows ₹40 at top-left; prefer card body fare first
+        val mainBodyCandidates = above.filter { item ->
+            !(isFirstCard &&
+                item.bounds.left < (screenW * 0.16f).toInt() &&
+                item.bounds.top < (screenH * 0.19f).toInt() &&
+                item.bounds.width() < dpToPx(55))
+        }
+
+        for (pool in listOf(mainBodyCandidates, above)) {
+            for (item in pool) {
                 val lower = item.text.lowercase(Locale.getDefault())
                 if (walletNoiseMarkers.any { lower.contains(it) }) continue
                 val m = inlineCurrencyRegex.find(item.text)
@@ -966,28 +1146,86 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun performTapAction(acceptNode: NodeItem) {
-        var current: AccessibilityNodeInfo? = acceptNode.node
-        var clicked = false
+    private fun tryAccessibilityClick(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
         var depth = 0
         while (current != null && depth < 6) {
-            if (current.isClickable) {
-                clicked = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                if (clicked) break
+            if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true
             }
             current = current.parent
             depth++
         }
+        return false
+    }
 
-        if (!clicked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val x = acceptNode.bounds.centerX().toFloat()
-            val y = acceptNode.bounds.centerY().toFloat()
-            if (x > 0 && y > 0) {
-                val path = Path().apply { moveTo(x, y) }
-                val gesture = GestureDescription.Builder()
-                    .addStroke(GestureDescription.StrokeDescription(path, 0L, 70L))
-                    .build()
-                dispatchGesture(gesture, null, mainHandler)
+    private fun performTapAction(
+        acceptNode: NodeItem,
+        screenW: Int,
+        screenH: Int,
+        onSuccess: () -> Unit,
+        onCancelled: () -> Unit
+    ) {
+        // Resolve the clickable button container if it tightly wraps acceptNode (gives truer visual center)
+        var targetRect = Rect(acceptNode.bounds)
+        var parentCur = acceptNode.node.parent
+        var depth = 0
+        while (parentCur != null && depth < 4) {
+            val r = Rect()
+            parentCur.getBoundsInScreen(r)
+            if (parentCur.isClickable &&
+                r.width() >= acceptNode.bounds.width() &&
+                r.height() in dpToPx(28)..dpToPx(96) &&
+                r.width() <= screenW - dpToPx(10)
+            ) {
+                targetRect = r
+                break
+            }
+            parentCur = parentCur.parent
+            depth++
+        }
+
+        val x = targetRect.centerX().toFloat().coerceIn(dpToPx(8).toFloat(), (screenW - dpToPx(8)).toFloat())
+        val y = targetRect.centerY().toFloat().coerceIn(dpToPx(24).toFloat(), (screenH - dpToPx(8)).toFloat())
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val path = Path().apply {
+                moveTo(x, y)
+                lineTo(x + 1f, y)
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 15L, 65L))
+                .build()
+
+            val dispatched = dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        onSuccess()
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (tryAccessibilityClick(acceptNode.node)) {
+                            onSuccess()
+                        } else {
+                            onCancelled()
+                        }
+                    }
+                },
+                mainHandler
+            )
+            if (!dispatched) {
+                if (tryAccessibilityClick(acceptNode.node)) {
+                    onSuccess()
+                } else {
+                    onCancelled()
+                }
+            }
+        } else {
+            if (tryAccessibilityClick(acceptNode.node)) {
+                onSuccess()
+            } else {
+                onCancelled()
             }
         }
     }
@@ -1119,8 +1357,24 @@ class OrderAccessibilityService : AccessibilityService() {
                         pkg.contains("porter", ignoreCase = true)
                     )
             ) return key
-            if (key == "rapido" && pkg.contains("rapido", ignoreCase = true)) return key
-            if (key == "ola" && (pkg.contains("oladriver", ignoreCase = true) || pkg.contains("ola", ignoreCase = true))) return key
+            if (key == "rapido" && (
+                    pkg.equals("com.rapido.rider", ignoreCase = true) ||
+                        pkg.equals("com.rapido.captain", ignoreCase = true) ||
+                        pkg.equals("com.rapido.partner", ignoreCase = true) ||
+                        (pkg.contains("rapido", ignoreCase = true) &&
+                            !pkg.contains("passenger", ignoreCase = true) &&
+                            !pkg.contains("customer", ignoreCase = true))
+                    )
+            ) return key
+            if (key == "ola" && (
+                    pkg.equals("com.olacabs.oladriver", ignoreCase = true) ||
+                        pkg.contains("oladriver", ignoreCase = true) ||
+                        (pkg.contains("ola", ignoreCase = true) &&
+                            !pkg.contains("passenger", ignoreCase = true) &&
+                            !pkg.contains("consumer", ignoreCase = true) &&
+                            !pkg.contains("customer", ignoreCase = true))
+                    )
+            ) return key
             if (key == "uber" && pkg.contains("ubercab.driver", ignoreCase = true)) return key
         }
         return null

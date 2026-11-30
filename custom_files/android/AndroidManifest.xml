@@ -68,6 +68,8 @@
         <package android:name="com.theporter.android.partnerapp" />
         <package android:name="in.theporter.driverapp" />
         <package android:name="com.rapido.rider" />
+        <package android:name="com.rapido.captain" />
+        <package android:name="com.rapido.partner" />
         <package android:name="com.olacabs.oladriver" />
         <package android:name="com.ubercab.driver" />
         <intent>

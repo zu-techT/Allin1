@@ -109,16 +109,7 @@ class MainActivity : FlutterActivity() {
                     val statusMap = mutableMapOf<String, Boolean>()
                     for ((key, pkg) in pkgs) {
                         val trimmed = pkg.trim()
-                        val candidates = if (key == "porter") {
-                            listOf(
-                                trimmed,
-                                "com.theporter.android.driverapp",
-                                "com.theporter.android.partnerapp",
-                                "in.theporter.driverapp"
-                            ).filter { it.isNotEmpty() }.distinct()
-                        } else {
-                            listOf(trimmed).filter { it.isNotEmpty() }
-                        }
+                        val candidates = candidatePackagesFor(key, trimmed)
                         statusMap[key] = candidates.any {
                             packageManager.getLaunchIntentForPackage(it) != null
                         }
@@ -310,18 +301,28 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun launchTargetApp(pkg: String): Boolean {
-        if (pkg.isEmpty()) return false
-        val candidates = if (pkg.contains("porter", ignoreCase = true)) {
-            listOf(
-                pkg,
+    private fun candidatePackagesFor(keyOrPkg: String, primary: String = keyOrPkg): List<String> {
+        val lower = keyOrPkg.lowercase()
+        return when {
+            lower == "porter" || lower.contains("porter") -> listOf(
+                primary,
                 "com.theporter.android.driverapp",
                 "com.theporter.android.partnerapp",
                 "in.theporter.driverapp"
-            ).distinct()
-        } else {
-            listOf(pkg)
-        }
+            )
+            lower == "rapido" || lower.contains("rapido") -> listOf(
+                primary,
+                "com.rapido.rider",
+                "com.rapido.captain",
+                "com.rapido.partner"
+            )
+            else -> listOf(primary)
+        }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    private fun launchTargetApp(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val candidates = candidatePackagesFor(pkg, pkg)
         for (candidate in candidates) {
             try {
                 val launchIntent = packageManager.getLaunchIntentForPackage(candidate) ?: continue
@@ -332,7 +333,12 @@ class MainActivity : FlutterActivity() {
                 return true
             } catch (_: Exception) {}
         }
-        if (pkg.contains("porter", ignoreCase = true)) {
+        val keyword = when {
+            pkg.contains("porter", ignoreCase = true) -> "porter"
+            pkg.contains("rapido", ignoreCase = true) -> "rapido"
+            else -> null
+        }
+        if (keyword != null) {
             try {
                 val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
                     addCategory(Intent.CATEGORY_LAUNCHER)
@@ -341,7 +347,9 @@ class MainActivity : FlutterActivity() {
                 for (info in apps) {
                     val pName = info.activityInfo.packageName
                     if (!pName.equals(packageName, ignoreCase = true) &&
-                        pName.contains("porter", ignoreCase = true)
+                        pName.contains(keyword, ignoreCase = true) &&
+                        !pName.contains("passenger", ignoreCase = true) &&
+                        !pName.contains("customer", ignoreCase = true)
                     ) {
                         val intent = packageManager.getLaunchIntentForPackage(pName) ?: continue
                         intent.addFlags(
