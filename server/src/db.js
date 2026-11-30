@@ -126,6 +126,21 @@ const DEFAULT_SUBSCRIPTION_PLANS = [
   },
 ];
 
+const DEFAULT_CITIES = [
+  'Delhi NCR',
+  'Mumbai',
+  'Bengaluru',
+  'Hyderabad',
+  'Pune',
+  'Chennai',
+  'Kolkata',
+  'Ahmedabad',
+  'Surat',
+  'Jaipur',
+  'Lucknow',
+  'Indore',
+];
+
 let pool = null;
 let dbReady = false;
 let dbError = null;
@@ -287,6 +302,7 @@ async function initDb() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_source TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS active_key_code TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_started_at TIMESTAMPTZ NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT DEFAULT '';
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL;
 
@@ -351,7 +367,26 @@ async function initDb() {
       );
 
       CREATE INDEX IF NOT EXISTS idx_sub_plans_sort ON subscription_plans(sort_order ASC, id ASC);
+
+      CREATE TABLE IF NOT EXISTS cities (
+        id SERIAL PRIMARY KEY,
+        name TEXT UNIQUE NOT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        sort_order INTEGER NOT NULL DEFAULT 1,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_cities_sort ON cities(sort_order ASC, name ASC);
     `);
+
+    const cityCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM cities`);
+    if ((cityCountRes.rows[0]?.cnt || 0) === 0) {
+      for (let i = 0; i < DEFAULT_CITIES.length; i++) {
+        await pool.query(
+          `INSERT INTO cities (name, is_active, sort_order) VALUES ($1, TRUE, $2) ON CONFLICT (name) DO NOTHING`,
+          [DEFAULT_CITIES[i], i + 1]
+        );
+      }
+    }
 
     for (const p of DEFAULT_SUBSCRIPTION_PLANS) {
       await pool.query(
@@ -483,6 +518,22 @@ async function getSubscriptionPlans({ includeInactive = false } = {}) {
   return res.rows;
 }
 
+async function getCities({ includeInactive = false } = {}) {
+  if (!dbReady) {
+    return DEFAULT_CITIES.map((name, idx) => ({
+      id: idx + 1,
+      name,
+      is_active: true,
+      sort_order: idx + 1,
+    }));
+  }
+  const where = includeInactive ? '' : 'WHERE is_active = TRUE';
+  const res = await query(
+    `SELECT * FROM cities ${where} ORDER BY sort_order ASC, name ASC, id ASC`
+  );
+  return res.rows;
+}
+
 async function withTransaction(fn) {
   if (!pool || !dbReady) {
     throw new Error(dbError || 'Database not connected');
@@ -528,7 +579,9 @@ module.exports = {
   getRemoteConfig,
   getPlatformRules,
   getSubscriptionPlans,
+  getCities,
   DEFAULT_REMOTE_CONFIG,
   DEFAULT_PLATFORM_RULES,
   DEFAULT_SUBSCRIPTION_PLANS,
+  DEFAULT_CITIES,
 };

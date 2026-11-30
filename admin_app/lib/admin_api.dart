@@ -160,4 +160,12 @@ class AdminApi {
       _req('POST', '/api/admin/tickets/$id/reply', body: {'message': message});
   Future<Map<String, dynamic>> updateTicketStatus(int id, String status) =>
       _req('PATCH', '/api/admin/tickets/$id', body: {'status': status});
+
+  Future<Map<String, dynamic>> getCities() => _req('GET', '/api/admin/cities');
+  Future<Map<String, dynamic>> createCity(Map<String, dynamic> payload) =>
+      _req('POST', '/api/admin/cities', body: payload);
+  Future<Map<String, dynamic>> updateCity(int id, Map<String, dynamic> payload) =>
+      _req('PUT', '/api/admin/cities/$id', body: payload);
+  Future<Map<String, dynamic>> deleteCity(int id) =>
+      _req('DELETE', '/api/admin/cities/$id');
 }

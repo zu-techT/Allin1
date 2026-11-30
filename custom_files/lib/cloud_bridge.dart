@@ -36,6 +36,22 @@ class RidovexaCloudService {
   Map<String, dynamic> platformRules = {};
   List<Map<String, dynamic>> subscriptionPlans = [];
   List<Map<String, dynamic>> notifications = [];
+  static const List<String> defaultCities = [
+    'Bengaluru',
+    'Mumbai',
+    'Delhi NCR',
+    'Hyderabad',
+    'Chennai',
+    'Pune',
+    'Kolkata',
+    'Ahmedabad',
+    'Jaipur',
+    'Surat',
+    'Lucknow',
+    'Chandigarh',
+  ];
+  List<String> cities = List<String>.from(defaultCities);
+  String selectedCity = '';
   int appVersionCode = 1;
   String appVersionName = '1.0.0';
   bool firebaseReady = false;
@@ -48,6 +64,11 @@ class RidovexaCloudService {
   void Function(String title, String body)? onForegroundPush;
 
   bool get isSignedIn => remoteUser != null && (backendJwt ?? '').isNotEmpty;
+
+  String get driverCity {
+    final remote = (remoteUser?['city'] ?? '').toString().trim();
+    return remote.isNotEmpty ? remote : selectedCity.trim();
+  }
 
   String get userPlan => (remoteUser?['plan'] ?? 'free').toString().trim().toLowerCase();
 
@@ -256,8 +277,22 @@ class RidovexaCloudService {
         ? savedUrl
         : (compileUrl.isNotEmpty ? compileUrl : defaultServerUrl);
     backendJwt = prefs.getString('backend_jwt');
+    selectedCity = (prefs.getString('selected_city') ?? '').trim();
 
     try {
+      final rawCities = prefs.getString('remote_cities_json');
+      if (rawCities != null && rawCities.isNotEmpty) {
+        final decoded = jsonDecode(rawCities);
+        if (decoded is List) {
+          final parsed = decoded
+              .map((e) => e is Map ? (e['name'] ?? '').toString().trim() : e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          if (parsed.isNotEmpty) {
+            cities = parsed;
+          }
+        }
+      }
       final rawUser = prefs.getString('remote_user_json');
       if (rawUser != null && rawUser.isNotEmpty) {
         remoteUser = Map<String, dynamic>.from(jsonDecode(rawUser));
@@ -448,8 +483,31 @@ class RidovexaCloudService {
     if (bundle['user'] is Map) {
       remoteUser = Map<String, dynamic>.from(bundle['user']);
       await prefs.setString('remote_user_json', jsonEncode(remoteUser));
+      final rCity = (remoteUser?['city'] ?? '').toString().trim();
+      if (rCity.isNotEmpty) {
+        selectedCity = rCity;
+        await prefs.setString('selected_city', rCity);
+      }
       if (remoteUser?['status'] == 'blocked') {
         await prefs.setBool('remote_subscription_blocked', true);
+      }
+    }
+
+    if (bundle['cities'] is List) {
+      final parsed = <String>[];
+      for (final item in (bundle['cities'] as List)) {
+        if (item is Map) {
+          if (item['is_active'] == false) continue;
+          final name = (item['name'] ?? '').toString().trim();
+          if (name.isNotEmpty && !parsed.contains(name)) parsed.add(name);
+        } else {
+          final name = item.toString().trim();
+          if (name.isNotEmpty && !parsed.contains(name)) parsed.add(name);
+        }
+      }
+      if (parsed.isNotEmpty) {
+        cities = parsed;
+        await prefs.setString('remote_cities_json', jsonEncode(cities));
       }
     }
 
@@ -524,6 +582,7 @@ class RidovexaCloudService {
                 'lang': prefs.getString('selected_lang') ?? 'en',
                 'appVersion': appVersionCode.toString(),
                 'fcmToken': fcmToken ?? '',
+                'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
               }),
             )
             .timeout(const Duration(seconds: 10));
@@ -602,6 +661,7 @@ class RidovexaCloudService {
               'lang': prefs.getString('selected_lang') ?? 'en',
               'vehicleId': prefs.getString('selected_vehicle') ?? '2w',
               'selectedApps': prefs.getString('selected_apps') ?? 'porter,rapido,ola,uber',
+              'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
             }),
           )
           .timeout(const Duration(seconds: 6));
@@ -647,6 +707,7 @@ class RidovexaCloudService {
               'appVersion': appVersionCode.toString(),
               'totalAccepted': totalAccepted,
               'orderEvents': orderEvents,
+              'city': selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''),
             }),
           )
           .timeout(const Duration(seconds: 7));
@@ -822,16 +883,38 @@ class RidovexaCloudService {
     return [];
   }
 
+  Future<void> setSelectedCity(String city) async {
+    final clean = city.trim();
+    selectedCity = clean;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('selected_city', clean);
+    if (remoteUser != null) {
+      remoteUser = {...remoteUser!, 'city': clean};
+      await prefs.setString('remote_user_json', jsonEncode(remoteUser));
+    }
+    onStateChanged?.call();
+    await syncStatsToBackend();
+  }
+
   Future<Map<String, dynamic>> submitOnboarding({
     required String displayName,
     required String mobile,
     required String photoBase64,
     String? referralCode,
+    String? city,
   }) async {
     if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
       return {'ok': false, 'error': 'Please sign in first.'};
     }
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final effectiveCity = (city ?? '').trim().isNotEmpty
+          ? city!.trim()
+          : (selectedCity.isNotEmpty ? selectedCity : (prefs.getString('selected_city') ?? ''));
+      if (effectiveCity.isNotEmpty) {
+        selectedCity = effectiveCity;
+        await prefs.setString('selected_city', effectiveCity);
+      }
       final resp = await http
           .post(
             Uri.parse('$backendUrl/api/driver/onboarding'),
@@ -844,6 +927,7 @@ class RidovexaCloudService {
               'mobile': mobile.trim(),
               'photoBase64': photoBase64,
               if ((referralCode ?? '').trim().isNotEmpty) 'referralCode': referralCode!.trim(),
+              if (effectiveCity.isNotEmpty) 'city': effectiveCity,
             }),
           )
           .timeout(const Duration(seconds: 25));

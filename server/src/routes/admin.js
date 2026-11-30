@@ -149,7 +149,9 @@ router.get('/users', async (req, res) => {
 
     if (q) {
       params.push(`%${q}%`);
-      conditions.push(`(LOWER(email) LIKE $${params.length} OR LOWER(display_name) LIKE $${params.length})`);
+      conditions.push(
+        `(LOWER(email) LIKE $${params.length} OR LOWER(display_name) LIKE $${params.length} OR LOWER(city) LIKE $${params.length} OR mobile LIKE $${params.length})`
+      );
     }
     if (status && ['active', 'blocked'].includes(status)) {
       params.push(status);
@@ -162,7 +164,7 @@ router.get('/users', async (req, res) => {
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const result = await db.query(
-      `SELECT id, firebase_uid, email, display_name, mobile, photo_url,
+      `SELECT id, firebase_uid, email, display_name, mobile, city, photo_url,
               (photo_data <> '') AS has_selfie,
               onboarding_completed, photo_status, photo_reject_reason,
               referral_code, referred_by, referral_count,
@@ -204,10 +206,15 @@ router.patch('/users/:id', async (req, res) => {
       resetAccepted,
       photoStatus,
       photoRejectReason,
+      city,
     } = req.body || {};
     const updates = [];
     const params = [];
 
+    if (city !== undefined) {
+      params.push(String(city || '').trim().slice(0, 80));
+      updates.push(`city = $${params.length}`);
+    }
     if (status && ['active', 'blocked'].includes(status)) {
       params.push(status);
       updates.push(`status = $${params.length}`);
@@ -554,6 +561,120 @@ router.post('/notifications/send', async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'PUSH_SEND_FAILED', message: err.message });
+  }
+});
+
+// ── Admin Operating Cities CRUD ──────────────────────────────────────────────
+
+router.get('/cities', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, cities: [] });
+    const result = await db.query(
+      `SELECT c.*,
+              COUNT(u.id)::int AS driver_count
+       FROM cities c
+       LEFT JOIN users u ON LOWER(TRIM(u.city)) = LOWER(TRIM(c.name))
+       GROUP BY c.id
+       ORDER BY c.sort_order ASC, c.name ASC, c.id ASC`
+    );
+    res.json({ ok: true, cities: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'CITIES_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.post('/cities', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const body = req.body || {};
+    const name = String(body.name || '').trim().slice(0, 80);
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'INVALID_CITY', message: 'City name must be at least 2 characters.' });
+    }
+    const isActive = body.is_active !== false;
+    const sortOrder = Number.isFinite(Number(body.sort_order)) ? Math.trunc(Number(body.sort_order)) : 10;
+
+    const existing = await db.query(
+      `SELECT id FROM cities WHERE LOWER(TRIM(name)) = LOWER($1) LIMIT 1`,
+      [name]
+    );
+    if (existing.rows[0]) {
+      return res.status(409).json({ error: 'DUPLICATE_CITY', message: `"${name}" already exists.` });
+    }
+
+    const inserted = await db.query(
+      `INSERT INTO cities (name, is_active, sort_order) VALUES ($1, $2, $3) RETURNING *`,
+      [name, isActive, sortOrder]
+    );
+    res.status(201).json({ ok: true, city: inserted.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'CITY_CREATE_FAILED', message: err.message });
+  }
+});
+
+router.put('/cities/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+
+    const curRes = await db.query(`SELECT * FROM cities WHERE id = $1`, [id]);
+    const current = curRes.rows[0];
+    if (!current) return res.status(404).json({ error: 'CITY_NOT_FOUND' });
+
+    const body = req.body || {};
+    const nextName = body.name !== undefined ? String(body.name).trim().slice(0, 80) : null;
+    if (nextName !== null && nextName.length < 2) {
+      return res.status(400).json({ error: 'INVALID_CITY', message: 'City name cannot be empty.' });
+    }
+    if (nextName && nextName.toLowerCase() !== current.name.toLowerCase()) {
+      const dup = await db.query(
+        `SELECT id FROM cities WHERE LOWER(TRIM(name)) = LOWER($1) AND id <> $2 LIMIT 1`,
+        [nextName, id]
+      );
+      if (dup.rows[0]) {
+        return res.status(409).json({ error: 'DUPLICATE_CITY', message: `"${nextName}" already exists.` });
+      }
+    }
+
+    const updated = await db.query(
+      `UPDATE cities SET
+         name = COALESCE($1, name),
+         is_active = COALESCE($2, is_active),
+         sort_order = COALESCE($3, sort_order)
+       WHERE id = $4
+       RETURNING *`,
+      [
+        nextName,
+        typeof body.is_active === 'boolean' ? body.is_active : null,
+        body.sort_order != null && Number.isFinite(Number(body.sort_order))
+          ? Math.trunc(Number(body.sort_order))
+          : null,
+        id,
+      ]
+    );
+
+    if (nextName && nextName !== current.name) {
+      await db.query(`UPDATE users SET city = $1 WHERE LOWER(TRIM(city)) = LOWER($2)`, [nextName, current.name]);
+    }
+
+    res.json({ ok: true, city: updated.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'CITY_UPDATE_FAILED', message: err.message });
+  }
+});
+
+router.delete('/cities/:id', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+
+    const del = await db.query(`DELETE FROM cities WHERE id = $1 RETURNING *`, [id]);
+    if (!del.rows[0]) return res.status(404).json({ error: 'CITY_NOT_FOUND' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'CITY_DELETE_FAILED', message: err.message });
   }
 });
 

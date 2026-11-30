@@ -65,6 +65,7 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
     const mobile = cleanMobile(body.mobile);
     const photoB64 = cleanPhotoBase64(body.photoBase64);
     const refCodeInput = String(body.referralCode || '').trim().toUpperCase();
+    const city = String(body.city || '').trim().slice(0, 80);
 
     if (displayName.length < 2) {
       return res.status(400).json({ error: 'INVALID_NAME', message: 'Please enter your full name.' });
@@ -103,10 +104,11 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
            photo_reject_reason = '',
            onboarding_completed = TRUE,
            referred_by = COALESCE(referred_by, $5),
+           city = COALESCE(NULLIF($7, ''), city),
            last_active_at = NOW()
          WHERE id = $6
          RETURNING *`,
-        [displayName, mobile, photoB64, photoUrl, referrerId, driver.id]
+        [displayName, mobile, photoB64, photoUrl, referrerId, driver.id, city]
       );
       let userRow = uRes.rows[0];
 

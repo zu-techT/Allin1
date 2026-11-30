@@ -20,6 +20,7 @@
     referrals: { topReferrers: [], recentReferrals: [], settings: {} },
     tickets: [],
     ticketFilter: 'all',
+    cities: [],
   };
 
   function showToast(msg) {
@@ -104,7 +105,7 @@
 
   async function loadAll(toast = false) {
     try {
-      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt] = await Promise.all([
+      const [ov, usr, cfg, rls, ntf, ord, pay, pln, kys, rfs, tkt, cts] = await Promise.all([
         api('/api/admin/overview'),
         api('/api/admin/users'),
         api('/api/admin/config'),
@@ -116,6 +117,7 @@
         api('/api/admin/keys').catch(() => ({ keys: [] })),
         api('/api/admin/referrals').catch(() => ({ topReferrers: [], recentReferrals: [], settings: {} })),
         api('/api/admin/tickets').catch(() => ({ tickets: [] })),
+        api('/api/admin/cities').catch(() => ({ cities: [] })),
       ]);
       state.overview = ov;
       state.users = usr.users || [];
@@ -133,6 +135,7 @@
       state.keys = kys.keys || [];
       state.referrals = rfs || { topReferrers: [], recentReferrals: [], settings: {} };
       state.tickets = tkt.tickets || [];
+      state.cities = cts.cities || [];
 
       const dbPill = document.getElementById('pill-db');
       dbPill.textContent = ov.dbReady ? 'DB: PostgreSQL OK' : 'DB: Not Configured';
@@ -229,6 +232,7 @@
             (u.email || '').toLowerCase().includes(q) ||
             (u.display_name || '').toLowerCase().includes(q) ||
             (u.mobile || '').toLowerCase().includes(q) ||
+            (u.city || '').toLowerCase().includes(q) ||
             (u.referral_code || '').toLowerCase().includes(q)
         );
         document.getElementById('users-tbody').innerHTML =
@@ -250,7 +254,7 @@
                           <div style="font-weight:800;">${esc(u.display_name || 'Driver')}</div>
                           <div style="font-size:11.5px;color:var(--muted);">${esc(u.email)}</div>
                           <div style="font-size:11px;color:#93c5fd;">
-                            ${u.mobile ? `📱 ${esc(u.mobile)}` : 'No mobile'} ${u.referral_code ? `• Ref: <code>${esc(u.referral_code)}</code> (${u.referral_count || 0})` : ''}
+                            ${u.mobile ? `📱 ${esc(u.mobile)}` : 'No mobile'} • 📍 ${esc(u.city || 'No city')} ${u.referral_code ? `• Ref: <code>${esc(u.referral_code)}</code> (${u.referral_count || 0})` : ''}
                           </div>
                         </div>
                       </div>
@@ -1248,6 +1252,122 @@
         b.onclick = async () => {
           await api(`/api/admin/tickets/${b.dataset.tktStatus}`, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.next }) });
           showToast(`Ticket ${b.dataset.next}`);
+          loadAll();
+        };
+      });
+    } else if (state.section === 'cities') {
+      titleEl.textContent = 'Operating Cities Manager (Driver App Dropdown)';
+      body.innerHTML = `
+        <form id="city-add-form" class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">➕ Add Operating City</h3>
+          <div class="grid-3" style="gap:10px;align-items:end;">
+            <div>
+              <label class="field-lbl">City Name</label>
+              <input type="text" id="city-name" placeholder="e.g. Vadodara, Rajkot, Bengaluru" required />
+            </div>
+            <div>
+              <label class="field-lbl">Sort Order</label>
+              <input type="number" id="city-sort" value="${state.cities.length + 1}" />
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="submit" class="btn btn-orange" style="width:100%;">➕ Add City</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="card">
+          <h3 style="margin-top:0;">All Cities (${state.cities.length})</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sort</th>
+                  <th>City Name</th>
+                  <th>Drivers</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  state.cities.length === 0
+                    ? '<tr><td colspan="5" style="color:var(--muted);text-align:center;">No cities added yet.</td></tr>'
+                    : state.cities.map((c) => `<tr>
+                        <td>#${c.sort_order ?? 1}</td>
+                        <td><strong>📍 ${esc(c.name)}</strong></td>
+                        <td>${c.driver_count || 0} drivers</td>
+                        <td><span class="pill ${c.is_active ? 'ok' : 'warn'}">${c.is_active ? 'ACTIVE' : 'HIDDEN'}</span></td>
+                        <td>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button class="btn btn-sm btn-dark" data-edit-city="${c.id}" data-name="${esc(c.name)}" data-sort="${c.sort_order ?? 1}">✏️ Edit</button>
+                            <button class="btn btn-sm ${c.is_active ? 'btn-red' : 'btn-green'}" data-toggle-city="${c.id}" data-active="${c.is_active ? '1' : '0'}">${c.is_active ? 'Deactivate' : 'Activate'}</button>
+                            <button class="btn btn-sm btn-red" data-del-city="${c.id}" data-name="${esc(c.name)}">🗑 Delete</button>
+                          </div>
+                        </td>
+                      </tr>`).join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('city-add-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/cities', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: document.getElementById('city-name').value.trim(),
+              sort_order: Number(document.getElementById('city-sort').value || 1),
+              is_active: true,
+            }),
+          });
+          showToast('City added live!');
+          loadAll();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+
+      document.querySelectorAll('[data-edit-city]').forEach((b) => {
+        b.onclick = async () => {
+          const nextName = prompt('City Name:', b.dataset.name);
+          if (!nextName || !nextName.trim()) return;
+          const nextSort = prompt('Sort Order:', b.dataset.sort);
+          try {
+            await api(`/api/admin/cities/${b.dataset.editCity}`, {
+              method: 'PUT',
+              body: JSON.stringify({
+                name: nextName.trim(),
+                sort_order: nextSort != null && nextSort !== '' ? Number(nextSort) : undefined,
+              }),
+            });
+            showToast('City updated!');
+            loadAll();
+          } catch (err) {
+            showToast(err.message);
+          }
+        };
+      });
+
+      document.querySelectorAll('[data-toggle-city]').forEach((b) => {
+        b.onclick = async () => {
+          const nextActive = b.dataset.active !== '1';
+          await api(`/api/admin/cities/${b.dataset.toggleCity}`, {
+            method: 'PUT',
+            body: JSON.stringify({ is_active: nextActive }),
+          });
+          showToast(nextActive ? 'City activated in app' : 'City hidden from app');
+          loadAll();
+        };
+      });
+
+      document.querySelectorAll('[data-del-city]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm(`Delete city "${b.dataset.name}" from dropdown?`)) return;
+          await api(`/api/admin/cities/${b.dataset.delCity}`, { method: 'DELETE' });
+          showToast('City deleted');
           loadAll();
         };
       });

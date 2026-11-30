@@ -97,7 +97,9 @@ class AppLang {
       'nav_logs': 'Logs',
       'nav_profile': 'Profile',
       'setup_title': 'Select Your Setup',
-      'setup_sub': 'Tick apps and choose your vehicle type',
+      'setup_sub': 'Pick your city, apps & vehicle type',
+      'setup_city': 'Select Your City *',
+      'select_city_hint': 'Choose your city',
       'setup_step1': '1. Which Apps do you want to run? (Multi-Tick)',
       'setup_step2': '2. Select Your Vehicle Type',
       'setup_save': 'Save & Open Dashboard',
@@ -158,7 +160,9 @@ class AppLang {
       'nav_logs': 'लॉग्स',
       'nav_profile': 'प्रोफ़ाइल',
       'setup_title': 'अपना सेटअप चुनें',
-      'setup_sub': 'ऐप्स टिक करें और अपना वाहन चुनें',
+      'setup_sub': 'अपना शहर, ऐप्स और वाहन चुनें',
+      'setup_city': 'अपना शहर चुनें *',
+      'select_city_hint': 'शहर चुनें',
       'setup_step1': '1. कौन से ऐप्स चलाने हैं? (मल्टी-टिक)',
       'setup_step2': '2. अपना वाहन प्रकार चुनें',
       'setup_save': 'सेव करें और डैशबोर्ड खोलें',
@@ -219,7 +223,9 @@ class AppLang {
       'nav_logs': 'ಲಾಗ್‌ಗಳು',
       'nav_profile': 'ಪ್ರೊಫೈಲ್',
       'setup_title': 'ನಿಮ್ಮ ಸೆಟಪ್ ಆಯ್ಕೆಮಾಡಿ',
-      'setup_sub': 'ಆ್ಯಪ್‌ಗಳನ್ನು ಟಿಕ್ ಮಾಡಿ ಮತ್ತು ವಾಹನವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+      'setup_sub': 'ನಿಮ್ಮ ನಗರ, ಆ್ಯಪ್‌ಗಳು ಮತ್ತು ವಾಹನ ಆಯ್ಕೆಮಾಡಿ',
+      'setup_city': 'ನಿಮ್ಮ ನಗರವನ್ನು ಆಯ್ಕೆಮಾಡಿ *',
+      'select_city_hint': 'ನಗರ ಆಯ್ಕೆಮಾಡಿ',
       'setup_step1': '1. ಯಾವ ಆ್ಯಪ್‌ಗಳನ್ನು ನಡೆಸಬೇಕು? (ಮಲ್ಟಿ-ಟಿಕ್)',
       'setup_step2': '2. ನಿಮ್ಮ ವಾಹನದ ಪ್ರಕಾರವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
       'setup_save': 'ಉಳಿಸಿ ಮತ್ತು ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ತೆರೆಯಿರಿ',
@@ -280,7 +286,9 @@ class AppLang {
       'nav_logs': 'లాగ్స్',
       'nav_profile': 'ప్రొఫైల్',
       'setup_title': 'మీ సెటప్ ఎంచుకోండి',
-      'setup_sub': 'యాప్‌లను టిక్ చేసి మీ వాహనాన్ని ఎంచుకోండి',
+      'setup_sub': 'మీ నగరం, యాప్‌లు & వాహనం ఎంచుకోండి',
+      'setup_city': 'మీ నగరాన్ని ఎంచుకోండి *',
+      'select_city_hint': 'నగరాన్ని ఎంచుకోండి',
       'setup_step1': '1. ఏ యాప్‌లను నడపాలి? (మల్టీ-టిక్)',
       'setup_step2': '2. మీ వాహన రకాన్ని ఎంచుకోండి',
       'setup_save': 'సేవ్ చేసి డ్యాష్‌బోర్డ్ తెరవండి',
@@ -1997,6 +2005,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   Set<String> _selectedAppKeys = {'porter', 'rapido', 'ola', 'uber'};
   String _selectedVehicleId = '2w';
+  String _selectedCity = '';
   Map<String, bool> _installedApps = {};
   int _pollTick = 0;
 
@@ -2651,11 +2660,14 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         .where((e) => e.isNotEmpty)
         .toSet();
     final loadedVehicle = prefs.getString('selected_vehicle') ?? '2w';
+    final loadedCity = (prefs.getString('selected_city') ?? '').trim();
+    final remoteCity = RidovexaCloudService.instance.driverCity;
 
     setState(() {
       _lang = savedLang;
       _selectedAppKeys = loadedApps.isEmpty ? {'porter', 'rapido', 'ola', 'uber'} : loadedApps;
       _selectedVehicleId = loadedVehicle;
+      _selectedCity = loadedCity.isNotEmpty ? loadedCity : remoteCity;
 
       for (final p in _allPlatforms) {
         p.enabled = prefs.getBool('${p.keyName}_enabled') ?? false;
@@ -2739,17 +2751,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     }
   }
 
-  Future<void> _applyOnboardingSelection(Set<String> chosenApps, String chosenVehicle) async {
+  Future<void> _applyOnboardingSelection(
+    Set<String> chosenApps,
+    String chosenVehicle, {
+    String? chosenCity,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final finalApps = chosenApps.isEmpty ? {'porter'} : chosenApps;
+    final cleanCity = (chosenCity ?? '').trim();
 
     await prefs.setBool('onboarding_done', true);
     await prefs.setString('selected_apps', finalApps.join(','));
     await prefs.setString('selected_vehicle', chosenVehicle);
+    if (cleanCity.isNotEmpty) {
+      await prefs.setString('selected_city', cleanCity);
+    }
 
     setState(() {
       _selectedAppKeys = finalApps;
       _selectedVehicleId = chosenVehicle;
+      if (cleanCity.isNotEmpty) {
+        _selectedCity = cleanCity;
+      }
       _selectedPlatformIdx = 0;
 
       for (final p in _allPlatforms) {
@@ -2758,6 +2781,9 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     });
 
     await _syncSubCounts(prefs);
+    if (cleanCity.isNotEmpty) {
+      await RidovexaCloudService.instance.setSelectedCity(cleanCity);
+    }
   }
 
   Future<void> _clearLogs() async {
@@ -2911,8 +2937,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   void _showOnboardingSetupPopup({bool isFirstTime = false}) {
+    final cloud = RidovexaCloudService.instance;
     final tempApps = Set<String>.from(_selectedAppKeys);
     String tempVehicle = _selectedVehicleId;
+    final existingCity = cloud.driverCity.isNotEmpty ? cloud.driverCity : _selectedCity;
+    final cityOptions = List<String>.from(cloud.cities);
+    if (existingCity.isNotEmpty && !cityOptions.contains(existingCity)) {
+      cityOptions.insert(0, existingCity);
+    }
+    String? tempCity = existingCity.isNotEmpty ? existingCity : null;
+    String? cityError;
 
     showDialog(
       context: context,
@@ -2930,44 +2964,6 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Quick 4-Language Strip inside Setup Dialog
-                    Row(
-                      children: AppLang.supportedLanguages.map((item) {
-                        final code = item['code']!;
-                        final active = _lang == code;
-                        return Expanded(
-                          child: GestureDetector(
-                            onTap: () async {
-                              await _setLanguage(code);
-                              if (ctx.mounted) setDialogState(() {});
-                            },
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              decoration: BoxDecoration(
-                                color: active ? orangeAccent : bgCream,
-                                borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                  color: active ? orangeAccent : const Color(0xFFE2DFD7),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                item['native']!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: active ? Colors.white : navyDark,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 14),
                     Row(
                       children: [
                         const _RidovexaLogoBadge(size: 42),
@@ -2994,6 +2990,87 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       ],
                     ),
                     const SizedBox(height: 14),
+                    Text(
+                      AppLang.tr(_lang, 'setup_city'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: navyDark,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: bgCream,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: cityError != null ? Colors.red : navyDark,
+                          width: 1.3,
+                        ),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: (tempCity != null && cityOptions.contains(tempCity)) ? tempCity : null,
+                          isExpanded: true,
+                          hint: Row(
+                            children: [
+                              const Icon(Icons.location_on_outlined, color: orangeAccent, size: 19),
+                              const SizedBox(width: 8),
+                              Text(
+                                AppLang.tr(_lang, 'select_city_hint'),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF6B7280),
+                                ),
+                              ),
+                            ],
+                          ),
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: orangeAccent, size: 26),
+                          dropdownColor: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          items: cityOptions.map((city) {
+                            return DropdownMenuItem<String>(
+                              value: city,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.location_city_rounded, color: navyDark, size: 18),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      city,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: navyDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            setDialogState(() {
+                              tempCity = val;
+                              cityError = null;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                    if (cityError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5, left: 4),
+                        child: Text(
+                          cityError!,
+                          style: const TextStyle(color: Colors.red, fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
                     Text(
                       AppLang.tr(_lang, 'setup_step1'),
                       style: const TextStyle(
@@ -3153,7 +3230,17 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                           elevation: 2,
                         ),
                         onPressed: () async {
-                          await _applyOnboardingSelection(tempApps, tempVehicle);
+                          if (cityOptions.isNotEmpty && (tempCity == null || tempCity!.trim().isEmpty)) {
+                            setDialogState(() {
+                              cityError = AppLang.tr(_lang, 'select_city_hint');
+                            });
+                            return;
+                          }
+                          await _applyOnboardingSelection(
+                            tempApps,
+                            tempVehicle,
+                            chosenCity: tempCity,
+                          );
                           if (ctx.mounted) Navigator.of(ctx).pop();
                         },
                         icon: const Icon(Icons.check_circle_rounded, size: 20),
@@ -5340,6 +5427,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final isFreeOrExpired = !hasPlan || cloud.userPlan == 'free' || cloud.isPlanExpiredLocally;
     final effectivePlan = isFreeOrExpired ? 'FREE' : cloud.userPlan.toUpperCase();
     final photoStatus = (user?['photo_status'] ?? 'pending').toString().toUpperCase();
+    final effectiveCity = cloud.driverCity.isNotEmpty ? cloud.driverCity : _selectedCity;
     final localizedApps = _visiblePlatforms
         .map((e) => AppLang.platformName(_lang, e.keyName))
         .join(', ');
@@ -5527,6 +5615,24 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                       spacing: 8,
                       runSpacing: 6,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.location_on_rounded, color: orangeAccent, size: 14),
+                              const SizedBox(width: 5),
+                              Text(
+                                effectiveCity.isNotEmpty ? effectiveCity : AppLang.tr(_lang, 'select_city_hint'),
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
@@ -5823,8 +5929,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 icon: _currentVehicleInfo.icon,
                 iconBg: const Color(0xFFFDECD8),
                 iconColor: orangeAccent,
-                title: 'Vehicle & Driver Apps',
-                subtitle: '${AppLang.vehicleLabel(_lang, _selectedVehicleId)} • $localizedApps',
+                title: 'City, Vehicle & Driver Apps',
+                subtitle: '${effectiveCity.isNotEmpty ? effectiveCity : AppLang.tr(_lang, 'select_city_hint')} • ${AppLang.vehicleLabel(_lang, _selectedVehicleId)} • $localizedApps',
                 trailingText: AppLang.tr(_lang, 'change_btn'),
                 onTap: () => _showOnboardingSetupPopup(isFirstTime: false),
               ),
@@ -5893,67 +5999,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         ),
         const SizedBox(height: 12),
 
-        // 4. App Language Selector (Compact Card)
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE7E5DF)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.translate_rounded, color: orangeAccent, size: 19),
-                  const SizedBox(width: 7),
-                  Text(
-                    AppLang.tr(_lang, 'profile_lang_title'),
-                    style: const TextStyle(fontSize: 13.8, fontWeight: FontWeight.w900, color: navyDark),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Row(
-                children: AppLang.supportedLanguages.map((item) {
-                  final code = item['code']!;
-                  final active = _lang == code;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: GestureDetector(
-                        onTap: () => _setLanguage(code),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: active ? navyDark : bgCream,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: active ? orangeAccent : const Color(0xFFE2DFD7)),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            item['native']!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: active ? Colors.white : navyDark,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 5. Quick Launch Driver Apps (Compact Row)
+        // 4. Quick Launch Driver Apps (Compact Row)
         _buildQuickLaunchAppsCard(),
         const SizedBox(height: 12),
 
@@ -8020,6 +8066,7 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
   late TextEditingController _nameCtrl;
   final _mobileCtrl = TextEditingController();
   final _refCtrl = TextEditingController();
+  String? _selectedCity;
   Uint8List? _photoBytes;
   String _photoBase64 = '';
   bool _submitting = false;
@@ -8029,6 +8076,10 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.initialName);
+    final existing = RidovexaCloudService.instance.driverCity;
+    if (existing.isNotEmpty) {
+      _selectedCity = existing;
+    }
   }
 
   @override
@@ -8070,6 +8121,10 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
       setState(() => _error = 'Please enter a valid 10-digit mobile number.');
       return;
     }
+    if ((_selectedCity ?? '').trim().isEmpty) {
+      setState(() => _error = 'Please select your city.');
+      return;
+    }
     if (_photoBase64.isEmpty) {
       setState(() => _error = 'Please capture a real-time human selfie using camera.');
       return;
@@ -8085,6 +8140,7 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
       mobile: mobile,
       photoBase64: _photoBase64,
       referralCode: _refCtrl.text.trim(),
+      city: _selectedCity!.trim(),
     );
 
     if (!mounted) return;
@@ -8179,6 +8235,29 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                       prefixIcon: Icon(Icons.phone_android_rounded),
                       border: OutlineInputBorder(),
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (_) {
+                      final cities = List<String>.from(RidovexaCloudService.instance.cities);
+                      if (_selectedCity != null && _selectedCity!.isNotEmpty && !cities.contains(_selectedCity)) {
+                        cities.insert(0, _selectedCity!);
+                      }
+                      final safeVal = (_selectedCity != null && cities.contains(_selectedCity)) ? _selectedCity : null;
+                      return DropdownButtonFormField<String>(
+                        value: safeVal,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Your City *',
+                          prefixIcon: Icon(Icons.location_city_rounded),
+                          border: OutlineInputBorder(),
+                        ),
+                        items: cities
+                            .map((c) => DropdownMenuItem<String>(value: c, child: Text(c)))
+                            .toList(),
+                        onChanged: (val) => setState(() => _selectedCity = val),
+                      );
+                    },
                   ),
                   const SizedBox(height: 10),
                   TextField(

@@ -54,12 +54,22 @@ router.get('/health', async (_req, res) => {
   });
 });
 
+router.get('/cities', async (_req, res) => {
+  try {
+    const cities = await db.getCities();
+    res.json({ ok: true, cities });
+  } catch (err) {
+    res.status(500).json({ error: 'CITIES_FETCH_FAILED', message: err.message });
+  }
+});
+
 router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
   try {
-    const [remoteConfig, platformRules, subscriptionPlans] = await Promise.all([
+    const [remoteConfig, platformRules, subscriptionPlans, cities] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
       db.getSubscriptionPlans(),
+      db.getCities(),
     ]);
 
     let user = await evaluateUserPlan(req.driver);
@@ -93,6 +103,7 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
       remoteConfig,
       platformRules,
       subscriptionPlans,
+      cities,
       user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       notifications,
@@ -104,7 +115,7 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
 
 router.post('/auth/google', async (req, res) => {
   try {
-    const { idToken, vehicleId, selectedApps, lang, appVersion, fcmToken } = req.body || {};
+    const { idToken, vehicleId, selectedApps, lang, appVersion, fcmToken, city } = req.body || {};
     if (!idToken || typeof idToken !== 'string') {
       return res.status(400).json({ error: 'MISSING_TOKEN', message: 'Firebase idToken is required' });
     }
@@ -127,12 +138,13 @@ router.post('/auth/google', async (req, res) => {
     const displayName = (decoded.name || '').trim();
     const photoUrl = (decoded.picture || '').trim();
     const isAdminEmail = email && config.adminEmails.includes(email.toLowerCase());
+    const cleanCity = String(city || '').trim().slice(0, 80);
 
     const upsert = await db.query(
       `INSERT INTO users (
         firebase_uid, email, display_name, photo_url, role,
-        vehicle_id, selected_apps, lang, app_version, fcm_token, last_active_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+        vehicle_id, selected_apps, lang, app_version, fcm_token, city, last_active_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
       ON CONFLICT (firebase_uid) DO UPDATE SET
         email = EXCLUDED.email,
         display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), users.display_name),
@@ -142,6 +154,7 @@ router.post('/auth/google', async (req, res) => {
         lang = COALESCE(NULLIF($8, ''), users.lang),
         app_version = COALESCE(NULLIF($9, ''), users.app_version),
         fcm_token = COALESCE(NULLIF($10, ''), users.fcm_token),
+        city = COALESCE(NULLIF($11, ''), users.city),
         last_active_at = NOW()
       RETURNING *`,
       [
@@ -155,6 +168,7 @@ router.post('/auth/google', async (req, res) => {
         lang || 'en',
         appVersion || '1.0.0',
         fcmToken || '',
+        cleanCity,
       ]
     );
 
@@ -182,10 +196,11 @@ router.post('/auth/google', async (req, res) => {
       role: user.role,
     });
 
-    const [remoteConfig, platformRules, todayCount] = await Promise.all([
+    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
       getTodayOrderCount(user.id),
+      db.getCities(),
     ]);
 
     res.json({
@@ -194,6 +209,7 @@ router.post('/auth/google', async (req, res) => {
       access: buildAccessStatus(user, remoteConfig, todayCount),
       remoteConfig,
       platformRules,
+      cities,
     });
   } catch (err) {
     res.status(401).json({ error: 'GOOGLE_AUTH_FAILED', message: err.message });
@@ -202,7 +218,8 @@ router.post('/auth/google', async (req, res) => {
 
 router.post('/driver/fcm-token', requireDriverAuth, async (req, res) => {
   try {
-    const { fcmToken, appVersion, lang, vehicleId, selectedApps } = req.body || {};
+    const { fcmToken, appVersion, lang, vehicleId, selectedApps, city } = req.body || {};
+    const cleanCity = String(city || '').trim().slice(0, 80);
     const updated = await db.query(
       `UPDATE users SET
         fcm_token = COALESCE(NULLIF($1, ''), fcm_token),
@@ -210,10 +227,11 @@ router.post('/driver/fcm-token', requireDriverAuth, async (req, res) => {
         lang = COALESCE(NULLIF($3, ''), lang),
         vehicle_id = COALESCE(NULLIF($4, ''), vehicle_id),
         selected_apps = COALESCE(NULLIF($5, ''), selected_apps),
+        city = COALESCE(NULLIF($6, ''), city),
         last_active_at = NOW()
-       WHERE id = $6
+       WHERE id = $7
        RETURNING *`,
-      [fcmToken || '', appVersion || '', lang || '', vehicleId || '', selectedApps || '', req.driver.id]
+      [fcmToken || '', appVersion || '', lang || '', vehicleId || '', selectedApps || '', cleanCity, req.driver.id]
     );
     res.json({ ok: true, user: updated.rows[0] });
   } catch (err) {
@@ -223,7 +241,8 @@ router.post('/driver/fcm-token', requireDriverAuth, async (req, res) => {
 
 router.post('/driver/sync', requireDriverAuth, async (req, res) => {
   try {
-    const { vehicleId, selectedApps, lang, appVersion, totalAccepted, orderEvents } = req.body || {};
+    const { vehicleId, selectedApps, lang, appVersion, totalAccepted, orderEvents, city } = req.body || {};
+    const cleanCity = String(city || '').trim().slice(0, 80);
 
     const updated = await db.query(
       `UPDATE users SET
@@ -232,8 +251,9 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
         lang = COALESCE(NULLIF($3, ''), lang),
         app_version = COALESCE(NULLIF($4, ''), app_version),
         total_accepted = GREATEST(total_accepted, $5::int),
+        city = COALESCE(NULLIF($6, ''), city),
         last_active_at = NOW()
-       WHERE id = $6
+       WHERE id = $7
        RETURNING *`,
       [
         vehicleId || '',
@@ -241,6 +261,7 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
         lang || '',
         appVersion || '',
         Number.isFinite(Number(totalAccepted)) ? Math.max(0, Math.floor(Number(totalAccepted))) : 0,
+        cleanCity,
         req.driver.id,
       ]
     );
@@ -280,10 +301,11 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
     }
 
     const user = await evaluateUserPlan(updated.rows[0]);
-    const [remoteConfig, platformRules, todayCount] = await Promise.all([
+    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
       getTodayOrderCount(user.id),
+      db.getCities(),
     ]);
 
     res.json({
@@ -293,6 +315,7 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
       access: buildAccessStatus(user, remoteConfig, todayCount),
       remoteConfig,
       platformRules,
+      cities,
     });
   } catch (err) {
     res.status(500).json({ error: 'SYNC_FAILED', message: err.message });
@@ -302,16 +325,18 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
 router.get('/driver/me', requireDriverAuth, async (req, res) => {
   try {
     const user = await evaluateUserPlan(req.driver);
-    const [remoteConfig, platformRules, todayCount] = await Promise.all([
+    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
       getTodayOrderCount(user.id),
+      db.getCities(),
     ]);
     res.json({
       user: db.sanitizeUser(user),
       access: buildAccessStatus(user, remoteConfig, todayCount),
       remoteConfig,
       platformRules,
+      cities,
     });
   } catch (err) {
     res.status(500).json({ error: 'PROFILE_ERROR', message: err.message });

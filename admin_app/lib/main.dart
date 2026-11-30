@@ -392,6 +392,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
   List<Map<String, dynamic>> _keys = [];
   Map<String, dynamic> _referralsData = {};
   List<Map<String, dynamic>> _tickets = [];
+  List<Map<String, dynamic>> _cities = [];
 
   // Filters
   String _driverSearch = '';
@@ -455,6 +456,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         api.getKeys().catchError((_) => <String, dynamic>{}),
         api.getReferrals().catchError((_) => <String, dynamic>{}),
         api.getTickets().catchError((_) => <String, dynamic>{}),
+        api.getCities().catchError((_) => <String, dynamic>{}),
       ]);
 
       if (!mounted) return;
@@ -481,6 +483,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         _keys = _toMapList(results[8]['keys']);
         _referralsData = results[9];
         _tickets = _toMapList(results[10]['tickets']);
+        _cities = _toMapList(results[11]['cities']);
         _loading = false;
       });
     } catch (e) {
@@ -817,7 +820,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
       final q = _driverSearch.toLowerCase();
       final matchSearch = q.isEmpty ||
           (u['email'] ?? '').toString().toLowerCase().contains(q) ||
-          (u['display_name'] ?? '').toString().toLowerCase().contains(q);
+          (u['display_name'] ?? '').toString().toLowerCase().contains(q) ||
+          (u['city'] ?? '').toString().toLowerCase().contains(q) ||
+          (u['mobile'] ?? '').toString().toLowerCase().contains(q);
       if (!matchSearch) return false;
       if (_driverFilter == 'active') return u['status'] == 'active';
       if (_driverFilter == 'blocked') return u['status'] == 'blocked';
@@ -838,7 +843,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               filled: true,
               fillColor: Colors.white,
               prefixIcon: const Icon(Icons.search_rounded, color: orangeAccent),
-              hintText: 'Search driver by email or name...',
+              hintText: 'Search driver by email, name, city or mobile...',
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
@@ -978,6 +983,12 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                       runSpacing: 4,
                       children: [
                         _miniChip('ID: #$id'),
+                        _miniChip(
+                          '📍 ${(u['city'] ?? '').toString().trim().isNotEmpty ? u['city'] : 'No City'}',
+                          color: (u['city'] ?? '').toString().trim().isNotEmpty
+                              ? const Color(0xFF0F766E)
+                              : const Color(0xFF6B7280),
+                        ),
                         _miniChip('Orders: ${u['total_accepted'] ?? 0}'),
                         _miniChip(
                           'Photo: ${(u['photo_status'] ?? 'none').toString().toUpperCase()}',
@@ -1553,6 +1564,8 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               children: [
                 _subTabBtn('🚀 App & OTA', _controlSubTab == 0, () => setState(() => _controlSubTab = 0)),
                 const SizedBox(width: 6),
+                _subTabBtn('🏙️ Cities (${_cities.length})', _controlSubTab == 7, () => setState(() => _controlSubTab = 7)),
+                const SizedBox(width: 6),
                 _subTabBtn('⚙️ Rules', _controlSubTab == 1, () => setState(() => _controlSubTab = 1)),
                 const SizedBox(width: 6),
                 _subTabBtn('🔑 Keys (${_keys.length})', _controlSubTab == 4, () => setState(() => _controlSubTab = 4)),
@@ -1592,7 +1605,9 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                               ? _buildKeysView()
                               : _controlSubTab == 5
                                   ? _buildReferralsView()
-                                  : _buildSupportTicketsView(),
+                                  : _controlSubTab == 7
+                                      ? _buildCitiesView()
+                                      : _buildSupportTicketsView(),
         ),
       ],
     );
@@ -2079,6 +2094,251 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
               );
             }).toList(),
     );
+  }
+
+  Widget _buildCitiesView() {
+    return RefreshIndicator(
+      onRefresh: () => _loadAll(silent: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+        children: [
+          _whiteCard(
+            title: 'City Management (${_cities.length})',
+            icon: Icons.location_city_rounded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Cities added & enabled here automatically appear in the Driver App first-open dropdown and profile.',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF5E6D82)),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+                    onPressed: () => _openCityEditorModal(),
+                    icon: const Icon(Icons.add_location_alt_rounded, size: 18),
+                    label: const Text('Add New City', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_cities.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('No cities configured yet.', style: TextStyle(color: Color(0xFF6B7280)))),
+            )
+          else
+            ..._cities.map((c) {
+              final id = int.tryParse((c['id'] ?? '').toString()) ?? 0;
+              final name = (c['name'] ?? '').toString();
+              final isActive = c['is_active'] == true;
+              final sortOrder = int.tryParse((c['sort_order'] ?? 0).toString()) ?? 0;
+              final driverCount = int.tryParse((c['driver_count'] ?? 0).toString()) ?? 0;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: isActive ? const Color(0xFFE7E5DF) : Colors.red.withOpacity(0.35),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '📍 $name',
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: navyDark),
+                          ),
+                        ),
+                        _badgePill(isActive ? 'ACTIVE' : 'INACTIVE', isActive ? greenActive : Colors.red),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        _miniChip('ID: #$id'),
+                        _miniChip('Drivers: $driverCount', color: navyDark),
+                        _miniChip('Sort: $sortOrder'),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _openCityEditorModal(city: c),
+                            icon: const Icon(Icons.edit_rounded, size: 15),
+                            label: const Text('Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isActive ? const Color(0xFFB91C1C) : greenActive,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () async {
+                              try {
+                                await AdminApi.instance.updateCity(id, {'is_active': !isActive});
+                                _toast(isActive ? '$name deactivated' : '$name activated');
+                                await _loadAll(silent: true);
+                              } catch (e) {
+                                _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                              }
+                            },
+                            icon: Icon(isActive ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded, size: 15),
+                            label: Text(
+                              isActive ? 'Deactivate' : 'Activate',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          style: IconButton.styleFrom(backgroundColor: const Color(0xFFFEE2E2)),
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (dCtx) => AlertDialog(
+                                title: Text('Delete $name?', style: const TextStyle(fontWeight: FontWeight.w900, color: navyDark)),
+                                content: Text(
+                                  driverCount > 0
+                                      ? '$driverCount driver(s) currently selected this city. Deleting removes it from the dropdown list.'
+                                      : 'Remove "$name" from the operating cities list?',
+                                ),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                    onPressed: () => Navigator.pop(dCtx, true),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm != true) return;
+                            try {
+                              await AdminApi.instance.deleteCity(id);
+                              _toast('$name deleted');
+                              await _loadAll(silent: true);
+                            } catch (e) {
+                              _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                            }
+                          },
+                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openCityEditorModal({Map<String, dynamic>? city}) async {
+    final isEdit = city != null;
+    final nameCtrl = TextEditingController(text: (city?['name'] ?? '').toString());
+    final sortCtrl = TextEditingController(text: (city?['sort_order'] ?? ((_cities.length + 1) * 10)).toString());
+    bool isActive = city != null ? city['is_active'] == true : true;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(
+            isEdit ? 'Edit City: ${city['name']}' : 'Add New City',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: navyDark),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'City Name (e.g. Ahmedabad)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: sortCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Sort Order (smaller = top)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Active (visible in driver app)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  value: isActive,
+                  activeColor: orangeAccent,
+                  onChanged: (v) => setS(() => isActive = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: orangeAccent, foregroundColor: Colors.white),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final cleanName = nameCtrl.text.trim();
+                      if (cleanName.isEmpty) {
+                        _toast('Enter a city name', error: true);
+                        return;
+                      }
+                      setS(() => saving = true);
+                      final payload = {
+                        'name': cleanName,
+                        'sort_order': int.tryParse(sortCtrl.text.trim()) ?? 0,
+                        'is_active': isActive,
+                      };
+                      try {
+                        if (isEdit) {
+                          final id = int.tryParse((city['id'] ?? '').toString()) ?? 0;
+                          await AdminApi.instance.updateCity(id, payload);
+                          _toast('City updated ($cleanName)');
+                        } else {
+                          await AdminApi.instance.createCity(payload);
+                          _toast('City added ($cleanName)');
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await _loadAll(silent: true);
+                      } catch (e) {
+                        setS(() => saving = false);
+                        _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+                      }
+                    },
+              child: Text(saving ? 'Saving...' : (isEdit ? 'Save Changes' : 'Add City')),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    sortCtrl.dispose();
   }
 
   Future<void> _openTicketReplyDialog(int ticketId, String subject) async {
