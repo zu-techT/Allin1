@@ -5822,10 +5822,77 @@ class _MainShellScreenState extends State<MainShellScreen>
                 ],
               ),
             ),
+            if (hasPlan && _accessibilityEnabled) ...[
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: () => _pauseAccessibilityForPayment(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E3A8A),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFF93C5FD),
+                      width: 1.1,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.shield_rounded,
+                        color: Color(0xFFBFDBFE),
+                        size: 13,
+                      ),
+                      SizedBox(width: 3),
+                      Text(
+                        'UPI Off',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 10.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Future<bool> _pauseAccessibilityForPayment() async {
+    try {
+      final disabled =
+          await _channel.invokeMethod<bool>('disableAccessibilityForPayment') ??
+          false;
+      await _checkAccessibility();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF1E3A8A),
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                disabled
+                    ? '🛡️ Accessibility OFF (UPI Safe Mode) — ab Paytm/GPay/PhonePe se pay karein, fir wapas ON kar lein!'
+                    : 'Settings me RIDOVEXA Accessibility ko temporary OFF karke payment karein.',
+              ),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+      }
+      return disabled;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _setGoHomeActive(bool nextVal) async {
@@ -12350,7 +12417,116 @@ class _MainShellScreenState extends State<MainShellScreen>
                       ),
                     ),
                     if (!isSuccess && !isFailed) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
+                      if (_accessibilityEnabled)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFF93C5FD),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '🛡️ Paytm / GPay "Suspicious App" block dikha raha ho toh payment ke liye Accessibility 1-tap me temporary OFF karein:',
+                                style: TextStyle(
+                                  fontSize: 10.8,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1E3A8A),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1D4ED8),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  onPressed: () async {
+                                    await _pauseAccessibilityForPayment();
+                                    if (ctx.mounted) setDlgState(() {});
+                                  },
+                                  icon: const Icon(
+                                    Icons.shield_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    '1-Tap Turn OFF Accessibility for UPI Pay',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: greenActive.withOpacity(0.4),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.verified_user_rounded,
+                                size: 16,
+                                color: greenActive,
+                              ),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'Accessibility OFF hai — ab Paytm/GPay bina block ke chalega.',
+                                  style: TextStyle(
+                                    fontSize: 10.8,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF065F46),
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                ),
+                                onPressed: () => _channel.invokeMethod(
+                                  'openAccessibilitySettings',
+                                ),
+                                child: const Text(
+                                  'Turn ON',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (upiIntent.isNotEmpty)
                         SizedBox(
                           width: double.infinity,

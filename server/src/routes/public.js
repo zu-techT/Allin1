@@ -914,4 +914,22 @@ router.get('/locations/packs', optionalDriverAuth, async (req, res) => {
   }
 });
 
+router.post('/driver/diagnostic', requireDriverAuth, async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const entry = String(req.body?.entry || '').trim().slice(0, 420);
+    if (!entry) return res.json({ ok: true });
+    const row = await db.query(`SELECT diagnostic_logs FROM users WHERE id = $1`, [req.driver.id]);
+    const existing = Array.isArray(row.rows[0]?.diagnostic_logs) ? row.rows[0].diagnostic_logs : [];
+    const next = [{ ts: new Date().toISOString(), entry }, ...existing].slice(0, 50);
+    await db.query(
+      `UPDATE users SET diagnostic_logs = $1::jsonb, last_active_at = NOW() WHERE id = $2`,
+      [JSON.stringify(next), req.driver.id]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'DIAGNOSTIC_FAILED', message: err.message });
+  }
+});
+
 module.exports = router;

@@ -3,6 +3,7 @@ package com.autoaccept.ride_auto_accept
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Path
 import android.graphics.Rect
@@ -28,6 +29,42 @@ import java.util.regex.Pattern
 import kotlin.math.abs
 
 class OrderAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        private var activeInstance: OrderAccessibilityService? = null
+
+        fun isServiceConnected(): Boolean = activeInstance != null
+
+        fun disableForPayment(context: Context): Boolean {
+            val svc = activeInstance ?: return false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+            return try {
+                svc.overlayPulseActive = false
+                svc.mainHandler.removeCallbacksAndMessages(null)
+                svc.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("flutter.upi_safe_paused_acc", true)
+                    .apply()
+                svc.disableSelf()
+                activeInstance = null
+                try {
+                    val refreshIntent = Intent(FloatingOverlayService.ACTION_REFRESH).apply {
+                        setPackage(context.packageName)
+                    }
+                    context.sendBroadcast(refreshIntent)
+                } catch (_: Exception) {}
+                Toast.makeText(
+                    context.applicationContext,
+                    "🛡️ RIDOVEXA Accessibility OFF (UPI Safe Mode) — ab Paytm/GPay se payment karein, fir wapas ON kar lein!",
+                    Toast.LENGTH_LONG
+                ).show()
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
 
     private var lastActionTimestamp = 0L
     private var lastBgScanTimestamp = 0L
@@ -83,8 +120,7 @@ class OrderAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(burstRescan2, 380L)
     }
 
-    override fun onServiceConnected() {
-        super.onServiceConnected()
+    private fun ensureOverlayPulseStarted() {
         if (!overlayPulseActive) {
             overlayPulseActive = true
             mainHandler.removeCallbacks(overlayPulseRunnable)
@@ -92,8 +128,32 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeInstance = this
+        try {
+            val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("flutter.upi_safe_paused_acc", false)) {
+                prefs.edit().putBoolean("flutter.upi_safe_paused_acc", false).apply()
+            }
+            val refreshIntent = Intent(FloatingOverlayService.ACTION_REFRESH).apply {
+                setPackage(packageName)
+            }
+            sendBroadcast(refreshIntent)
+        } catch (_: Exception) {}
+        ensureOverlayPulseStarted()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        overlayPulseActive = false
+        if (activeInstance === this) activeInstance = null
+        mainHandler.removeCallbacksAndMessages(null)
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         overlayPulseActive = false
+        if (activeInstance === this) activeInstance = null
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -267,6 +327,8 @@ class OrderAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (activeInstance == null) activeInstance = this
+        ensureOverlayPulseStarted()
         val eventType = event.eventType
         val eventPkg = event.packageName?.toString()?.trim().orEmpty()
         if (eventPkg.contains("inputmethod", ignoreCase = true)) return
@@ -339,12 +401,37 @@ class OrderAccessibilityService : AccessibilityService() {
                 if (windowList != null && windowList.isNotEmpty()) {
                     for ((winIdx, window) in windowList.withIndex()) {
                         val root = window.root ?: continue
+                        if (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
                         val winPkg = root.packageName?.toString()?.trim().orEmpty()
-                        if (winPkg.isEmpty() || winPkg == packageName) continue
-                        val winAppKey = resolveEnabledAppKey(winPkg, prefs) ?: continue
+                        if (winPkg == packageName || winPkg == "com.android.systemui") continue
+
                         val list = mutableListOf<NodeItem>()
                         val occludedList = mutableListOf<NodeItem>()
-                        collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
+                        var winAppKey = if (winPkg.isNotEmpty() && winPkg != "android") {
+                            resolveEnabledAppKey(winPkg, prefs)
+                        } else {
+                            null
+                        }
+
+                        if (winAppKey != null) {
+                            collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
+                        } else if (winPkg.isEmpty() || winPkg == "android" ||
+                            window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
+                            window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+                        ) {
+                            // Some OEM SYSTEM_ALERT_WINDOW / lockscreen overlays omit root.packageName
+                            collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
+                            winAppKey = inferEnabledAppKeyFromNodes(prefs, list + occludedList)
+                            if (winAppKey == null && (list.isNotEmpty() || occludedList.isNotEmpty())) {
+                                val allTxt = (list + occludedList).joinToString(" ") { it.text }
+                                if (inlineCurrencyRegex.containsMatchIn(allTxt) && kmAnchorRegex.containsMatchIn(allTxt)) {
+                                    val sample = (list + occludedList).take(5).joinToString(" | ") { it.text.take(18) }
+                                    logOnce(prefs, "OVERLAY TRACE [t=${window.type}, pkg=$winPkg, n=${list.size}/${occludedList.size}: $sample]")
+                                }
+                            }
+                        }
+                        if (winAppKey == null) continue
+
                         if (list.isNotEmpty() || occludedList.isNotEmpty()) {
                             windowNodesMap[winIdx] = Pair(winAppKey, list)
                             if (occludedList.isNotEmpty()) {
@@ -1938,15 +2025,61 @@ class OrderAccessibilityService : AccessibilityService() {
                             !pkg.contains("passenger", ignoreCase = true) &&
                             !pkg.contains("consumer", ignoreCase = true) &&
                             !pkg.contains("customer", ignoreCase = true)) ||
-                        Regex("""\bola\.(?:driver|partner)\b""", RegexOption.IGNORE_CASE).containsMatchIn(pkg)
+                        (pkg.contains("ola", ignoreCase = true) &&
+                            (pkg.contains("driver", ignoreCase = true) ||
+                                pkg.contains("partner", ignoreCase = true) ||
+                                pkg.contains("captain", ignoreCase = true)))
                     )
             ) return key
             if (key == "uber" && (
                     pkg.contains("ubercab.driver", ignoreCase = true) ||
-                        pkg.equals("com.ubercab.uberdriver", ignoreCase = true)
+                        pkg.equals("com.ubercab.uberdriver", ignoreCase = true) ||
+                        (pkg.contains("uber", ignoreCase = true) &&
+                            (pkg.contains("driver", ignoreCase = true) || pkg.contains("fleet", ignoreCase = true)) &&
+                            !pkg.contains("eats", ignoreCase = true))
                     )
             ) return key
         }
+        return null
+    }
+
+    private fun inferEnabledAppKeyFromNodes(prefs: SharedPreferences, nodes: List<NodeItem>): String? {
+        if (nodes.size < 3) return null
+        val joined = nodes.joinToString(" | ") { it.text }.lowercase(Locale.getDefault())
+        val hasOfferBody = inlineCurrencyRegex.containsMatchIn(joined) && kmAnchorRegex.containsMatchIn(joined)
+        if (!hasOfferBody) return null
+
+        val isEnabled = { key: String ->
+            prefs.getBoolean("flutter.${key}_enabled", false) &&
+                (prefs.getString("flutter.selected_apps", "porter,rapido,ola,uber") ?: "porter,rapido,ola,uber")
+                    .lowercase(Locale.getDefault()).contains(key)
+        }
+
+        if (isEnabled("uber") && (
+                joined.contains("uber") ||
+                    joined.contains("/km est") ||
+                    joined.contains("priority pickup") ||
+                    joined.contains("non ac") ||
+                    joined.contains("go ac") ||
+                    joined.contains("go priority") ||
+                    joined.contains("long trip") ||
+                    exactBareMatchRegex.containsMatchIn(nodes.lastOrNull()?.text.orEmpty())
+                )
+        ) {
+            return "uber"
+        }
+        if (isEnabled("ola") && (
+                joined.contains("ola") ||
+                    joined.contains("old to new") ||
+                    joined.contains("unfulfilled") ||
+                    joined.contains("bike • cash") ||
+                    Regex("""₹\s*\d+\s*\|\s*₹""").containsMatchIn(joined)
+                )
+        ) {
+            return "ola"
+        }
+        if (isEnabled("rapido") && joined.contains("rapido")) return "rapido"
+        if (isEnabled("porter") && (joined.contains("porter") || joined.contains("swipe to accept"))) return "porter"
         return null
     }
 
@@ -2156,6 +2289,36 @@ class OrderAccessibilityService : AccessibilityService() {
             updated.put(arr.getString(i))
         }
         prefs.edit().putString("flutter.activity_logs", updated.toString()).apply()
+
+        val upper = message.uppercase(Locale.getDefault())
+        if (upper.startsWith("UBER") || upper.startsWith("OLA") || upper.contains("SCAN:") || upper.contains("RETRY:") || upper.contains("OVERLAY")) {
+            syncDiagnosticToServer(prefs, entry)
+        }
+    }
+
+    private fun syncDiagnosticToServer(prefs: SharedPreferences, entry: String) {
+        val baseUrl = (prefs.getString("flutter.backend_url", "") ?: "").trim().trimEnd('/')
+        val jwt = (prefs.getString("flutter.backend_jwt", "") ?: "").trim()
+        if (baseUrl.isEmpty() || jwt.isEmpty()) return
+        Thread {
+            try {
+                val payload = JSONObject().apply { put("entry", entry) }
+                val conn = (URL("$baseUrl/api/driver/diagnostic").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $jwt")
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { w ->
+                    w.write(payload.toString())
+                    w.flush()
+                }
+                conn.responseCode
+                conn.disconnect()
+            } catch (_: Exception) {}
+        }.start()
     }
 
     override fun onInterrupt() {}

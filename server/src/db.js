@@ -393,6 +393,7 @@ async function initDb() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_trial_granted BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_source TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS active_key_code TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS diagnostic_logs JSONB NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_started_at TIMESTAMPTZ NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS bound_device_id TEXT DEFAULT '';

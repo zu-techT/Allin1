@@ -105,6 +105,15 @@ class MainActivity : FlutterActivity() {
                     startActivity(intent)
                     result.success(true)
                 }
+                "disableAccessibilityForPayment" -> {
+                    val disabled = OrderAccessibilityService.disableForPayment(this)
+                    if (!disabled) {
+                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                    }
+                    result.success(disabled)
+                }
                 "requestIgnoreBatteryOptimization" -> {
                     requestBatteryExemption()
                     result.success(true)
@@ -386,6 +395,17 @@ class MainActivity : FlutterActivity() {
                 "com.rapido.captain",
                 "com.rapido.partner"
             )
+            lower == "ola" || lower.contains("ola") -> listOf(
+                primary,
+                "com.olacabs.oladriver",
+                "com.olacabs.partner",
+                "com.olacabs.driver"
+            )
+            lower == "uber" || lower.contains("uber") -> listOf(
+                primary,
+                "com.ubercab.driver",
+                "com.ubercab.uberdriver"
+            )
             else -> listOf(primary)
         }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
@@ -406,6 +426,8 @@ class MainActivity : FlutterActivity() {
         val keyword = when {
             pkg.contains("porter", ignoreCase = true) -> "porter"
             pkg.contains("rapido", ignoreCase = true) -> "rapido"
+            pkg.contains("ola", ignoreCase = true) -> "ola"
+            pkg.contains("uber", ignoreCase = true) -> "uber"
             else -> null
         }
         if (keyword != null) {

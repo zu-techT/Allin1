@@ -282,6 +282,31 @@ class FloatingOverlayService : Service() {
             }
         }
 
+        val paySafeBtn = TextView(this).apply {
+            text = "🛡️"
+            textSize = 12f
+            background = makePillBg("#1E3A8A", 18)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(4)
+            }
+            layoutParams = lp
+            setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                val disabled = OrderAccessibilityService.disableForPayment(this@FloatingOverlayService)
+                if (!disabled) {
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    try { startActivity(intent) } catch (_: Exception) {}
+                }
+                refreshUiState()
+            }
+        }
+
         val closeBtn = TextView(this).apply {
             text = "✕"
             textSize = 12f
@@ -304,6 +329,7 @@ class FloatingOverlayService : Service() {
 
         container.addView(statusBtn)
         container.addView(launchBtn)
+        container.addView(paySafeBtn)
         container.addView(settingsBtn)
         container.addView(closeBtn)
 
@@ -392,6 +418,19 @@ class FloatingOverlayService : Service() {
             openMainApp()
             return
         }
+        if (!OrderAccessibilityService.isServiceConnected() &&
+            prefs.getBoolean("flutter.upi_safe_paused_acc", false)
+        ) {
+            try {
+                val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                openMainApp()
+            }
+            return
+        }
         val currentlyPaused = prefs.getBoolean("flutter.hud_paused", false)
         prefs.edit().putBoolean("flutter.hud_paused", !currentlyPaused).apply()
         refreshUiState()
@@ -405,12 +444,18 @@ class FloatingOverlayService : Service() {
             return
         }
         val locked = isSubscriptionLocked(prefs)
+        val upiPaused = !OrderAccessibilityService.isServiceConnected() &&
+            prefs.getBoolean("flutter.upi_safe_paused_acc", false)
         val paused = prefs.getBoolean("flutter.hud_paused", false)
         val btn = statusView ?: return
         when {
             locked -> {
                 btn.text = "🔒 LOCKED"
                 btn.background = makePillBg("#DC2626", 18)
+            }
+            upiPaused -> {
+                btn.text = "🛡️ UPI SAFE • ON"
+                btn.background = makePillBg("#1D4ED8", 18)
             }
             paused -> {
                 btn.text = "⏸ PAUSED"

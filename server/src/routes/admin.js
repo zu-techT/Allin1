@@ -246,6 +246,34 @@ router.get('/users/:id/orders', async (req, res) => {
   }
 });
 
+router.get('/users/:id/diagnostics', async (req, res) => {
+  try {
+    if (!db.isDbReady()) return res.json({ ok: true, diagnostics: [] });
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'INVALID_ID' });
+    const q = await db.query(
+      `SELECT id, display_name, email, app_version, selected_apps, vehicle_id, diagnostic_logs
+       FROM users WHERE id = $1`,
+      [userId]
+    );
+    if (!q.rows[0]) return res.status(404).json({ error: 'USER_NOT_FOUND' });
+    res.json({
+      ok: true,
+      user: {
+        id: q.rows[0].id,
+        display_name: q.rows[0].display_name,
+        email: q.rows[0].email,
+        app_version: q.rows[0].app_version,
+        selected_apps: q.rows[0].selected_apps,
+        vehicle_id: q.rows[0].vehicle_id,
+      },
+      diagnostics: Array.isArray(q.rows[0].diagnostic_logs) ? q.rows[0].diagnostic_logs : [],
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'DIAGNOSTICS_FAILED', message: err.message });
+  }
+});
+
 router.patch('/users/:id', async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
