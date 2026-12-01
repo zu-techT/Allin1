@@ -56,7 +56,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 } catch (_: Exception) {}
                 Toast.makeText(
                     context.applicationContext,
-                    "🛡️ RIDOVEXA Accessibility OFF (UPI Safe Mode) — ab Paytm/GPay se payment karein, fir wapas ON kar lein!",
+                    "🛡️ RIDOVEXA Accessibility OFF (UPI Safe Mode) — complete Paytm/GPay payment, then turn it back ON!",
                     Toast.LENGTH_LONG
                 ).show()
                 true
@@ -552,7 +552,7 @@ class OrderAccessibilityService : AccessibilityService() {
                     }
                     if (hasOfferSignal) {
                         val bottomSample = winNodes.takeLast(3).joinToString(" | ") { it.text.take(20) }
-                        logOnce(prefs, "${candidateAppKey.uppercase(Locale.getDefault())} SCAN: Accept/Match button nahi mila [$bottomSample]")
+                        logOnce(prefs, "${candidateAppKey.uppercase(Locale.getDefault())} SCAN: Accept/Match button not found [$bottomSample]")
                     }
                 }
             }
@@ -658,7 +658,7 @@ class OrderAccessibilityService : AccessibilityService() {
                     val cardLower = evalNodes.joinToString(" | ") { it.text }.lowercase(Locale.getDefault())
                     val detectedSub = detectSubCategory(appKey, vehicleType, cardLower, subCount)
                     if (detectedSub.index in 0 until subCount && !subStates[detectedSub.index]) {
-                        lastSkipReason = "$displayTitle SKIP: ${detectedSub.label} OFF hai"
+                        lastSkipReason = "$displayTitle SKIP: ${detectedSub.label} is OFF"
                         continue
                     }
                     matchedSubLabel = "${detectedSub.label} | "
@@ -680,7 +680,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 }
             } else if (minFareEnabled) {
                 if (fare == null) {
-                    lastSkipReason = "$displayTitle WAIT: Fare detect nahi ho paya"
+                    lastSkipReason = "$displayTitle WAIT: Fare not detected"
                     continue
                 }
                 if (fare < minFare) {
@@ -785,7 +785,7 @@ class OrderAccessibilityService : AccessibilityService() {
             if (subStates.any { it }) {
                 val detectedSub = detectSubCategory(appKey, vehicleType, lowerCombined, subCount)
                 if (detectedSub.index in 0 until subCount && !subStates[detectedSub.index]) {
-                    logOnce(prefs, "$displayTitle SKIP: ${detectedSub.label} OFF hai")
+                    logOnce(prefs, "$displayTitle SKIP: ${detectedSub.label} is OFF")
                     return
                 }
                 matchedSubLabel = "${detectedSub.label} | "
@@ -803,12 +803,12 @@ class OrderAccessibilityService : AccessibilityService() {
         val matchedAreaHint = locOutcome.matchedHint
         if (locOutcome.active) {
             if (!locOutcome.passed) {
-                logOnce(prefs, locOutcome.skipReason ?: "$displayTitle SKIP: Location match nahi hua")
+                logOnce(prefs, locOutcome.skipReason ?: "$displayTitle SKIP: Location did not match")
                 return
             }
         } else if (minFareEnabled) {
             if (fare == null) {
-                logOnce(prefs, "$displayTitle WAIT: Fare detect nahi ho paya")
+                logOnce(prefs, "$displayTitle WAIT: Fare not detected")
                 return
             }
             if (fare < minFare) {
@@ -862,7 +862,10 @@ class OrderAccessibilityService : AccessibilityService() {
         dropAddr: String,
         areaHint: String?
     ) {
-        val speedMode = prefs.getString("flutter.porter_swipe_speed", "QUICK") ?: "QUICK"
+        val speedMode = prefs.getString(
+            "flutter.${appKey}_swipe_speed",
+            prefs.getString("flutter.porter_swipe_speed", "QUICK") ?: "QUICK"
+        ) ?: "QUICK"
         val mode = remoteRule?.optString("accept_mode", "")?.lowercase(Locale.getDefault()).orEmpty()
         val useSwipe = if (mode == "swipe" || mode == "tap") mode == "swipe" else appKey == "porter"
 
@@ -891,7 +894,7 @@ class OrderAccessibilityService : AccessibilityService() {
         }
         val handleCancelled: () -> Unit = {
             lastActionTimestamp = 0L
-            logOnce(prefs, "$displayTitle RETRY: Action cancel hua, dubara try hoga")
+            logOnce(prefs, "$displayTitle RETRY: Action cancelled, retrying")
         }
 
         if (useSwipe) {
@@ -908,6 +911,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 acceptNode = acceptNode,
                 screenW = screenW,
                 screenH = screenH,
+                speedMode = speedMode,
                 allowActionClickBackup = (appKey == "uber" || appKey == "ola"),
                 onSuccess = handleSuccess,
                 onCancelled = handleCancelled
@@ -1440,7 +1444,7 @@ class OrderAccessibilityService : AccessibilityService() {
         val goHomeAllowed = prefs.getBoolean("flutter.remote_go_home_enabled", true)
         val goHomeActive = goHomeAllowed && prefs.getBoolean("flutter.go_home_mode_active", false)
 
-        // Feature 2: Go-Home ("Ghar Wapsi") Drop Mode temporarily overrides normal Drop/Pickup filters
+        // Feature 2: Go-Home Drop Mode temporarily overrides normal Drop/Pickup filters
         if (goHomeActive) {
             val homeLabel = (prefs.getString("flutter.home_area_name", "") ?: "").trim()
             val homeExpandedRaw = prefs.getString("flutter.home_expanded_areas", "") ?: ""
@@ -1457,7 +1461,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 return LocationFilterOutcome(
                     active = true,
                     passed = false,
-                    skipReason = "$displayTitle SKIP: Go-Home Mode ON hai par Home Area set nahi hai"
+                    skipReason = "$displayTitle SKIP: Go-Home Mode is ON but Home Area is not set"
                 )
             }
             val dropPool = locationSplit?.dropBlock?.takeIf { it.isNotBlank() }
@@ -1468,13 +1472,13 @@ class OrderAccessibilityService : AccessibilityService() {
                 return LocationFilterOutcome(
                     active = true,
                     passed = false,
-                    skipReason = "$displayTitle SKIP: Go-Home Drop area match nahi hua (Home: ${homeLabel.ifEmpty { homeKeys.first() }})"
+                    skipReason = "$displayTitle SKIP: Go-Home Drop area did not match (Home: ${homeLabel.ifEmpty { homeKeys.first() }})"
                 )
             }
             return LocationFilterOutcome(
                 active = true,
                 passed = true,
-                matchedHint = "🏠 Home → $matchedHome"
+                matchedHint = "Home → $matchedHome"
             )
         }
 
@@ -1503,7 +1507,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 return LocationFilterOutcome(
                     active = true,
                     passed = false,
-                    skipReason = "$displayTitle SKIP: Pickup Location ON hai par area empty hai"
+                    skipReason = "$displayTitle SKIP: Pickup Location is ON but area is empty"
                 )
             }
             val pickupPool = locationSplit?.pickupBlock?.takeIf { it.isNotBlank() } ?: lowerCombined
@@ -1512,7 +1516,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 return LocationFilterOutcome(
                     active = true,
                     passed = false,
-                    skipReason = "$displayTitle SKIP: Pickup area match nahi hua ($pickupLocationsRaw)"
+                    skipReason = "$displayTitle SKIP: Pickup area did not match ($pickupLocationsRaw)"
                 )
             }
             matchedAreaHint = matchedPick
@@ -1527,7 +1531,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 return LocationFilterOutcome(
                     active = true,
                     passed = false,
-                    skipReason = "$displayTitle SKIP: Drop Location ON hai par area empty hai"
+                    skipReason = "$displayTitle SKIP: Drop Location is ON but area is empty"
                 )
             }
             val dropPool = locationSplit?.dropBlock?.takeIf { it.isNotBlank() }
@@ -1538,7 +1542,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 return LocationFilterOutcome(
                     active = true,
                     passed = false,
-                    skipReason = "$displayTitle SKIP: Drop area match nahi hua ($dropLocationsRaw)"
+                    skipReason = "$displayTitle SKIP: Drop area did not match ($dropLocationsRaw)"
                 )
             }
             matchedAreaHint = if (matchedAreaHint != null) "$matchedAreaHint → $matchedDrop" else matchedDrop
@@ -1792,6 +1796,7 @@ class OrderAccessibilityService : AccessibilityService() {
         acceptNode: NodeItem,
         screenW: Int,
         screenH: Int,
+        speedMode: String = "QUICK",
         allowActionClickBackup: Boolean = false,
         onSuccess: () -> Unit,
         onCancelled: () -> Unit
@@ -1820,12 +1825,18 @@ class OrderAccessibilityService : AccessibilityService() {
         val x = targetRect.centerX().toFloat().coerceIn(dpToPx(8).toFloat(), (screenW - dpToPx(8)).toFloat())
         val y = targetRect.centerY().toFloat().coerceIn(dpToPx(24).toFloat(), (screenH - dpToPx(8)).toFloat())
 
+        val (tapDelayMs, tapDurationMs) = when (speedMode.uppercase(Locale.getDefault())) {
+            "NORMAL" -> Pair(95L, 90L)
+            "NATURAL" -> Pair(230L, 120L)
+            else -> Pair(0L, 70L)
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val path = Path().apply {
                 moveTo(x, y)
             }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0L, 70L))
+                .addStroke(GestureDescription.StrokeDescription(path, tapDelayMs, tapDurationMs))
                 .build()
 
             val dispatched = dispatchGesture(

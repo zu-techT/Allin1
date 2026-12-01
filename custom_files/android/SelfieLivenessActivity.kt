@@ -156,7 +156,7 @@ class SelfieLivenessActivity : FragmentActivity() {
             setTypeface(null, Typeface.BOLD)
         }
         stepPill = TextView(this).apply {
-            text = if (blinkRequired) "Step 1/2 • Chehra Oval mein rakhein" else "Step 1/1 • Chehra Oval mein rakhein"
+            text = if (blinkRequired) "Step 1/2 • Keep face inside oval" else "Step 1/1 • Keep face inside oval"
             setTextColor(Color.parseColor("#FDE68A"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(null, Typeface.BOLD)
@@ -212,7 +212,7 @@ class SelfieLivenessActivity : FragmentActivity() {
             }
         }
         statusTitle = TextView(this).apply {
-            text = "Apna chehra Oval ke andar laayein"
+            text = "Position your face inside the oval"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -220,9 +220,9 @@ class SelfieLivenessActivity : FragmentActivity() {
         }
         statusSub = TextView(this).apply {
             text = if (blinkRequired) {
-                "Real human verification ke liye chehra seedha rakhein aur 1 baar palkein jhapakayein"
+                "Look straight ahead and blink once for real human verification"
             } else {
-                "Chehra oval mein fit hone par photo apne aap capture ho jayegi"
+                "Photo will auto-capture once your face fits the oval"
             }
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#CBD5E1"))
@@ -312,9 +312,9 @@ class SelfieLivenessActivity : FragmentActivity() {
             } else {
                 updateStatus(
                     ringColor = Color.parseColor("#EF4444"),
-                    step = "Camera Permission Zaroori Hai",
-                    title = "Front Camera ki permission allow karein",
-                    sub = "Live selfie verify karne ke liye camera access zaroori hai"
+                    step = "Camera Permission Required",
+                    title = "Allow Front Camera Permission",
+                    sub = "Camera access is required to verify live selfie"
                 )
                 permissionBox.visibility = View.VISIBLE
                 permissionBtn.setOnClickListener {
@@ -432,8 +432,8 @@ class SelfieLivenessActivity : FragmentActivity() {
                 updateStatus(
                     ringColor = Color.parseColor("#EF4444"),
                     step = if (blinkRequired) "Step 1/2 • Waiting for Face" else "Step 1/1 • Waiting for Face",
-                    title = "Koi chehra nahi dikh raha hai",
-                    sub = "Apna chehra seedha Oval frame ke andar laayein (roshni mein)"
+                    title = "No face detected",
+                    sub = "Hold your face inside the oval frame in good light"
                 )
             }
             return
@@ -446,8 +446,8 @@ class SelfieLivenessActivity : FragmentActivity() {
             updateStatus(
                 ringColor = Color.parseColor("#EF4444"),
                 step = "Multiple Faces Detected",
-                title = "Sirf 1 vyakti camera ke samne rahein",
-                sub = "Peeche kisi aur ka chehra nahi aana chahiye"
+                title = "Only 1 person should be in front of camera",
+                sub = "Make sure nobody else is visible behind you"
             )
             return
         }
@@ -463,9 +463,9 @@ class SelfieLivenessActivity : FragmentActivity() {
             resetBlinkState()
             updateStatus(
                 ringColor = Color.parseColor("#F47B1E"),
-                step = "Thoda Paas Aayein",
-                title = "Chehra bahut door hai",
-                sub = "Phone ko thoda chehre ke paas laayein taaki Oval bhar sake"
+                step = "Move Closer",
+                title = "Face is too far",
+                sub = "Move the phone closer so your face fills the oval"
             )
             return
         }
@@ -474,9 +474,9 @@ class SelfieLivenessActivity : FragmentActivity() {
             resetBlinkState()
             updateStatus(
                 ringColor = Color.parseColor("#F47B1E"),
-                step = "Thoda Peeche Karein",
-                title = "Chehra bahut nazdeek hai",
-                sub = "Phone ko thoda peeche rakhein taaki poora chehra Oval mein aaye"
+                step = "Move Slightly Back",
+                title = "Face is too close",
+                sub = "Hold the phone slightly farther so your whole face fits in the oval"
             )
             return
         }
@@ -485,9 +485,9 @@ class SelfieLivenessActivity : FragmentActivity() {
             resetBlinkState()
             updateStatus(
                 ringColor = Color.parseColor("#F47B1E"),
-                step = "Oval Ke Beech Mein Laayein",
-                title = "Chehre ko Oval ke center mein rakhein",
-                sub = "Seedha Oval circle ke beech mein dekhein"
+                step = "Center in Oval",
+                title = "Center your face inside the oval",
+                sub = "Look directly into the center of the oval ring"
             )
             return
         }
@@ -496,9 +496,9 @@ class SelfieLivenessActivity : FragmentActivity() {
             resetBlinkState()
             updateStatus(
                 ringColor = Color.parseColor("#F47B1E"),
-                step = "Chehra Seedha Rakhein",
-                title = "Seedha camera ki taraf dekhein",
-                sub = "Chehra tedha na rakhein, seedha front lens dekhein"
+                step = "Keep Face Straight",
+                title = "Look straight at the camera",
+                sub = "Do not tilt your head; look directly at the front lens"
             )
             return
         }
@@ -511,8 +511,8 @@ class SelfieLivenessActivity : FragmentActivity() {
             updateStatus(
                 ringColor = Color.parseColor("#22C55E"),
                 step = "Step 1/1 • Face Aligned ✓ ($pct%)",
-                title = "Bilkul Sahi! Sthir rahein...",
-                sub = "Real human face verify ho raha hai, auto-capture hone wala hai"
+                title = "Perfect! Hold still...",
+                sub = "Verifying real human face, auto-capturing shortly"
             )
             if (alignedFrames >= 6) {
                 captureVerifiedPhoto("oval")
@@ -525,14 +525,14 @@ class SelfieLivenessActivity : FragmentActivity() {
         if (leftOpen == null || rightOpen == null) {
             nullEyeFrames++
             val subMsg = if (nullEyeFrames > 12) {
-                "Roshni thodi badhayein aur chashma (sunglasses) utaar dein"
+                "Improve lighting and remove sunglasses/glare"
             } else {
-                "Aankhein saaf dikhayein, abhi check ho raha hai..."
+                "Keep eyes clearly visible while checking..."
             }
             updateStatus(
                 ringColor = Color.parseColor("#06B6D4"),
                 step = "Step 1/2 • Face Aligned ✓",
-                title = "Chehra Oval mein fit hai — aankhein dekhein",
+                title = "Face fits oval — show your eyes clearly",
                 sub = subMsg
             )
             return
@@ -547,15 +547,15 @@ class SelfieLivenessActivity : FragmentActivity() {
                 updateStatus(
                     ringColor = Color.parseColor("#06B6D4"),
                     step = "Step 2/2 • 👀 Blink Challenge",
-                    title = "Shabash! Ab 1 baar palkein jhapakayein",
-                    sub = "Apni dono aankhein ek second ke liye band karke kholein (Blink)"
+                    title = "Great! Now blink once",
+                    sub = "Close both eyes briefly and reopen to verify"
                 )
             } else {
                 updateStatus(
                     ringColor = Color.parseColor("#F47B1E"),
                     step = "Step 1/2 • Open Eyes",
-                    title = "Pehle aankhein khol kar camera dekhein",
-                    sub = "Phir palkein jhapak kar live human verify karein"
+                    title = "Look at the camera with open eyes first",
+                    sub = "Then blink once to complete live verification"
                 )
             }
             return
@@ -568,15 +568,15 @@ class SelfieLivenessActivity : FragmentActivity() {
                 updateStatus(
                     ringColor = Color.parseColor("#10B981"),
                     step = "Step 2/2 • Blink Detected ✓",
-                    title = "Bahut Badhiya! Ab aankhein kholein...",
-                    sub = "Live selfie turant capture hone wali hai"
+                    title = "Great! Now open your eyes...",
+                    sub = "Capturing live selfie automatically"
                 )
             } else {
                 updateStatus(
                     ringColor = Color.parseColor("#06B6D4"),
                     step = "Step 2/2 • 👀 Blink Now",
-                    title = "Ab ek baar palkein jhapakayein (Blink)",
-                    sub = "Photo/poster fraud rokne ke liye blink zaroori hai"
+                    title = "Blink both eyes once now",
+                    sub = "Blink check prevents photo/poster spoofing"
                 )
             }
             return
@@ -589,8 +589,8 @@ class SelfieLivenessActivity : FragmentActivity() {
             updateStatus(
                 ringColor = Color.parseColor("#06B6D4"),
                 step = "Step 2/2 • Retry Blink",
-                title = "Dubara ek baar palkein jhapakayein",
-                sub = "Aankhein band karke turant kholein"
+                title = "Please blink again once",
+                sub = "Close and reopen your eyes quickly"
             )
             return
         }
@@ -617,8 +617,8 @@ class SelfieLivenessActivity : FragmentActivity() {
         updateStatus(
             ringColor = Color.parseColor("#22C55E"),
             step = "✓ Verified Real Human!",
-            title = "Real Human Verified! Photo save ho rahi hai...",
-            sub = "Kripya 1 second wait karein"
+            title = "Verified! Saving photo...",
+            sub = "Please wait 1 second"
         )
 
         val outFile = File(cacheDir, "liveness_selfie_${System.currentTimeMillis()}.jpg")
@@ -653,7 +653,7 @@ class SelfieLivenessActivity : FragmentActivity() {
                     updateStatus(
                         ringColor = Color.parseColor("#EF4444"),
                         step = "Capture Retry",
-                        title = "Photo capture fail hua — dubara try karein",
+                        title = "Photo capture failed — please try again",
                         sub = exception.message ?: "Please keep face steady in oval"
                     )
                 }

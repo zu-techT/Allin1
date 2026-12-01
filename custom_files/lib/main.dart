@@ -2446,6 +2446,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   final Map<String, TextEditingController> _pickupLocControllers = {};
   final Map<String, TextEditingController> _locControllers = {};
   final Map<String, List<String>> _extraTokenCache = {};
+  final Set<String> _expandedFarePlatforms = {};
   bool _goHomeModeActive = false;
   String _homeAreaName = '';
   double? _homeAreaLat;
@@ -3855,9 +3856,7 @@ class _MainShellScreenState extends State<MainShellScreen>
               prefs.getBool('${p.keyName}_sub_$i') ?? true;
         }
 
-        if (p.keyName == 'porter' &&
-            (p.pickupLocEnabled || p.dropLocEnabled) &&
-            p.minFareEnabled) {
+        if ((p.pickupLocEnabled || p.dropLocEnabled) && p.minFareEnabled) {
           p.minFareEnabled = false;
           prefs.setBool('${p.keyName}_min_fare_enabled', false);
         }
@@ -4587,6 +4586,8 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   void _openQuickMasterSheet() {
     final visible = _visiblePlatforms;
+    final cloud = RidovexaCloudService.instance;
+    final hasPlan = cloud.canUseAutoAccept;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -4606,13 +4607,16 @@ class _MainShellScreenState extends State<MainShellScreen>
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
-                          borderRadius: BorderRadius.circular(10),
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -4626,13 +4630,10 @@ class _MainShellScreenState extends State<MainShellScreen>
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              AppLang.quickControlTitle(
-                                _lang,
-                                AppLang.vehicleShort(_lang, _selectedVehicleId),
-                              ),
+                              'Response Speed & Permissions',
                               style: const TextStyle(
                                 fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w900,
                                 color: navyDark,
                               ),
                             ),
@@ -4644,120 +4645,365 @@ class _MainShellScreenState extends State<MainShellScreen>
                             },
                             icon: const Icon(
                               Icons.edit_rounded,
-                              size: 16,
+                              size: 15,
                               color: orangeAccent,
                             ),
                             label: Text(
-                              AppLang.tr(_lang, 'change_btn'),
+                              '${AppLang.vehicleShort(_lang, _selectedVehicleId)} • ${AppLang.tr(_lang, 'change_btn')}',
                               style: const TextStyle(
                                 color: orangeAccent,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Action Response Speed (All Apps)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4B5563),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       ...visible.map((p) {
-                        final modeText = p.keyName == 'porter'
-                            ? AppLang.tr(_lang, 'swipe_mode')
-                            : AppLang.tr(_lang, 'tap_mode');
+                        final isSwipe = p.keyName == 'porter';
+                        final opts = isSwipe
+                            ? const [
+                                {'k': 'QUICK', 'l': '⚡ Turbo', 's': '165ms'},
+                                {'k': 'NORMAL', 'l': '⚖️ Balanced', 's': '260ms'},
+                                {'k': 'NATURAL', 'l': '🍃 Natural', 's': '420ms'},
+                              ]
+                            : const [
+                                {'k': 'QUICK', 'l': '⚡ Turbo', 's': 'Instant'},
+                                {'k': 'NORMAL', 'l': '⚖️ Balanced', 's': 'Smooth'},
+                                {'k': 'NATURAL', 'l': '🍃 Natural', 's': 'Safe'},
+                              ];
                         return Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                           decoration: BoxDecoration(
                             color: bgCream,
                             borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFE7E5DF),
+                            ),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _buildPlatformGlyph(
-                                p,
-                                isSelected: false,
-                                size: 22,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      AppLang.platformName(_lang, p.keyName),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        color: navyDark,
-                                      ),
-                                    ),
-                                    Text(
-                                      modeText,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              _CustomPillSwitch(
-                                value:
-                                    RidovexaCloudService
-                                        .instance
-                                        .canUseAutoAccept &&
-                                    p.enabled,
-                                onChanged: (val) => _handlePlatformToggle(
-                                  p,
-                                  val,
-                                  onModalRefresh: () => setModalState(() {}),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () {
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  _launchDriverApp(p);
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 6,
+                              Row(
+                                children: [
+                                  _buildPlatformGlyph(
+                                    p,
+                                    isSelected: false,
+                                    size: 20,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: navyDark,
-                                    borderRadius: BorderRadius.circular(10),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    AppLang.platformName(_lang, p.keyName),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13.5,
+                                      color: navyDark,
+                                    ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.open_in_new_rounded,
-                                        color: orangeAccent,
-                                        size: 13.5,
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isSwipe ? '• Swipe Speed' : '• Tap Speed',
+                                    style: TextStyle(
+                                      fontSize: 10.8,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: opts.map((opt) {
+                                  final selected = p.swipeSpeed == opt['k'];
+                                  return Expanded(
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        right: opt['k'] == 'NATURAL' ? 0 : 6,
                                       ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        AppLang.tr(_lang, 'open_btn'),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
+                                      child: GestureDetector(
+                                        onTap: () => _handleGuardedSwitch(true, () {
+                                          p.swipeSpeed = opt['k']!;
+                                          _savePlatform(p);
+                                          setModalState(() {});
+                                          if (mounted) setState(() {});
+                                        }),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6.5,
+                                            horizontal: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selected
+                                                ? navyDark
+                                                : Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              9,
+                                            ),
+                                            border: Border.all(
+                                              color: selected
+                                                  ? orangeAccent
+                                                  : const Color(0xFFE2DFD7),
+                                              width: selected ? 1.5 : 1,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                opt['l']!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 10.8,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: selected
+                                                      ? Colors.white
+                                                      : navyDark,
+                                                ),
+                                              ),
+                                              Text(
+                                                opt['s']!,
+                                                style: TextStyle(
+                                                  fontSize: 9.3,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: selected
+                                                      ? orangeAccent
+                                                      : const Color(0xFF6B7280),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
+                                    ),
+                                  );
+                                }).toList(),
                               ),
                             ],
                           ),
                         );
                       }),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Permissions & Quick Controls',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4B5563),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: bgCream,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE7E5DF)),
+                        ),
+                        child: Column(
+                          children: [
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.accessibility_new_rounded,
+                                color: navyDark,
+                              ),
+                              title: Text(
+                                AppLang.tr(_lang, 'perm_acc_title'),
+                                style: const TextStyle(
+                                  fontSize: 12.6,
+                                  fontWeight: FontWeight.w800,
+                                  color: navyDark,
+                                ),
+                              ),
+                              subtitle: Text(
+                                !hasPlan
+                                    ? 'Plan required'
+                                    : (_accessibilityEnabled
+                                          ? AppLang.tr(_lang, 'perm_acc_on')
+                                          : AppLang.tr(_lang, 'perm_acc_off')),
+                                style: const TextStyle(fontSize: 10.8),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (hasPlan && _accessibilityEnabled)
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        backgroundColor: const Color(0xFF1E3A8A),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () async {
+                                        await _pauseAccessibilityForPayment();
+                                        if (ctx.mounted) setModalState(() {});
+                                      },
+                                      child: const Text(
+                                        'UPI Off',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  if (hasPlan && _accessibilityEnabled)
+                                    const SizedBox(width: 6),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _accessibilityEnabled
+                                          ? greenActive
+                                          : orangeAccent,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      minimumSize: Size.zero,
+                                    ),
+                                    onPressed: () async {
+                                      await _channel.invokeMethod(
+                                        'openAccessibilitySettings',
+                                      );
+                                      await Future<void>.delayed(
+                                        const Duration(milliseconds: 350),
+                                      );
+                                      await _checkSystemPermissions();
+                                      if (ctx.mounted) setModalState(() {});
+                                    },
+                                    child: Text(
+                                      _accessibilityEnabled ? 'ON' : 'Enable',
+                                      style: const TextStyle(
+                                        fontSize: 10.8,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 50),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.battery_saver_rounded,
+                                color: orangeAccent,
+                              ),
+                              title: Text(
+                                AppLang.tr(_lang, 'perm_bat_title'),
+                                style: const TextStyle(
+                                  fontSize: 12.6,
+                                  fontWeight: FontWeight.w800,
+                                  color: navyDark,
+                                ),
+                              ),
+                              subtitle: Text(
+                                _batteryIgnored
+                                    ? AppLang.tr(_lang, 'perm_bat_on')
+                                    : AppLang.tr(_lang, 'perm_bat_off'),
+                                style: const TextStyle(fontSize: 10.8),
+                              ),
+                              trailing: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _batteryIgnored
+                                      ? greenActive
+                                      : orangeAccent,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  minimumSize: Size.zero,
+                                ),
+                                onPressed: () async {
+                                  await _channel.invokeMethod(
+                                    'requestIgnoreBatteryOptimization',
+                                  );
+                                  await Future<void>.delayed(
+                                    const Duration(milliseconds: 350),
+                                  );
+                                  await _checkSystemPermissions();
+                                  if (ctx.mounted) setModalState(() {});
+                                },
+                                child: Text(
+                                  _batteryIgnored ? 'Allowed' : 'Allow',
+                                  style: const TextStyle(
+                                    fontSize: 10.8,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 50),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.layers_rounded,
+                                color: Color(0xFF1D4ED8),
+                              ),
+                              title: const Text(
+                                'Floating Overlay Permission',
+                                style: TextStyle(
+                                  fontSize: 12.6,
+                                  fontWeight: FontWeight.w800,
+                                  color: navyDark,
+                                ),
+                              ),
+                              subtitle: Text(
+                                _overlayGranted
+                                    ? 'Overlay display allowed'
+                                    : 'Required for Floating Control Bar',
+                                style: const TextStyle(fontSize: 10.8),
+                              ),
+                              trailing: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _overlayGranted
+                                      ? greenActive
+                                      : orangeAccent,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  minimumSize: Size.zero,
+                                ),
+                                onPressed: () async {
+                                  await cloud.requestOverlayPermission();
+                                  await Future<void>.delayed(
+                                    const Duration(milliseconds: 350),
+                                  );
+                                  await _checkSystemPermissions();
+                                  if (ctx.mounted) setModalState(() {});
+                                },
+                                child: Text(
+                                  _overlayGranted ? 'Allowed' : 'Allow',
+                                  style: const TextStyle(
+                                    fontSize: 10.8,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -5883,8 +6129,8 @@ class _MainShellScreenState extends State<MainShellScreen>
               behavior: SnackBarBehavior.floating,
               content: Text(
                 disabled
-                    ? '🛡️ Accessibility OFF (UPI Safe Mode) — ab Paytm/GPay/PhonePe se pay karein, fir wapas ON kar lein!'
-                    : 'Settings me RIDOVEXA Accessibility ko temporary OFF karke payment karein.',
+                    ? '🛡️ Accessibility OFF (UPI Safe Mode) — complete Paytm/GPay/PhonePe payment, then turn it back ON.'
+                    : 'Temporarily turn OFF RIDOVEXA Accessibility in Settings before paying.',
               ),
               duration: const Duration(seconds: 4),
             ),
@@ -5936,34 +6182,33 @@ class _MainShellScreenState extends State<MainShellScreen>
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(6),
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
                         color: homeActive
-                            ? const Color(0xFFD1FAE5)
-                            : const Color(0xFFFFF3E0),
-                        borderRadius: BorderRadius.circular(9),
+                            ? const Color(0xFF059669)
+                            : const Color(0xFFEF4444),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(
-                        Icons.home_work_rounded,
-                        size: 18,
-                        color: homeActive
-                            ? const Color(0xFF047857)
-                            : orangeAccent,
+                      child: const Icon(
+                        Icons.home_rounded,
+                        size: 20,
+                        color: Colors.white,
                       ),
                     ),
-                    const SizedBox(width: 9),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             homeActive
-                                ? '🏠 Go-Home Mode ACTIVE'
-                                : '🏠 Go-Home Mode (Ghar Wapsi)',
+                                ? 'Go-Home Mode Active'
+                                : 'Go-Home Mode',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.6,
+                              fontSize: 13,
                               fontWeight: FontWeight.w900,
                               color: homeActive
                                   ? const Color(0xFF065F46)
@@ -5973,11 +6218,11 @@ class _MainShellScreenState extends State<MainShellScreen>
                           Text(
                             hasHome
                                 ? 'Home: ${_homeAreaName.isNotEmpty ? _homeAreaName : _homeExpandedAreas.first} (${_homeExpandedAreas.length} areas • $radStr)'
-                                : 'Tap Set Home to pick Ghar ka area + nearby radius',
+                                : 'Tap Set Home to pick your home area & radius',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 10.2,
+                              fontSize: 10.6,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFF4B5563),
                             ),
@@ -5997,7 +6242,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                       ),
                       onPressed: () => _showPorterAreaPickerDialog(
                         platform: _allPlatforms.first,
-                        title: '🏠 Set Home Area & Radius',
+                        title: 'Set Home Area & Radius',
                         controller: null,
                         onChanged: (_) {},
                         isHomeMode: true,
@@ -6018,7 +6263,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                         if (val && !hasHome) {
                           await _showPorterAreaPickerDialog(
                             platform: _allPlatforms.first,
-                            title: '🏠 Set Home Area & Radius',
+                            title: 'Set Home Area & Radius',
                             controller: null,
                             onChanged: (_) {},
                             isHomeMode: true,
@@ -6033,7 +6278,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                 if (homeActive) ...[
                   const SizedBox(height: 5),
                   Text(
-                    'Sirf Ghar ke $radStr aas-paas Drop wale orders accept honge (sabhi apps par).',
+                    'Only orders dropping within $radStr of your Home area will be accepted (all apps).',
                     style: const TextStyle(
                       fontSize: 10.2,
                       fontWeight: FontWeight.w700,
@@ -6296,7 +6541,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                                           },
                                         )
                                       : null),
-                            hintText: 'Apna current area dalein (e.g. Hoodi)',
+                            hintText: 'Enter your current area (e.g. Hoodi)',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -6387,8 +6632,8 @@ class _MainShellScreenState extends State<MainShellScreen>
                           Expanded(
                             child: Text(
                               gpsIssueCode == 'location_disabled'
-                                  ? 'Phone ka GPS band hai. On karein ya upar apna area search karein.'
-                                  : 'Location permission allow karein ya upar current area type karein.',
+                                  ? 'Phone GPS is turned off. Turn it on or search your area above.'
+                                  : 'Allow location permission or type your current area above.',
                               style: const TextStyle(
                                 fontSize: 10.6,
                                 fontWeight: FontWeight.w700,
@@ -7212,72 +7457,116 @@ class _MainShellScreenState extends State<MainShellScreen>
                 ),
               ),
 
-            // 1. Minimum Fare Filter (₹)
+            // 1. Minimum Fare Filter (₹) — Auto-collapses after setting amount; tap row to edit
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      _FilterSquareBadge(
-                        bgColor: const Color(0xFFFDECD8),
-                        child: const Text(
-                          '₹',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: navyDark,
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: (!RidovexaCloudService.instance.canUseAutoAccept ||
+                            !p.minFareEnabled)
+                        ? null
+                        : () {
+                            setState(() {
+                              if (_expandedFarePlatforms.contains(p.keyName)) {
+                                _expandedFarePlatforms.remove(p.keyName);
+                              } else {
+                                _expandedFarePlatforms.add(p.keyName);
+                              }
+                            });
+                          },
+                    child: Row(
+                      children: [
+                        _FilterSquareBadge(
+                          bgColor: const Color(0xFFFDECD8),
+                          child: const Text(
+                            '₹',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: navyDark,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppLang.tr(_lang, 'min_fare_title'),
-                              style: const TextStyle(
-                                fontSize: 13.2,
-                                fontWeight: FontWeight.w800,
-                                color: navyDark,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppLang.tr(_lang, 'min_fare_title'),
+                                style: const TextStyle(
+                                  fontSize: 13.2,
+                                  fontWeight: FontWeight.w800,
+                                  color: navyDark,
+                                ),
                               ),
-                            ),
-                            Text(
-                              (p.keyName == 'porter' &&
-                                      (p.pickupLocEnabled || p.dropLocEnabled))
-                                  ? AppLang.tr(_lang, 'min_fare_auto_off')
-                                  : AppLang.minFareSub(
-                                      _lang,
-                                      p.minFare.isEmpty ? '50' : p.minFare,
-                                    ),
-                              style: const TextStyle(
-                                fontSize: 10.6,
-                                color: Color(0xFF4B5563),
+                              Text(
+                                (p.pickupLocEnabled || p.dropLocEnabled)
+                                    ? AppLang.tr(_lang, 'min_fare_auto_off')
+                                    : AppLang.minFareSub(
+                                        _lang,
+                                        p.minFare.isEmpty ? '50' : p.minFare,
+                                      ),
+                                style: const TextStyle(
+                                  fontSize: 10.6,
+                                  color: Color(0xFF4B5563),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      _CustomPillSwitch(
-                        value:
-                            RidovexaCloudService.instance.canUseAutoAccept &&
-                            p.minFareEnabled,
-                        onChanged: (val) => _handleGuardedSwitch(val, () {
-                          setState(() {
-                            p.minFareEnabled = val;
-                            if (val && p.keyName == 'porter') {
-                              p.pickupLocEnabled = false;
-                              p.dropLocEnabled = false;
-                            }
-                          });
-                          _savePlatform(p);
-                        }),
-                      ),
-                    ],
+                        if (RidovexaCloudService.instance.canUseAutoAccept &&
+                            p.minFareEnabled &&
+                            !_expandedFarePlatforms.contains(p.keyName)) ...[
+                          Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF7ED),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: orangeAccent.withOpacity(0.45),
+                              ),
+                            ),
+                            child: Text(
+                              '₹${p.minFare.isEmpty ? '50' : p.minFare} ▾',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: orangeAccent,
+                              ),
+                            ),
+                          ),
+                        ],
+                        _CustomPillSwitch(
+                          value:
+                              RidovexaCloudService.instance.canUseAutoAccept &&
+                              p.minFareEnabled,
+                          onChanged: (val) => _handleGuardedSwitch(val, () {
+                            setState(() {
+                              p.minFareEnabled = val;
+                              if (val) {
+                                p.pickupLocEnabled = false;
+                                p.dropLocEnabled = false;
+                                _expandedFarePlatforms.add(p.keyName);
+                              } else {
+                                _expandedFarePlatforms.remove(p.keyName);
+                              }
+                            });
+                            _savePlatform(p);
+                          }),
+                        ),
+                      ],
+                    ),
                   ),
                   if (RidovexaCloudService.instance.canUseAutoAccept &&
-                      p.minFareEnabled) ...[
+                      p.minFareEnabled &&
+                      _expandedFarePlatforms.contains(p.keyName)) ...[
                     const SizedBox(height: 7),
                     Row(
                       children: [
@@ -7287,6 +7576,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                           child: TextField(
                             controller: _fareControllers[p.keyName],
                             keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               color: navyDark,
@@ -7323,6 +7613,12 @@ class _MainShellScreenState extends State<MainShellScreen>
                               _savePlatform(p);
                               setState(() {});
                             },
+                            onSubmitted: (_) {
+                              FocusScope.of(context).unfocus();
+                              setState(() {
+                                _expandedFarePlatforms.remove(p.keyName);
+                              });
+                            },
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -7330,15 +7626,17 @@ class _MainShellScreenState extends State<MainShellScreen>
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
-                              children: ['50', '80', '100', '150'].map((amt) {
+                              children: ['50', '100', '150', '200', '300'].map((amt) {
                                 final active = p.minFare == amt;
                                 return Padding(
                                   padding: const EdgeInsets.only(right: 5),
                                   child: GestureDetector(
                                     onTap: () {
+                                      FocusScope.of(context).unfocus();
                                       setState(() {
                                         p.minFare = amt;
                                         _fareControllers[p.keyName]?.text = amt;
+                                        _expandedFarePlatforms.remove(p.keyName);
                                       });
                                       _savePlatform(p);
                                     },
@@ -7370,6 +7668,33 @@ class _MainShellScreenState extends State<MainShellScreen>
                                   ),
                                 );
                               }).toList(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () {
+                            FocusScope.of(context).unfocus();
+                            setState(() {
+                              _expandedFarePlatforms.remove(p.keyName);
+                            });
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: navyDark,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: const Text(
+                              'OK',
+                              style: TextStyle(
+                                fontSize: 10.8,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
@@ -7650,117 +7975,6 @@ class _MainShellScreenState extends State<MainShellScreen>
                   setState(() => p.dropLocations = val);
                   _savePlatform(p);
                 },
-              ),
-            ],
-            if (p.keyName == 'porter') ...[
-              const Divider(height: 1, color: Color(0xFFECEAE4)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 9, 14, 11),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _FilterSquareBadge(
-                          bgColor: const Color(0xFFFFF3E0),
-                          child: const Icon(
-                            Icons.speed_rounded,
-                            color: orangeAccent,
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                AppLang.tr(_lang, 'swipe_speed_title'),
-                                style: const TextStyle(
-                                  fontSize: 13.2,
-                                  fontWeight: FontWeight.w800,
-                                  color: navyDark,
-                                ),
-                              ),
-                              Text(
-                                AppLang.tr(_lang, 'swipe_speed_sub'),
-                                style: const TextStyle(
-                                  fontSize: 10.4,
-                                  color: Color(0xFF4B5563),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        for (final opt in const [
-                          {'k': 'QUICK', 'l': '⚡ Turbo', 'ms': '165ms'},
-                          {'k': 'NORMAL', 'l': '⚖️ Balanced', 'ms': '260ms'},
-                          {'k': 'NATURAL', 'l': '🍃 Natural', 'ms': '420ms'},
-                        ])
-                          Expanded(
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                right: opt['k'] == 'NATURAL' ? 0 : 6,
-                              ),
-                              child: GestureDetector(
-                                onTap: () => _handleGuardedSwitch(true, () {
-                                  setState(() => p.swipeSpeed = opt['k']!);
-                                  _savePlatform(p);
-                                }),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 7,
-                                    horizontal: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: p.swipeSpeed == opt['k']
-                                        ? navyDark
-                                        : bgCream,
-                                    borderRadius: BorderRadius.circular(9),
-                                    border: Border.all(
-                                      color: p.swipeSpeed == opt['k']
-                                          ? orangeAccent
-                                          : const Color(0xFFE2DFD7),
-                                      width: p.swipeSpeed == opt['k'] ? 1.5 : 1,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        opt['l']!,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
-                                          color: p.swipeSpeed == opt['k']
-                                              ? Colors.white
-                                              : navyDark,
-                                        ),
-                                      ),
-                                      Text(
-                                        opt['ms']!,
-                                        style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: p.swipeSpeed == opt['k']
-                                              ? orangeAccent
-                                              : const Color(0xFF6B7280),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
             ],
           ],
@@ -8322,14 +8536,14 @@ class _MainShellScreenState extends State<MainShellScreen>
                                                 expanding = false;
                                                 errMsg =
                                                     code == 'location_disabled'
-                                                    ? 'Phone ka GPS band hai. On karein ya area type karein.'
-                                                    : 'GPS detect nahi ho paya — area type karke select karein.';
+                                                    ? 'Phone GPS is turned off. Turn it on or type an area.'
+                                                    : 'Unable to detect GPS — type an area to select.';
                                               });
                                             }
                                           },
                                   )),
                       hintText: isHomeMode
-                          ? 'Ghar ka area type karein e.g. Yelahanka, Hoodi'
+                          ? 'Type home area e.g. Yelahanka, Hoodi'
                           : 'Type area e.g. Indiranagar, Hoodi${cloud.driverCity.isNotEmpty ? ' (${cloud.driverCity})' : ''}',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -12434,7 +12648,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                '🛡️ Paytm / GPay "Suspicious App" block dikha raha ho toh payment ke liye Accessibility 1-tap me temporary OFF karein:',
+                                '🛡️ Paytm / GPay showing "Suspicious App"? Turn OFF Accessibility in 1 tap before paying:',
                                 style: TextStyle(
                                   fontSize: 10.8,
                                   fontWeight: FontWeight.w700,
@@ -12499,7 +12713,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                               const SizedBox(width: 6),
                               const Expanded(
                                 child: Text(
-                                  'Accessibility OFF hai — ab Paytm/GPay bina block ke chalega.',
+                                  'Accessibility is OFF — Paytm/GPay payments will proceed without block.',
                                   style: TextStyle(
                                     fontSize: 10.8,
                                     fontWeight: FontWeight.w700,
@@ -14455,7 +14669,7 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
       } else {
         setState(() {
           _errorMsg = (res['error'] ??
-                  'Nearby areas fetch fail hua, "$name" add kar diya gaya')
+                  'Could not load nearby areas; added "$name" only')
               .toString();
         });
       }
