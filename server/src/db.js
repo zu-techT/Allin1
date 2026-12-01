@@ -111,7 +111,7 @@ const DEFAULT_PLATFORM_RULES = [
     display_name: 'Uber',
     default_package: 'com.ubercab.driver',
     alt_packages: ['com.ubercab.driver'],
-    accept_keywords: ['accept trip', 'accept delivery', 'accept', 'tap to accept'],
+    accept_keywords: ['match', 'accept trip', 'accept ride', 'accept delivery', 'accept', 'tap to accept'],
     reject_keywords: ['accepted', 'auto accept'],
     accept_mode: 'tap',
     globally_enabled: true,

@@ -29,6 +29,7 @@ import kotlin.math.abs
 class OrderAccessibilityService : AccessibilityService() {
 
     private var lastActionTimestamp = 0L
+    private var lastBgScanTimestamp = 0L
     private var lastLogHash = ""
     private var lastLogTimestamp = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -112,6 +113,11 @@ class OrderAccessibilityService : AccessibilityService() {
     )
 
     private val exactBareAcceptRegex = Regex("""^accept(?:\s*[>›»→▸]+)?$""")
+    private val exactBareMatchRegex = Regex("""^match(?:\s*[>›»→▸]+)?$""")
+    private val perKmRateRegex = Regex(
+        """(?:₹|INR|Rs\.?)\s*\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*/\s*(?:km|kms|hr|min|trip)\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val standaloneFareRegex = Regex(
         """^\s*(?:₹|INR|Rs\.?)\s*(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)\s*$""",
         RegexOption.IGNORE_CASE
@@ -121,7 +127,7 @@ class OrderAccessibilityService : AccessibilityService() {
         RegexOption.IGNORE_CASE
     )
     private val kmAnchorRegex = Regex(
-        """\(?\s*(\d+(?:\.\d+)?)\s*(km|kms)\s*\)?""",
+        """\(?\s*(\d+(?:\.\d+)?)\s*(?:(km|kms)\b|(m)\b(?!in|tr\w*\b))(?:\s*\))?""",
         RegexOption.IGNORE_CASE
     )
 
@@ -167,13 +173,13 @@ class OrderAccessibilityService : AccessibilityService() {
             if (expMs > 0L && System.currentTimeMillis() > expMs) return
         }
 
-        // Quick event-package check if non-empty and not system overlay
+        // Allow scanning all floating overlay windows (Uber Trip Radar / Ola popups over Launcher/Maps/Lockscreen)
         val directAppKey = if (eventPkg.isNotEmpty()) resolveEnabledAppKey(eventPkg, prefs) else null
-        if (eventPkg.isNotEmpty() && directAppKey == null &&
-            !eventPkg.equals("android", ignoreCase = true) &&
-            !eventPkg.contains("systemui", ignoreCase = true)
-        ) {
-            return
+        if (directAppKey == null) {
+            if (!hasAnyEnabledApp(prefs)) return
+            val nowScan = System.currentTimeMillis()
+            if (nowScan - lastBgScanTimestamp < 90L) return
+            lastBgScanTimestamp = nowScan
         }
 
         val (screenW, screenH) = getRealScreenSize()
@@ -562,7 +568,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 dropAddr = dropAddr,
                 areaHint = areaHint
             )
-            if (appKey == "porter" || appKey == "rapido") {
+            if (appKey == "porter" || appKey == "rapido" || appKey == "ola" || appKey == "uber") {
                 val fareTxt = if (fare != null) "₹${fare.toInt()}" else "Order"
                 val verb = if (useSwipe) "Swiped" else "Tapped"
                 Toast.makeText(
@@ -652,7 +658,7 @@ class OrderAccessibilityService : AccessibilityService() {
             )
             "rapido" -> mutableListOf("accept ride", "accept order", "accept delivery", "slide to accept", "accept")
             "ola" -> mutableListOf("accept ride", "accept trip", "accept booking", "accept")
-            "uber" -> mutableListOf("accept trip", "accept delivery", "tap to accept", "accept")
+            "uber" -> mutableListOf("match", "accept trip", "accept ride", "accept delivery", "tap to accept", "accept")
             else -> mutableListOf("swipe to accept", "slide to accept", "accept order", "accept ride", "accept")
         }
 
@@ -669,6 +675,12 @@ class OrderAccessibilityService : AccessibilityService() {
                     for (essential in listOf("swipe to accept", "slide to accept")) {
                         if (!parsed.contains(essential)) acceptKeywords.add(essential)
                     }
+                } else if (appKey == "uber") {
+                    for (essential in listOf("match", "accept")) {
+                        if (!parsed.contains(essential)) acceptKeywords.add(essential)
+                    }
+                } else if (appKey == "ola" || appKey == "rapido") {
+                    if (!parsed.contains("accept")) acceptKeywords.add("accept")
                 }
                 acceptKeywords.addAll(parsed)
             }
@@ -689,9 +701,22 @@ class OrderAccessibilityService : AccessibilityService() {
         val lower = rawText.trim().lowercase(Locale.getDefault())
         return when {
             kw == "accept" -> exactBareAcceptRegex.matches(lower)
+            kw == "match" -> exactBareMatchRegex.matches(lower)
             kw.contains(" ") -> lower == kw || lower.contains(kw)
             else -> Regex("""\b${Regex.escape(kw)}\b""").containsMatchIn(lower)
         }
+    }
+
+    private fun isEffectivelyEnabled(node: AccessibilityNodeInfo): Boolean {
+        if (node.isEnabled) return true
+        var cur = node.parent
+        var depth = 0
+        while (cur != null && depth < 3) {
+            if (cur.isClickable && cur.isEnabled) return true
+            cur = cur.parent
+            depth++
+        }
+        return false
     }
 
     private fun findAcceptNode(
@@ -735,7 +760,7 @@ class OrderAccessibilityService : AccessibilityService() {
         screenH: Int
     ): List<NodeItem> {
         val (acceptKeywords, rejectKeywords) = buildKeywordLists(appKey, remoteRule)
-        val generalMinY = (screenH * 0.14).toInt()
+        val generalMinY = (screenH * 0.12).toInt()
         val generalMaxY = (screenH * 0.96).toInt()
         return nodes.filter { item ->
             val text = item.text.trim()
@@ -743,7 +768,7 @@ class OrderAccessibilityService : AccessibilityService() {
             val cy = item.bounds.centerY()
             text.isNotEmpty() &&
                 text.length <= 48 &&
-                item.node.isEnabled &&
+                isEffectivelyEnabled(item.node) &&
                 cy in generalMinY..generalMaxY &&
                 rejectKeywords.none { r -> lower.contains(r) } &&
                 acceptKeywords.any { kw -> matchesAcceptPhrase(text, kw) }
@@ -846,7 +871,10 @@ class OrderAccessibilityService : AccessibilityService() {
             for (item in pool) {
                 val lower = item.text.lowercase(Locale.getDefault())
                 if (walletNoiseMarkers.any { lower.contains(it) }) continue
-                val m = inlineCurrencyRegex.find(item.text)
+                // Never mistake Ola's "₹18/km" rate tag next to "₹224" for the trip fare!
+                val withoutPerKm = item.text.replace(perKmRateRegex, " ").trim()
+                if (withoutPerKm.isEmpty()) continue
+                val m = inlineCurrencyRegex.find(withoutPerKm)
                 if (m != null) {
                     val value = m.groupValues[1].replace(",", "").toDoubleOrNull()
                     if (value != null && value in 10.0..50000.0) {
@@ -873,7 +901,17 @@ class OrderAccessibilityService : AccessibilityService() {
         acceptNode: NodeItem,
         fareBottomY: Int
     ): PorterLocationsSplit {
-        val minTop = if (fareBottomY > 0) fareBottomY - dpToPx(6) else (acceptNode.bounds.top - dpToPx(360)).coerceAtLeast(0)
+        val defaultMinTop = (acceptNode.bounds.top - dpToPx(380)).coerceAtLeast(0)
+        val preScanKm = nodes.filter {
+            it.bounds.top >= defaultMinTop &&
+                it.bounds.bottom <= acceptNode.bounds.top + dpToPx(6) &&
+                it != acceptNode &&
+                kmAnchorRegex.containsMatchIn(it.text)
+        }.minByOrNull { it.bounds.top }
+        var minTop = if (fareBottomY > 0) fareBottomY - dpToPx(6) else defaultMinTop
+        if (preScanKm != null && preScanKm.bounds.top < minTop) {
+            minTop = (preScanKm.bounds.top - dpToPx(6)).coerceAtLeast(defaultMinTop)
+        }
         val locationNodes = nodes.filter {
             it.bounds.top >= minTop &&
                 it.bounds.bottom <= acceptNode.bounds.top + dpToPx(6) &&
@@ -948,7 +986,9 @@ class OrderAccessibilityService : AccessibilityService() {
 
     private fun parseKmFromText(text: String): Double? {
         val m = kmAnchorRegex.find(text) ?: return null
-        val v = m.groupValues[1].toDoubleOrNull() ?: return null
+        val rawNum = m.groupValues[1].toDoubleOrNull() ?: return null
+        val isMeters = m.groupValues[3].isNotEmpty()
+        val v = if (isMeters) Math.round((rawNum / 1000.0) * 100.0) / 100.0 else rawNum
         return if (v in 0.05..250.0) v else null
     }
 
@@ -966,15 +1006,19 @@ class OrderAccessibilityService : AccessibilityService() {
 
     private fun cleanAddressSnippet(raw: String): String {
         val stripped = raw
+            .replace(perKmRateRegex, " ")
             .replace(kmAnchorRegex, " ")
             .replace(standaloneFareRegex, " ")
+            .replace(Regex("""\b\d+\s*(?:hr|hrs|min|mins)\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\bcash payment\b|\blong trip\s*\([^)]*\)|\b1\s*stop\b|★\s*\d+(?:\.\d+)?""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("""\b(?:pickup|pick up|drop|drop off|deliver to)\b\s*:?""", RegexOption.IGNORE_CASE), " ")
+            .replace("•", " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
             .trim(',', '-', ':')
             .trim()
         val lower = stripped.lowercase(Locale.getDefault())
-        if (lower in setOf("accept", "decline", "reject", "skip", "new order", "order details")) return ""
+        if (lower in setOf("accept", "match", "decline", "reject", "skip", "new order", "order details", "cash", "view >", "trip radar")) return ""
         return stripped.take(220)
     }
 
@@ -1299,8 +1343,9 @@ class OrderAccessibilityService : AccessibilityService() {
             parentCur.getBoundsInScreen(r)
             if (parentCur.isClickable &&
                 r.width() >= acceptNode.bounds.width() &&
-                r.height() in dpToPx(28)..dpToPx(96) &&
-                r.width() <= screenW - dpToPx(10)
+                r.height() in dpToPx(24)..dpToPx(108) &&
+                r.width() <= screenW - dpToPx(10) &&
+                abs(r.centerX() - acceptNode.bounds.centerX()) <= dpToPx(36)
             ) {
                 targetRect = r
                 break
@@ -1386,7 +1431,8 @@ class OrderAccessibilityService : AccessibilityService() {
                         if (isParcel && subCount > 1) SubMatch(1, "Auto Parcel") else SubMatch(0, "Rapido Auto")
                     }
                     else -> {
-                        val isPremium = lowerText.contains("sedan") || lowerText.contains("suv") || lowerText.contains("xl") || lowerText.contains("ac")
+                        val isExplicitAc = !lowerText.contains("non ac") && Regex("""\bac\b""").containsMatchIn(lowerText)
+                        val isPremium = lowerText.contains("sedan") || lowerText.contains("suv") || Regex("""\bxl\b""").containsMatchIn(lowerText) || isExplicitAc
                         if (isPremium && subCount > 1) SubMatch(1, "Cab AC/XL") else SubMatch(0, "Cab Economy")
                     }
                 }
@@ -1443,6 +1489,15 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun hasAnyEnabledApp(prefs: SharedPreferences): Boolean {
+        val selectedAppsRaw = prefs.getString("flutter.selected_apps", "porter,rapido,ola,uber") ?: "porter,rapido,ola,uber"
+        val selectedApps = selectedAppsRaw.split(",").map { it.trim().lowercase(Locale.getDefault()) }.toSet()
+        for (key in selectedApps) {
+            if (prefs.getBoolean("flutter.${key}_enabled", false)) return true
+        }
+        return false
+    }
+
     private fun resolveEnabledAppKey(pkg: String, prefs: SharedPreferences): String? {
         val selectedAppsRaw = prefs.getString("flutter.selected_apps", "porter,rapido,ola,uber") ?: "porter,rapido,ola,uber"
         val selectedApps = selectedAppsRaw.split(",").map { it.trim().lowercase(Locale.getDefault()) }.toSet()
@@ -1492,14 +1547,20 @@ class OrderAccessibilityService : AccessibilityService() {
             ) return key
             if (key == "ola" && (
                     pkg.equals("com.olacabs.oladriver", ignoreCase = true) ||
+                        pkg.equals("com.olacabs.partner", ignoreCase = true) ||
                         pkg.contains("oladriver", ignoreCase = true) ||
-                        (pkg.contains("ola", ignoreCase = true) &&
+                        (pkg.contains("olacabs", ignoreCase = true) &&
                             !pkg.contains("passenger", ignoreCase = true) &&
                             !pkg.contains("consumer", ignoreCase = true) &&
-                            !pkg.contains("customer", ignoreCase = true))
+                            !pkg.contains("customer", ignoreCase = true)) ||
+                        Regex("""\bola\.(?:driver|partner)\b""", RegexOption.IGNORE_CASE).containsMatchIn(pkg)
                     )
             ) return key
-            if (key == "uber" && pkg.contains("ubercab.driver", ignoreCase = true)) return key
+            if (key == "uber" && (
+                    pkg.contains("ubercab.driver", ignoreCase = true) ||
+                        pkg.equals("com.ubercab.uberdriver", ignoreCase = true)
+                    )
+            ) return key
         }
         return null
     }
