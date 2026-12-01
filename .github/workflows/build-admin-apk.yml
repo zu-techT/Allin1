@@ -47,7 +47,7 @@ jobs:
           cp admin_app/pubspec.yaml admin_build/pubspec.yaml
           cp -r admin_app/lib/* admin_build/lib/
           mkdir -p admin_build/assets
-          cp -r custom_files/assets/* admin_build/assets/
+          cp -r admin_app/assets/* admin_build/assets/
           cp admin_app/android/AndroidManifest.xml admin_build/android/app/src/main/AndroidManifest.xml
           mkdir -p admin_build/android/app/src/main/res/values
           cp admin_app/android/strings.xml admin_build/android/app/src/main/res/values/strings.xml
@@ -62,16 +62,14 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq python3-pil
           fi
-          mkdir -p custom_files_tmp/assets
-          cp -r custom_files/assets/* custom_files_tmp/assets/
           python3 - << 'PYEOF'
           import os, shutil
-          # Reuse generate_icons.py pointing at admin_build/android/app/src/main/res
+          # Reuse generate_icons.py pointing at admin_app logo and admin_build/android/app/src/main/res
           code = open("custom_files/scripts/generate_icons.py").read()
+          code = code.replace('src_logo = "custom_files/assets/ridovexa_logo.jpg"', 'src_logo = "admin_app/assets/ridovexa_admin_logo.jpg"')
           code = code.replace('res_dir = "android/app/src/main/res"', 'res_dir = "admin_build/android/app/src/main/res"')
           exec(compile(code, "generate_icons.py", "exec"))
           PYEOF
-          rm -rf custom_files_tmp
 
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -f admin_build/android/app/build.gradle.kts ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > admin_build/android/app/upload-keystore.jks

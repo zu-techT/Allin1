@@ -272,7 +272,7 @@ class _RidovexaLogoBadge extends StatelessWidget {
         ],
       ),
       child: ClipOval(
-        child: Image.asset('assets/ridovexa_logo.jpg', fit: BoxFit.cover),
+        child: Image.asset('assets/ridovexa_admin_logo.jpg', fit: BoxFit.cover),
       ),
     );
   }
