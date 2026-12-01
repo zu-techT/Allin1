@@ -653,23 +653,8 @@ router.get('/orders', async (req, res) => {
 router.post('/orders/cleanup', async (_req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
-    const [delOrd, delNotif] = await Promise.all([
-      db.query(
-        `DELETE FROM order_events
-         WHERE action <> 'ACCEPTED'
-            OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:)'`
-      ),
-      db.query(
-        `DELETE FROM admin_notifications
-         WHERE type = 'order_accepted'
-           AND COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:)'`
-      ),
-    ]);
-    res.json({
-      ok: true,
-      deletedOrders: delOrd.rowCount || 0,
-      deletedNotifications: delNotif.rowCount || 0,
-    });
+    const summary = await db.cleanPollutedOrderData();
+    res.json({ ok: true, ...summary });
   } catch (err) {
     res.status(500).json({ error: 'CLEANUP_FAILED', message: err.message });
   }

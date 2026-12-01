@@ -345,8 +345,8 @@ async function insertOrderEventAndNotify(driver, ev) {
   const action = String(ev.action || 'ACCEPTED').toUpperCase().slice(0, 24);
   if (action !== 'ACCEPTED' || isNonOrderLogText(logText)) return null;
   const clientEventId = String(ev.clientEventId || '').trim().slice(0, 100);
-  const pickupAddress = String(ev.pickupAddress || '').trim().slice(0, 250);
-  const dropAddress = String(ev.dropAddress || '').trim().slice(0, 250);
+  const pickupAddress = db.sanitizeOrderAddress(ev.pickupAddress);
+  const dropAddress = db.sanitizeOrderAddress(ev.dropAddress);
   const subType = String(ev.subType || '').trim().slice(0, 64);
   const fareVal = ev.fare != null && Number.isFinite(Number(ev.fare)) ? Number(ev.fare) : null;
   const pickupKmVal = ev.pickupKm != null && Number.isFinite(Number(ev.pickupKm)) ? Number(ev.pickupKm) : null;

@@ -433,7 +433,7 @@ class RidovexaCloudService {
         if (decodedOrd is List) {
           driverOrders = decodedOrd
               .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
+              .map((e) => _normalizeOrderMap(Map<String, dynamic>.from(e)))
               .where(_isAcceptedOrderMap)
               .toList();
         }
@@ -897,7 +897,7 @@ class RidovexaCloudService {
     if (bundle['myOrders'] is List) {
       driverOrders = (bundle['myOrders'] as List)
           .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
+          .map((e) => _normalizeOrderMap(Map<String, dynamic>.from(e)))
           .where(_isAcceptedOrderMap)
           .toList();
       await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
@@ -1058,6 +1058,45 @@ class RidovexaCloudService {
     } catch (_) {}
   }
 
+  static final RegExp _dashNoiseAddrRegex = RegExp(
+    r"\b(?:available orders|accept and earn|accept & earn|today'?s earning|todays earning|ledger balance|low balance recharge now|noticeboard|view profile|go offline|go online)\b",
+    caseSensitive: false,
+  );
+
+  static String sanitizeOrderAddress(String raw) {
+    if (raw.trim().isEmpty) return '';
+    return raw
+        .replaceAll(_dashNoiseAddrRegex, '')
+        .split(',')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .join(', ');
+  }
+
+  static Map<String, dynamic> _normalizeOrderMap(Map<String, dynamic> m) {
+    if (m.containsKey('pickupAddress')) {
+      m['pickupAddress'] = sanitizeOrderAddress(
+        (m['pickupAddress'] ?? '').toString(),
+      );
+    }
+    if (m.containsKey('pickup_address')) {
+      m['pickup_address'] = sanitizeOrderAddress(
+        (m['pickup_address'] ?? '').toString(),
+      );
+    }
+    if (m.containsKey('dropAddress')) {
+      m['dropAddress'] = sanitizeOrderAddress(
+        (m['dropAddress'] ?? '').toString(),
+      );
+    }
+    if (m.containsKey('drop_address')) {
+      m['drop_address'] = sanitizeOrderAddress(
+        (m['drop_address'] ?? '').toString(),
+      );
+    }
+    return m;
+  }
+
   static bool _isAcceptedOrderMap(Map<String, dynamic> o) {
     final action = (o['action'] ?? 'ACCEPTED').toString().trim().toUpperCase();
     if (action != 'ACCEPTED') return false;
@@ -1088,7 +1127,7 @@ class RidovexaCloudService {
         if (list is List) {
           driverOrders = list
               .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
+              .map((e) => _normalizeOrderMap(Map<String, dynamic>.from(e)))
               .where(_isAcceptedOrderMap)
               .toList();
           final prefs = await SharedPreferences.getInstance();
@@ -1116,7 +1155,7 @@ class RidovexaCloudService {
         if (parsedOrders is List) {
           for (final item in parsedOrders.take(30)) {
             if (item is Map) {
-              final m = Map<String, dynamic>.from(item);
+              final m = _normalizeOrderMap(Map<String, dynamic>.from(item));
               if (!_isAcceptedOrderMap(m)) continue;
               final cid = (m['clientEventId'] ?? '').toString().trim();
               final lt = (m['logText'] ?? '').toString().trim();

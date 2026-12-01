@@ -9250,12 +9250,12 @@ class _MainShellScreenState extends State<MainShellScreen>
     final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty
         ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}'
         : 'Any';
-    final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '')
-        .toString()
-        .trim();
-    final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '')
-        .toString()
-        .trim();
+    final pickAddr = RidovexaCloudService.sanitizeOrderAddress(
+      (o['pickupAddress'] ?? o['pickup_address'] ?? '').toString(),
+    );
+    final dropAddr = RidovexaCloudService.sanitizeOrderAddress(
+      (o['dropAddress'] ?? o['drop_address'] ?? '').toString(),
+    );
     final pickKm = (o['pickupKm'] ?? o['pickup_km'])?.toString() ?? '';
     final dropKm = (o['dropKm'] ?? o['drop_km'])?.toString() ?? '';
     final timeRaw =
@@ -9466,12 +9466,12 @@ class _MainShellScreenState extends State<MainShellScreen>
             final fareTxt = fareRaw != null && fareRaw.toString().isNotEmpty
                 ? '₹${num.tryParse(fareRaw.toString())?.toStringAsFixed(0) ?? fareRaw}'
                 : 'Any';
-            final pickAddr = (o['pickupAddress'] ?? o['pickup_address'] ?? '')
-                .toString()
-                .trim();
-            final dropAddr = (o['dropAddress'] ?? o['drop_address'] ?? '')
-                .toString()
-                .trim();
+            final pickAddr = RidovexaCloudService.sanitizeOrderAddress(
+              (o['pickupAddress'] ?? o['pickup_address'] ?? '').toString(),
+            );
+            final dropAddr = RidovexaCloudService.sanitizeOrderAddress(
+              (o['dropAddress'] ?? o['drop_address'] ?? '').toString(),
+            );
             final pickKm = (o['pickupKm'] ?? o['pickup_km'])?.toString() ?? '';
             final dropKm = (o['dropKm'] ?? o['drop_km'])?.toString() ?? '';
             final timeStr = _formatOrderTime(

@@ -141,6 +141,36 @@ class OrderAccessibilityService : AccessibilityService() {
         """\(?\s*(\d+(?:\.\d+)?)\s*(?:(km|kms)\b|(m)\b(?!in|tr\w*\b))(?:\s*\))?""",
         RegexOption.IGNORE_CASE
     )
+    private val plusCodeRegex = Regex(
+        """\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,5}\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val indianPincodeRegex = Regex("""\b[1-9]\d{5}\b""")
+    private val addressLineHints = listOf(
+        "road", "rd,", "rd ", "street", "main rd", "main road", "cross", "layout",
+        "nagar", "colony", "village", "india", "karnataka", "bengaluru", "bangalore",
+        "delhi", "mumbai", "hyderabad", "chennai", "pune", "ahmedabad", "kolkata",
+        "sector", "phase", "enclave", "apartments", "hospital", "hotel", "near ", "opp "
+    )
+
+    private fun looksLikeAddressText(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        if (plusCodeRegex.containsMatchIn(trimmed) || indianPincodeRegex.containsMatchIn(trimmed)) {
+            return true
+        }
+        val lower = trimmed.lowercase(Locale.getDefault())
+        if (trimmed.count { it == ',' } >= 2) return true
+        return addressLineHints.any { lower.contains(it) }
+    }
+
+    private fun isPorterDashboardNode(text: String): Boolean {
+        val lower = text.trim().lowercase(Locale.getDefault())
+        if (lower == "go online" || lower == "go offline" || lower == "2 wheeler" || lower.contains("wheeler •")) {
+            return true
+        }
+        return porterDashboardMarkers.any { lower.contains(it) }
+    }
 
     private fun dpToPx(dp: Int): Int =
         (dp * resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -851,6 +881,7 @@ class OrderAccessibilityService : AccessibilityService() {
         fun isWalletOrNoise(item: NodeItem): Boolean {
             val trimmed = item.text.trim()
             if (trimmed.startsWith("-") || trimmed.startsWith("−")) return true
+            if (looksLikeAddressText(trimmed)) return true
             val l = trimmed.lowercase(Locale.getDefault())
             if (walletNoiseMarkers.any { l.contains(it) } || perKmRateRegex.containsMatchIn(trimmed)) {
                 return true
@@ -891,8 +922,9 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Pass 3: Inline currency inside card header (e.g. "Est. ₹240" or "Fare ₹1,250")
+        // Pass 3: Inline currency strictly inside card header (above distance badges; never inside street/plus-code addresses)
         for (item in cardCandidates) {
+            if (item.bounds.top >= firstKmTopY || looksLikeAddressText(item.text)) continue
             val m = inlineCurrencyRegex.find(item.text)
             if (m != null) {
                 val valNum = m.groupValues[1].replace(",", "").toDoubleOrNull()
@@ -927,6 +959,7 @@ class OrderAccessibilityService : AccessibilityService() {
             for (item in pool) {
                 val lower = item.text.lowercase(Locale.getDefault())
                 if (walletNoiseMarkers.any { lower.contains(it) }) continue
+                if (looksLikeAddressText(item.text)) continue
                 // Never mistake Ola's "₹18/km" rate tag next to "₹224" for the trip fare!
                 val withoutPerKm = item.text.replace(perKmRateRegex, " ").trim()
                 if (withoutPerKm.isEmpty()) continue
@@ -971,7 +1004,8 @@ class OrderAccessibilityService : AccessibilityService() {
         val locationNodes = nodes.filter {
             it.bounds.top >= minTop &&
                 it.bounds.bottom <= acceptNode.bounds.top + dpToPx(6) &&
-                it != acceptNode
+                it != acceptNode &&
+                !isPorterDashboardNode(it.text)
         }.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
 
         val kmAnchorNodes = locationNodes.filter { kmAnchorRegex.containsMatchIn(it.text) }
@@ -1052,6 +1086,7 @@ class OrderAccessibilityService : AccessibilityService() {
         val parts = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         for (n in nodes) {
+            if (isPorterDashboardNode(n.text)) continue
             val cleaned = cleanAddressSnippet(n.text)
             if (cleaned.length >= 4 && seen.add(cleaned.lowercase(Locale.getDefault()))) {
                 parts.add(cleaned)
@@ -1061,6 +1096,7 @@ class OrderAccessibilityService : AccessibilityService() {
     }
 
     private fun cleanAddressSnippet(raw: String): String {
+        if (isPorterDashboardNode(raw)) return ""
         val stripped = raw
             .replace(perKmRateRegex, " ")
             .replace(kmAnchorRegex, " ")
@@ -1068,6 +1104,7 @@ class OrderAccessibilityService : AccessibilityService() {
             .replace(Regex("""\b\d+\s*(?:hr|hrs|min|mins)\b""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("""\bcash payment\b|\blong trip\s*\([^)]*\)|\b1\s*stop\b|★\s*\d+(?:\.\d+)?""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("""\b(?:pickup|pick up|drop|drop off|deliver to)\b\s*:?""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\b(?:available orders|accept and earn|accept & earn|today'?s earning|ledger balance|low balance recharge now|noticeboard|view profile|go offline|go online)\b""", RegexOption.IGNORE_CASE), " ")
             .replace("•", " ")
             .replace(Regex("""\s+"""), " ")
             .trim()

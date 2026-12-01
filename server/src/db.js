@@ -561,15 +561,9 @@ async function initDb() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-
-      DELETE FROM order_events
-      WHERE action <> 'ACCEPTED'
-         OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:)';
-
-      DELETE FROM admin_notifications
-      WHERE type = 'order_accepted'
-        AND COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:)';
     `);
+
+    await cleanPollutedOrderData(pool);
 
     const packCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM city_preset_packs`);
     if ((packCountRes.rows[0]?.cnt || 0) === 0) {
@@ -961,11 +955,64 @@ function computeCouponDiscount(coupon, planPrice, planCode = '', userRedemptionC
   };
 }
 
+const DASHBOARD_ADDR_NOISE_REGEX =
+  /\b(?:available orders|accept and earn|accept & earn|today'?s earning|todays earning|ledger balance|low balance recharge now|noticeboard|view profile|go offline|go online)\b/gi;
+
+function sanitizeOrderAddress(raw) {
+  return String(raw || '')
+    .replace(DASHBOARD_ADDR_NOISE_REGEX, '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join(', ')
+    .slice(0, 250);
+}
+
+async function cleanPollutedOrderData(dbExecutor = { query }) {
+  const [delOrd, delNotif, dirtyRows] = await Promise.all([
+    dbExecutor.query(
+      `DELETE FROM order_events
+       WHERE action <> 'ACCEPTED'
+          OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:)'`
+    ),
+    dbExecutor.query(
+      `DELETE FROM admin_notifications
+       WHERE type = 'order_accepted'
+         AND COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:)'`
+    ),
+    dbExecutor.query(
+      `SELECT id, pickup_address, drop_address
+       FROM order_events
+       WHERE COALESCE(pickup_address, '') ~* '(available orders|accept and earn|accept & earn|today''?s earning|todays earning|ledger balance|noticeboard|view profile|go offline|go online)'
+          OR COALESCE(drop_address, '') ~* '(available orders|accept and earn|accept & earn|today''?s earning|todays earning|ledger balance|noticeboard|view profile|go offline|go online)'`
+    ),
+  ]);
+
+  let cleanedAddresses = 0;
+  for (const row of dirtyRows.rows || []) {
+    const cleanPick = sanitizeOrderAddress(row.pickup_address);
+    const cleanDrop = sanitizeOrderAddress(row.drop_address);
+    await dbExecutor.query(
+      `UPDATE order_events SET pickup_address = $1, drop_address = $2 WHERE id = $3`,
+      [cleanPick, cleanDrop, row.id]
+    );
+    cleanedAddresses++;
+  }
+
+  return {
+    deletedOrders: delOrd.rowCount || 0,
+    deletedNotifications: delNotif.rowCount || 0,
+    cleanedAddresses,
+  };
+}
+
 module.exports = {
   initDb,
   query,
   withTransaction,
   sanitizeUser,
+  sanitizeOrderAddress,
+  cleanPollutedOrderData,
   computeCouponDiscount,
   isDbReady: () => dbReady,
   getDbError: () => dbError,
