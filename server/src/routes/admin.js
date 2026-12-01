@@ -191,7 +191,7 @@ router.get('/users', async (req, res) => {
               referral_code, referred_by, referral_count,
               role, status, plan, plan_expires_at, plan_started_at,
               plan_source, active_key_code, welcome_trial_granted,
-              vehicle_id, selected_apps, lang,
+              vehicle_id, selected_apps, disabled_apps, lang,
               (fcm_token <> '') AS has_fcm, app_version,
               GREATEST(
                 total_accepted,
@@ -204,11 +204,15 @@ router.get('/users', async (req, res) => {
       params
     );
     const users = result.rows.map((u) => {
-      if (u.has_selfie && !String(u.photo_url || '').includes('/api/media/user-photo/')) {
-        const ver = u.last_active_at ? new Date(u.last_active_at).getTime() : Date.now();
-        return { ...u, photo_url: `${config.publicBaseUrl}/api/media/user-photo/${u.id}?v=${ver}` };
+      const normalized = {
+        ...u,
+        disabled_apps: db.normalizeDisabledApps(u.disabled_apps),
+      };
+      if (normalized.has_selfie && !String(normalized.photo_url || '').includes('/api/media/user-photo/')) {
+        const ver = normalized.last_active_at ? new Date(normalized.last_active_at).getTime() : Date.now();
+        return { ...normalized, photo_url: `${config.publicBaseUrl}/api/media/user-photo/${normalized.id}?v=${ver}` };
       }
-      return u;
+      return normalized;
     });
     res.json({ users });
   } catch (err) {
@@ -291,9 +295,41 @@ router.patch('/users/:id', async (req, res) => {
       photoStatus,
       photoRejectReason,
       city,
+      disabledApps,
+      appAccess,
     } = req.body || {};
     const updates = [];
     const params = [];
+
+    if (disabledApps !== undefined) {
+      const cleanDisabled = db.normalizeDisabledApps(disabledApps);
+      params.push(JSON.stringify(cleanDisabled));
+      updates.push(`disabled_apps = $${params.length}::jsonb`);
+    } else if (appAccess && typeof appAccess === 'object' && !Array.isArray(appAccess)) {
+      const curRes = await db.query('SELECT disabled_apps FROM users WHERE id = $1', [userId]);
+      if (!curRes.rows[0]) {
+        return res.status(404).json({ error: 'USER_NOT_FOUND' });
+      }
+      const disabledSet = new Set(db.normalizeDisabledApps(curRes.rows[0].disabled_apps));
+      let touched = false;
+      for (const [rawKey, rawVal] of Object.entries(appAccess)) {
+        const key = String(rawKey || '').trim().toLowerCase();
+        if (!['porter', 'rapido', 'ola', 'uber'].includes(key) || typeof rawVal !== 'boolean') {
+          continue;
+        }
+        touched = true;
+        if (rawVal) {
+          disabledSet.delete(key);
+        } else {
+          disabledSet.add(key);
+        }
+      }
+      if (touched) {
+        const cleanDisabled = db.normalizeDisabledApps(Array.from(disabledSet));
+        params.push(JSON.stringify(cleanDisabled));
+        updates.push(`disabled_apps = $${params.length}::jsonb`);
+      }
+    }
 
     if (city !== undefined) {
       params.push(String(city || '').trim().slice(0, 80));

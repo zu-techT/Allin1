@@ -1725,6 +1725,7 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                           ),
                       ],
                     ),
+                    _buildDriverAppAccessRow(u),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
@@ -1969,6 +1970,137 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                 ),
               );
             }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDriverAppAccessRow(Map<String, dynamic> u) {
+    final id = int.tryParse((u['id'] ?? '').toString()) ?? 0;
+    final driverName = (u['display_name'] ?? u['email'] ?? 'Driver #$id')
+        .toString();
+    final disabledSet = (u['disabled_apps'] is List
+            ? (u['disabled_apps'] as List)
+            : const <dynamic>[])
+        .map((e) => e.toString().trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    final rulesList = _rules.isNotEmpty
+        ? _rules
+        : const [
+            {'key_name': 'porter', 'display_name': 'Porter', 'globally_enabled': true},
+            {'key_name': 'rapido', 'display_name': 'Rapido', 'globally_enabled': true},
+            {'key_name': 'ola', 'display_name': 'Ola', 'globally_enabled': true},
+            {'key_name': 'uber', 'display_name': 'Uber', 'globally_enabled': true},
+          ];
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F6F2),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: const Color(0xFFE7E5DF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'App Access (This Driver)',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF5E6D82),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: rulesList.map((r) {
+              final key = (r['key_name'] ?? '').toString().trim().toLowerCase();
+              final label = (r['display_name'] ?? key.toUpperCase()).toString();
+              final globalOff = r['globally_enabled'] == false;
+              final driverOn = !disabledSet.contains(key);
+              final bgColor = !driverOn
+                  ? const Color(0xFFFFEBEE)
+                  : globalOff
+                  ? const Color(0xFFEFF2F7)
+                  : const Color(0xFFEAF7EE);
+              final borderColor = !driverOn
+                  ? Colors.red.withOpacity(0.45)
+                  : globalOff
+                  ? const Color(0xFFCBD5E1)
+                  : greenActive.withOpacity(0.5);
+              final textColor = !driverOn
+                  ? const Color(0xFFC62828)
+                  : globalOff
+                  ? const Color(0xFF475569)
+                  : const Color(0xFF166534);
+              final statusTxt = !driverOn
+                  ? 'OFF'
+                  : globalOff
+                  ? 'Global OFF'
+                  : 'ON';
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: id <= 0
+                    ? null
+                    : () async {
+                        final nextOn = !driverOn;
+                        try {
+                          await AdminApi.instance.updateUser(id, {
+                            'appAccess': {key: nextOn},
+                          });
+                          _toast(
+                            '$label turned ${nextOn ? 'ON' : 'OFF'} for $driverName',
+                          );
+                          await _loadAll(silent: true);
+                        } catch (e) {
+                          _toast(
+                            e.toString().replaceFirst('Exception: ', ''),
+                            error: true,
+                          );
+                        }
+                      },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        !driverOn
+                            ? Icons.block_rounded
+                            : globalOff
+                            ? Icons.visibility_off_rounded
+                            : Icons.check_circle_rounded,
+                        size: 13,
+                        color: textColor,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$label • $statusTxt',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
         ],
       ),
     );

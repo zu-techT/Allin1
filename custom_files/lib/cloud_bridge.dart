@@ -545,11 +545,10 @@ class RidovexaCloudService {
       (isPlanExpiredLocally ? 0 : (planExpiresAt?.millisecondsSinceEpoch ?? 0))
           .toString(),
     );
-    if (!allowed) {
-      for (final key in const ['porter', 'rapido', 'ola', 'uber']) {
-        if (prefs.getBool('${key}_enabled') == true) {
-          await prefs.setBool('${key}_enabled', false);
-        }
+    for (final key in const ['porter', 'rapido', 'ola', 'uber']) {
+      if ((!allowed || !isPlatformGloballyEnabled(key)) &&
+          prefs.getBool('${key}_enabled') == true) {
+        await prefs.setBool('${key}_enabled', false);
       }
     }
     refreshFloatingHud();

@@ -75,14 +75,14 @@ router.get('/cities', async (_req, res) => {
 
 router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
   try {
-    const [remoteConfig, platformRules, subscriptionPlans, cities] = await Promise.all([
+    const [remoteConfig, rawPlatformRules, subscriptionPlans, cities, user] = await Promise.all([
       db.getRemoteConfig(),
       db.getPlatformRules(),
       db.getSubscriptionPlans(),
       db.getCities(),
+      evaluateUserPlan(req.driver),
     ]);
-
-    let user = await evaluateUserPlan(req.driver);
+    const platformRules = db.applyUserPlatformOverrides(rawPlatformRules, user);
     let todayCount = 0;
     let notifications = [];
 
@@ -297,7 +297,7 @@ router.post('/auth/google', async (req, res) => {
     });
 
     const [platformRules, todayCount, cities] = await Promise.all([
-      db.getPlatformRules(),
+      db.getPlatformRulesForUser(user),
       getTodayOrderCount(user.id),
       db.getCities(),
     ]);
@@ -537,7 +537,7 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
     const user = await evaluateUserPlan(updated.rows[0]);
     const [remoteConfig, platformRules, todayCount, cities, myOrdersRes] = await Promise.all([
       db.getRemoteConfig(),
-      db.getPlatformRules(),
+      db.getPlatformRulesForUser(user),
       getTodayOrderCount(user.id),
       db.getCities(),
       db.isDbReady()
@@ -570,8 +570,9 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
 router.get('/driver/me', requireDriverAuth, async (req, res) => {
   try {
     const user = await evaluateUserPlan(req.driver);
-    const [platformRules, todayCount, cities] = await Promise.all([
-      db.getPlatformRules(),
+    const [remoteConfig, platformRules, todayCount, cities] = await Promise.all([
+      db.getRemoteConfig(),
+      db.getPlatformRulesForUser(user),
       getTodayOrderCount(user.id),
       db.getCities(),
     ]);

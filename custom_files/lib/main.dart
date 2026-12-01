@@ -2609,15 +2609,19 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   void _enforceSubscriptionGate() {
     final cloud = RidovexaCloudService.instance;
-    if (cloud.canUseAutoAccept) return;
+    final globalAllowed = cloud.canUseAutoAccept;
     bool changed = false;
     for (final p in _allPlatforms) {
-      if (p.enabled) {
+      final platAllowed = globalAllowed && cloud.isPlatformGloballyEnabled(p.keyName);
+      if (!platAllowed && p.enabled) {
         p.enabled = false;
+        _savePlatform(p);
         changed = true;
       }
     }
-    cloud.enforceSubscriptionPrefs();
+    if (!globalAllowed || changed) {
+      cloud.enforceSubscriptionPrefs();
+    }
     if (changed && mounted) {
       setState(() {});
     }
@@ -7381,6 +7385,9 @@ class _MainShellScreenState extends State<MainShellScreen>
                   _CustomPillSwitch(
                     value:
                         RidovexaCloudService.instance.canUseAutoAccept &&
+                        RidovexaCloudService.instance.isPlatformGloballyEnabled(
+                          p.keyName,
+                        ) &&
                         p.enabled,
                     onChanged: (val) => _handlePlatformToggle(p, val),
                   ),
@@ -10854,6 +10861,22 @@ class _MainShellScreenState extends State<MainShellScreen>
     bool val, {
     VoidCallback? onModalRefresh,
   }) {
+    if (val &&
+        !RidovexaCloudService.instance.isPlatformGloballyEnabled(p.keyName)) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFC62828),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              '${AppLang.platformName(_lang, p.keyName)} is disabled for your account by RIDOVEXA admin.',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        );
+      return;
+    }
     if (val && _promptPlanRequired()) return;
     setState(() => p.enabled = val);
     onModalRefresh?.call();

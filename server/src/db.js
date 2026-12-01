@@ -408,6 +408,7 @@ async function initDb() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS overlay_ok BOOLEAN NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS last_expiry_reminder_stage TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS last_expiry_reminder_at TIMESTAMPTZ NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_apps JSONB NOT NULL DEFAULT '[]'::jsonb;
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL;
 
@@ -764,6 +765,52 @@ async function getRemoteConfig() {
   };
 }
 
+const VALID_PLATFORM_KEYS = ['porter', 'rapido', 'ola', 'uber'];
+
+/**
+ * Normalizes a per-driver disabled platform list into canonical lowercase platform keys.
+ */
+function normalizeDisabledApps(raw) {
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch (_) {}
+    } else if (trimmed) {
+      list = trimmed.split(',');
+    }
+  }
+  const set = new Set();
+  for (const item of list) {
+    const key = String(item || '').trim().toLowerCase();
+    if (VALID_PLATFORM_KEYS.includes(key)) set.add(key);
+  }
+  return VALID_PLATFORM_KEYS.filter((k) => set.has(k));
+}
+
+/**
+ * Merges global platform rules with a specific driver's per-app disabled overrides.
+ */
+function applyUserPlatformOverrides(rules, user) {
+  const disabled = new Set(normalizeDisabledApps(user?.disabled_apps));
+  return (Array.isArray(rules) ? rules : []).map((r) => {
+    const key = String(r?.key_name || '').trim().toLowerCase();
+    const adminGloballyEnabled = r?.globally_enabled !== false;
+    const driverDisabled = disabled.has(key);
+    return {
+      ...r,
+      admin_globally_enabled: adminGloballyEnabled,
+      driver_enabled: !driverDisabled,
+      globally_enabled: adminGloballyEnabled && !driverDisabled,
+    };
+  });
+}
+
 async function getPlatformRules() {
   if (!dbReady) return DEFAULT_PLATFORM_RULES.map((r) => ({ ...r }));
   const res = await query(
@@ -776,6 +823,11 @@ async function getPlatformRules() {
        ELSE 5 END`
   );
   return res.rows;
+}
+
+async function getPlatformRulesForUser(user) {
+  const rules = await getPlatformRules();
+  return applyUserPlatformOverrides(rules, user);
 }
 
 async function getSubscriptionPlans({ includeInactive = false } = {}) {
@@ -899,6 +951,7 @@ function sanitizeUser(u) {
   const hasSelfie = Boolean(copy.photo_data && String(copy.photo_data).length > 30);
   delete copy.photo_data;
   copy.has_selfie = hasSelfie;
+  copy.disabled_apps = normalizeDisabledApps(copy.disabled_apps);
   if (hasSelfie && copy.id) {
     const ver = copy.last_active_at ? new Date(copy.last_active_at).getTime() : Date.now();
     if (!String(copy.photo_url || '').includes('/api/media/user-photo/')) {
@@ -1027,6 +1080,9 @@ module.exports = {
   getDbError: () => dbError,
   getRemoteConfig,
   getPlatformRules,
+  getPlatformRulesForUser,
+  applyUserPlatformOverrides,
+  normalizeDisabledApps,
   getSubscriptionPlans,
   getCities,
   createAdminNotification,

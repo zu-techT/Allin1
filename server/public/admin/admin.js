@@ -259,6 +259,39 @@
                 .map((u) => {
                   const pStat = u.photo_status || 'none';
                   const pCls = pStat === 'approved' ? 'ok' : pStat === 'rejected' ? 'err' : 'warn';
+                  const platformList =
+                    Array.isArray(state.rules) && state.rules.length > 0
+                      ? state.rules
+                      : [
+                          { key_name: 'porter', display_name: 'Porter', globally_enabled: true },
+                          { key_name: 'rapido', display_name: 'Rapido', globally_enabled: true },
+                          { key_name: 'ola', display_name: 'Ola', globally_enabled: true },
+                          { key_name: 'uber', display_name: 'Uber', globally_enabled: true },
+                        ];
+                  const disabledSet = new Set(
+                    (Array.isArray(u.disabled_apps) ? u.disabled_apps : []).map((k) =>
+                      String(k || '').trim().toLowerCase()
+                    )
+                  );
+                  const appToggleHtml = platformList
+                    .map((r) => {
+                      const k = String(r.key_name || '').trim().toLowerCase();
+                      const globalOff = r.globally_enabled === false;
+                      const driverOn = !disabledSet.has(k);
+                      const cls = !driverOn ? 'is-off' : globalOff ? 'global-off' : 'is-on';
+                      const stateLabel = !driverOn ? 'OFF' : globalOff ? 'Global OFF' : 'ON';
+                      const tip = globalOff
+                        ? `${r.display_name || k} is globally OFF in Rules tab (click to toggle driver override)`
+                        : driverOn
+                        ? `Click to turn OFF ${r.display_name || k} only for this driver`
+                        : `Click to turn ON ${r.display_name || k} for this driver`;
+                      return `<button type="button" class="app-access-pill ${cls}" data-driver-app-user="${u.id}" data-driver-app-key="${esc(k)}" data-driver-app-on="${driverOn ? '1' : '0'}" title="${esc(tip)}">
+                        <span class="dot"></span>
+                        <span>${esc(r.display_name || k)}</span>
+                        <span class="state">${stateLabel}</span>
+                      </button>`;
+                    })
+                    .join('');
                   return `<tr>
                     <td>
                       <div style="display:flex;gap:10px;align-items:center;">
@@ -287,7 +320,9 @@
                     </td>
                     <td>
                       <div>${esc(u.vehicle_id)} • <span class="pill ${pCls}">Photo: ${esc(pStat)}</span>${u.photo_liveness_verified ? ` <span class="pill ok">🛡️ ${esc(u.photo_liveness_method === 'oval' ? 'Live Oval' : 'Live Blink')}</span>` : ''}</div>
-                      <div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(u.selected_apps)}</div>
+                      <div style="font-size:11px;color:var(--muted);margin-top:4px;">Selected: ${esc(u.selected_apps)}</div>
+                      <div style="font-size:10.5px;color:var(--muted);margin-top:6px;font-weight:700;">App Access (This Driver):</div>
+                      <div class="app-access-grid">${appToggleHtml}</div>
                     </td>
                     <td>
                       <button type="button" class="btn btn-sm btn-dark" data-view-orders="${u.id}" data-name="${esc(u.display_name || u.email || 'Driver')}">
@@ -473,6 +508,26 @@
             });
             showToast(nextExempt ? 'Multi-device unlocked for driver' : 'Single-device lock enforced');
             loadAll();
+          };
+        });
+
+        document.querySelectorAll('[data-driver-app-user]').forEach((btn) => {
+          btn.onclick = async () => {
+            const uid = btn.dataset.driverAppUser;
+            const appKey = btn.dataset.driverAppKey;
+            const nextOn = btn.dataset.driverAppOn !== '1';
+            btn.disabled = true;
+            try {
+              await api(`/api/admin/users/${uid}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ appAccess: { [appKey]: nextOn } }),
+              });
+              showToast(`${appKey.toUpperCase()} turned ${nextOn ? 'ON' : 'OFF'} for driver #${uid}`);
+              loadAll();
+            } catch (err) {
+              btn.disabled = false;
+              showToast(err?.message || 'Failed to update app access');
+            }
           };
         });
         updateAdminLiveCountdowns();

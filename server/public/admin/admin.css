@@ -423,3 +423,77 @@ th {
   max-height: 90vh;
   overflow-y: auto;
 }
+
+/* ── Per-Driver App Access Toggle Pills ─────────────────────────────── */
+.app-access-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.app-access-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.app-access-pill:hover {
+  transform: translateY(-1px);
+}
+
+.app-access-pill:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.app-access-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.app-access-pill.is-on {
+  background: rgba(63, 164, 56, 0.16);
+  border-color: rgba(63, 164, 56, 0.55);
+  color: #bbf7d0;
+}
+
+.app-access-pill.is-on .dot {
+  background: #22c55e;
+}
+
+.app-access-pill.is-off {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+.app-access-pill.is-off .dot {
+  background: #ef4444;
+}
+
+.app-access-pill.global-off {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #cbd5e1;
+}
+
+.app-access-pill.global-off .dot {
+  background: #94a3b8;
+}
+
+.app-access-pill .state {
+  font-size: 9.5px;
+  opacity: 0.9;
+  padding-left: 2px;
+}
