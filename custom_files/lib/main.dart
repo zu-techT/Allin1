@@ -5872,7 +5872,8 @@ class _MainShellScreenState extends State<MainShellScreen>
       final disabled =
           await _channel.invokeMethod<bool>('disableAccessibilityForPayment') ??
           false;
-      await _checkAccessibility();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await _checkSystemPermissions();
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
