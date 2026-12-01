@@ -187,6 +187,7 @@ router.get('/users', async (req, res) => {
       `SELECT id, firebase_uid, email, display_name, mobile, city, photo_url,
               (photo_data <> '') AS has_selfie,
               onboarding_completed, photo_status, photo_reject_reason,
+              photo_liveness_verified, photo_liveness_method,
               referral_code, referred_by, referral_count,
               role, status, plan, plan_expires_at, plan_started_at,
               plan_source, active_key_code, welcome_trial_granted,
@@ -325,6 +326,8 @@ router.patch('/users/:id', async (req, res) => {
         ).trim();
         params.push(reason);
         updates.push(`photo_reject_reason = $${params.length}`);
+        updates.push(`photo_liveness_verified = FALSE`);
+        updates.push(`photo_liveness_method = ''`);
       } else {
         updates.push(`photo_reject_reason = ''`);
       }
@@ -479,6 +482,9 @@ router.put('/config', async (req, res) => {
         hub_presets_enabled = COALESCE($49, hub_presets_enabled),
         hotspot_finder_enabled = COALESCE($50, hotspot_finder_enabled),
         city_packs_enabled = COALESCE($51, city_packs_enabled),
+        face_liveness_enabled = COALESCE($52, face_liveness_enabled),
+        face_liveness_blink_required = COALESCE($53, face_liveness_blink_required),
+        face_liveness_auto_approve = COALESCE($54, face_liveness_auto_approve),
         updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
@@ -563,6 +569,9 @@ router.put('/config', async (req, res) => {
         typeof body.hub_presets_enabled === 'boolean' ? body.hub_presets_enabled : null,
         typeof body.hotspot_finder_enabled === 'boolean' ? body.hotspot_finder_enabled : null,
         typeof body.city_packs_enabled === 'boolean' ? body.city_packs_enabled : null,
+        typeof body.face_liveness_enabled === 'boolean' ? body.face_liveness_enabled : null,
+        typeof body.face_liveness_blink_required === 'boolean' ? body.face_liveness_blink_required : null,
+        typeof body.face_liveness_auto_approve === 'boolean' ? body.face_liveness_auto_approve : null,
       ]
     );
     res.json({ ok: true, remoteConfig: result.rows[0] });

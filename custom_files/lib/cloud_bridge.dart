@@ -244,6 +244,28 @@ class RidovexaCloudService {
   bool get isPhotoRejected =>
       isSignedIn && (remoteUser?['photo_status'] ?? '') == 'rejected';
 
+  bool get faceLivenessEnabled => remoteConfig?['face_liveness_enabled'] != false;
+
+  bool get faceLivenessBlinkRequired =>
+      remoteConfig?['face_liveness_blink_required'] != false;
+
+  Future<Map<String, dynamic>> captureLivenessSelfie() async {
+    try {
+      final res = await _channel.invokeMethod<dynamic>(
+        'captureLivenessSelfie',
+        {'blinkRequired': faceLivenessBlinkRequired},
+      );
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+      return {'ok': false, 'error': 'Invalid live camera response'};
+    } on PlatformException catch (e) {
+      return {'ok': false, 'error': e.message ?? e.code};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
   String get photoRejectReason =>
       (remoteUser?['photo_reject_reason'] ??
               'Please capture and upload a real human selfie photo to use RIDOVEXA.')
@@ -1446,6 +1468,8 @@ class RidovexaCloudService {
     required String photoBase64,
     String? referralCode,
     String? city,
+    bool livenessVerified = false,
+    String livenessMethod = '',
   }) async {
     if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
       return {'ok': false, 'error': 'Please sign in first.'};
@@ -1469,6 +1493,8 @@ class RidovexaCloudService {
               'displayName': displayName.trim(),
               'mobile': mobile.trim(),
               'photoBase64': photoBase64,
+              'livenessVerified': livenessVerified,
+              if (livenessMethod.isNotEmpty) 'livenessMethod': livenessMethod,
               if ((referralCode ?? '').trim().isNotEmpty)
                 'referralCode': referralCode!.trim(),
               if (effectiveCity.isNotEmpty) 'city': effectiveCity,
@@ -1493,7 +1519,11 @@ class RidovexaCloudService {
     }
   }
 
-  Future<Map<String, dynamic>> reuploadSelfiePhoto(String photoBase64) async {
+  Future<Map<String, dynamic>> reuploadSelfiePhoto(
+    String photoBase64, {
+    bool livenessVerified = false,
+    String livenessMethod = '',
+  }) async {
     if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) {
       return {'ok': false, 'error': 'Not signed in'};
     }
@@ -1502,7 +1532,11 @@ class RidovexaCloudService {
           .post(
             Uri.parse('$backendUrl/api/driver/reupload-photo'),
             headers: _driverHeaders(jsonBody: true),
-            body: jsonEncode({'photoBase64': photoBase64}),
+            body: jsonEncode({
+              'photoBase64': photoBase64,
+              'livenessVerified': livenessVerified,
+              if (livenessMethod.isNotEmpty) 'livenessMethod': livenessMethod,
+            }),
           )
           .timeout(const Duration(seconds: 25));
       final data = Map<String, dynamic>.from(jsonDecode(resp.body));

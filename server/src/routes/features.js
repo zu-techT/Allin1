@@ -59,6 +59,15 @@ async function grantBonusDays(client, userId, planTier, days, sourceLabel = 'Bon
 
 // ── Driver Onboarding, Real Human Photo & Referral ───────────────────────────
 
+function resolveSelfieVerification(body, remoteConfig) {
+  const livenessVerified = body?.livenessVerified === true;
+  const rawMethod = String(body?.livenessMethod || '').trim().toLowerCase().slice(0, 40);
+  const livenessMethod = livenessVerified ? (rawMethod || 'blink_oval') : 'manual_camera';
+  const autoApprove = remoteConfig?.face_liveness_auto_approve !== false;
+  const nextPhotoStatus = livenessVerified && autoApprove ? 'approved' : 'pending';
+  return { livenessVerified, livenessMethod, nextPhotoStatus };
+}
+
 router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
@@ -80,6 +89,7 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
     }
 
     const remoteConfig = await db.getRemoteConfig();
+    const { livenessVerified, livenessMethod, nextPhotoStatus } = resolveSelfieVerification(body, remoteConfig);
     const driver = req.driver;
     const photoUrl = `${config.publicBaseUrl}/api/media/user-photo/${driver.id}?v=${Date.now()}`;
 
@@ -102,15 +112,17 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
            mobile = $2,
            photo_data = $3,
            photo_url = $4,
-           photo_status = 'pending',
+           photo_status = $8,
            photo_reject_reason = '',
+           photo_liveness_verified = $9,
+           photo_liveness_method = $10,
            onboarding_completed = TRUE,
            referred_by = COALESCE(referred_by, $5),
            city = COALESCE(NULLIF($7, ''), city),
            last_active_at = NOW()
          WHERE id = $6
          RETURNING *`,
-        [displayName, mobile, photoB64, photoUrl, referrerId, driver.id, city]
+        [displayName, mobile, photoB64, photoUrl, referrerId, driver.id, city, nextPhotoStatus, livenessVerified, livenessMethod]
       );
       let userRow = uRes.rows[0];
 
@@ -179,8 +191,10 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
     const sanitized = db.sanitizeUser(evalUser);
     notifyAdmin({
       type: 'photo_review',
-      title: `Selfie Verification Needed: ${displayName}`,
-      body: `${driver.email || ''} • 📱 ${mobile}${city ? ' • 📍 ' + city : ''}`,
+      title: nextPhotoStatus === 'approved'
+        ? `Live Human Verified: ${displayName}`
+        : `Selfie Verification Needed: ${displayName}`,
+      body: `${driver.email || ''} • 📱 ${mobile}${city ? ' • 📍 ' + city : ''}${livenessVerified ? ` • 🛡️ ${livenessMethod}` : ''}`,
       actionType: 'open_driver',
       actionPayload: { userId: driver.id, userEmail: driver.email, driverName: displayName },
     }).catch(() => {});
@@ -197,30 +211,38 @@ router.post('/driver/onboarding', requireDriverAuth, async (req, res) => {
 router.post('/driver/reupload-photo', requireDriverAuth, async (req, res) => {
   try {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
-    const photoB64 = cleanPhotoBase64(req.body?.photoBase64);
+    const body = req.body || {};
+    const photoB64 = cleanPhotoBase64(body.photoBase64);
     if (!photoB64) {
       return res.status(400).json({ error: 'PHOTO_REQUIRED', message: 'Please capture a clear real-time human selfie.' });
     }
+    const remoteConfig = await db.getRemoteConfig();
+    const { livenessVerified, livenessMethod, nextPhotoStatus } = resolveSelfieVerification(body, remoteConfig);
     const photoUrl = `${config.publicBaseUrl}/api/media/user-photo/${req.driver.id}?v=${Date.now()}`;
     const upd = await db.query(
       `UPDATE users
        SET photo_data = $1,
            photo_url = $2,
-           photo_status = 'pending',
+           photo_status = $4,
            photo_reject_reason = '',
+           photo_liveness_verified = $5,
+           photo_liveness_method = $6,
            onboarding_completed = TRUE,
            last_active_at = NOW()
        WHERE id = $3
        RETURNING *`,
-      [photoB64, photoUrl, req.driver.id]
+      [photoB64, photoUrl, req.driver.id, nextPhotoStatus, livenessVerified, livenessMethod]
     );
-    const remoteConfig = await db.getRemoteConfig();
     const evalUser = await evaluateUserPlan(upd.rows[0]);
     const sanitized = db.sanitizeUser(evalUser);
     notifyAdmin({
       type: 'photo_review',
-      title: `Driver Re-Uploaded Selfie: ${req.driver.display_name || req.driver.email || 'Driver'}`,
-      body: 'New live photo uploaded — tap to approve or reject.',
+      title: nextPhotoStatus === 'approved'
+        ? `Driver Re-Verified Live Face: ${req.driver.display_name || req.driver.email || 'Driver'}`
+        : `Driver Re-Uploaded Selfie: ${req.driver.display_name || req.driver.email || 'Driver'}`,
+      body: livenessVerified
+        ? `Live Oval/Blink check passed (${livenessMethod}) — status: ${nextPhotoStatus}.`
+        : 'New live photo uploaded — tap to approve or reject.',
       actionType: 'open_driver',
       actionPayload: { userId: req.driver.id, userEmail: req.driver.email, driverName: req.driver.display_name },
     }).catch(() => {});

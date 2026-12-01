@@ -1,8 +1,10 @@
 package com.autoaccept.ride_auto_accept
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.util.Base64
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -46,6 +48,11 @@ class MainActivity : FlutterActivity() {
     private var methodChannel: MethodChannel? = null
     private var mediaPlayer: MediaPlayer? = null
     private var pendingLocationResult: MethodChannel.Result? = null
+    private var pendingSelfieResult: MethodChannel.Result? = null
+
+    companion object {
+        private const val REQ_LIVENESS_SELFIE = 2001
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -181,6 +188,21 @@ class MainActivity : FlutterActivity() {
                 }
                 "openLocationSettings" -> {
                     result.success(openLocationSettings())
+                }
+                "captureLivenessSelfie" -> {
+                    val blinkReq = call.argument<Boolean>("blinkRequired") ?: true
+                    pendingSelfieResult?.success(mapOf("ok" to false, "cancelled" to true, "error" to "superseded"))
+                    pendingSelfieResult = result
+                    try {
+                        val intent = Intent(this, SelfieLivenessActivity::class.java).apply {
+                            putExtra(SelfieLivenessActivity.EXTRA_BLINK_REQUIRED, blinkReq)
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_LIVENESS_SELFIE)
+                    } catch (e: Exception) {
+                        pendingSelfieResult = null
+                        result.success(mapOf("ok" to false, "error" to (e.message ?: "launch_failed")))
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -913,6 +935,50 @@ class MainActivity : FlutterActivity() {
             }, 6500L)
         } catch (e: Exception) {
             result.success(mapOf("ok" to false, "error" to (e.message ?: "gps_error")))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_LIVENESS_SELFIE) {
+            val res = pendingSelfieResult
+            pendingSelfieResult = null
+            if (res == null) return
+
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                val path = data.getStringExtra(SelfieLivenessActivity.EXTRA_FILE_PATH).orEmpty()
+                val verified = data.getBooleanExtra(SelfieLivenessActivity.EXTRA_LIVENESS_VERIFIED, false)
+                val method = data.getStringExtra(SelfieLivenessActivity.EXTRA_LIVENESS_METHOD).orEmpty()
+                if (path.isNotEmpty()) {
+                    try {
+                        val f = File(path)
+                        val bytes = f.readBytes()
+                        f.delete()
+                        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                        res.success(
+                            mapOf(
+                                "ok" to true,
+                                "photoBase64" to b64,
+                                "livenessVerified" to verified,
+                                "livenessMethod" to method
+                            )
+                        )
+                        return
+                    } catch (e: Exception) {
+                        res.success(mapOf("ok" to false, "error" to (e.message ?: "read_failed")))
+                        return
+                    }
+                }
+            }
+            val errMsg = data?.getStringExtra(SelfieLivenessActivity.EXTRA_ERROR)
+            res.success(
+                mapOf(
+                    "ok" to false,
+                    "cancelled" to (errMsg.isNullOrBlank()),
+                    "error" to (errMsg ?: "Cancelled")
+                )
+            )
         }
     }
 

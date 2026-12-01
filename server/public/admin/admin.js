@@ -286,7 +286,7 @@
                       </div>
                     </td>
                     <td>
-                      <div>${esc(u.vehicle_id)} • <span class="pill ${pCls}">Photo: ${esc(pStat)}</span></div>
+                      <div>${esc(u.vehicle_id)} • <span class="pill ${pCls}">Photo: ${esc(pStat)}</span>${u.photo_liveness_verified ? ` <span class="pill ok">🛡️ ${esc(u.photo_liveness_method === 'oval' ? 'Live Oval' : 'Live Blink')}</span>` : ''}</div>
                       <div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(u.selected_apps)}</div>
                     </td>
                     <td>
@@ -528,6 +528,9 @@
             <div style="font-weight:800;font-size:13px;margin-bottom:6px;">Security &amp; UX Feature Toggles</div>
             <div class="toggle-row"><span>Floating Control HUD Bar (App Overlay)</span><input type="checkbox" id="cfg-hud-on" ${c.floating_hud_enabled !== false ? 'checked' : ''} /></div>
             <div class="toggle-row"><span>OEM Battery &amp; Autostart Guide</span><input type="checkbox" id="cfg-oem-on" ${c.oem_guide_enabled !== false ? 'checked' : ''} /></div>
+            <div class="toggle-row"><span>Oval Live Face Verification (ML Kit)</span><input type="checkbox" id="cfg-face-live" ${c.face_liveness_enabled !== false ? 'checked' : ''} /></div>
+            <div class="toggle-row"><span>Require Eye Blink Anti-Spoof</span><input type="checkbox" id="cfg-face-blink" ${c.face_liveness_blink_required !== false ? 'checked' : ''} /></div>
+            <div class="toggle-row"><span>Auto-Approve Verified Live Face</span><input type="checkbox" id="cfg-face-auto" ${c.face_liveness_auto_approve !== false ? 'checked' : ''} /></div>
             <div class="toggle-row"><span>Single-Device Anti-Piracy Lock</span><input type="checkbox" id="cfg-dev-lock-on" ${c.single_device_lock_enabled !== false ? 'checked' : ''} /></div>
             <label class="field-lbl">Single-Device Mode</label>
             <select id="cfg-dev-lock-mode">
@@ -577,6 +580,9 @@
             new_user_trial_days: Number(document.getElementById('cfg-trial-days').value || 0),
             floating_hud_enabled: document.getElementById('cfg-hud-on').checked,
             oem_guide_enabled: document.getElementById('cfg-oem-on').checked,
+            face_liveness_enabled: document.getElementById('cfg-face-live').checked,
+            face_liveness_blink_required: document.getElementById('cfg-face-blink').checked,
+            face_liveness_auto_approve: document.getElementById('cfg-face-auto').checked,
             single_device_lock_enabled: document.getElementById('cfg-dev-lock-on').checked,
             single_device_mode: document.getElementById('cfg-dev-lock-mode').value,
             min_admin_version_code: Number(document.getElementById('cfg-adm-min').value || 1),

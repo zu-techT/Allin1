@@ -13797,6 +13797,8 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
   String? _selectedCity;
   Uint8List? _photoBytes;
   String _photoBase64 = '';
+  bool _livenessVerified = false;
+  String _livenessMethod = '';
   bool _submitting = false;
   String? _error;
 
@@ -13820,6 +13822,34 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
 
   Future<void> _captureSelfie() async {
     try {
+      final cloud = RidovexaCloudService.instance;
+      if (cloud.faceLivenessEnabled) {
+        final res = await cloud.captureLivenessSelfie();
+        if (!mounted) return;
+        if (res['ok'] == true) {
+          final b64 = (res['photoBase64'] ?? '').toString().trim();
+          if (b64.isEmpty) {
+            setState(() => _error = 'Captured photo was empty. Please retry.');
+            return;
+          }
+          final bytes = base64Decode(b64);
+          setState(() {
+            _photoBytes = bytes;
+            _photoBase64 = b64;
+            _livenessVerified = res['livenessVerified'] == true;
+            _livenessMethod = (res['livenessMethod'] ?? 'blink_oval').toString();
+            _error = null;
+          });
+        } else if (res['cancelled'] != true) {
+          setState(
+            () => _error =
+                (res['error'] ?? 'Live face check failed. Please try again.')
+                    .toString(),
+          );
+        }
+        return;
+      }
+
       final picked = await ImagePicker().pickImage(
         source: ImageSource.camera,
         preferredCameraDevice: CameraDevice.front,
@@ -13831,6 +13861,8 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
       setState(() {
         _photoBytes = bytes;
         _photoBase64 = base64Encode(bytes);
+        _livenessVerified = false;
+        _livenessMethod = 'manual_camera';
         _error = null;
       });
     } catch (e) {
@@ -13859,6 +13891,12 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
       );
       return;
     }
+    if (RidovexaCloudService.instance.faceLivenessEnabled && !_livenessVerified) {
+      setState(
+        () => _error = 'Please complete Oval Live Face verification first.',
+      );
+      return;
+    }
 
     setState(() {
       _submitting = true;
@@ -13871,6 +13909,8 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
       photoBase64: _photoBase64,
       referralCode: _refCtrl.text.trim(),
       city: _selectedCity!.trim(),
+      livenessVerified: _livenessVerified,
+      livenessMethod: _livenessMethod,
     );
 
     if (!mounted) return;
@@ -13926,8 +13966,10 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                           shape: BoxShape.circle,
                           color: const Color(0xFFF6F5F0),
                           border: Border.all(
-                            color: const Color(0xFFF47B1E),
-                            width: 2.5,
+                            color: _livenessVerified
+                                ? const Color(0xFF16A34A)
+                                : const Color(0xFFF47B1E),
+                            width: 3,
                           ),
                         ),
                         child: _photoBytes != null
@@ -13963,14 +14005,29 @@ class _OnboardingKycScreenState extends State<_OnboardingKycScreen> {
                   Center(
                     child: TextButton.icon(
                       onPressed: _captureSelfie,
-                      icon: const Icon(Icons.camera_front_rounded, size: 17),
+                      icon: Icon(
+                        _livenessVerified
+                            ? Icons.verified_user_rounded
+                            : Icons.face_retouching_natural_rounded,
+                        size: 18,
+                        color: _livenessVerified
+                            ? const Color(0xFF16A34A)
+                            : const Color(0xFFF47B1E),
+                      ),
                       label: Text(
                         _photoBytes == null
-                            ? 'Open Front Camera (Human Photo Only)'
-                            : 'Retake Live Selfie',
-                        style: const TextStyle(
+                            ? (RidovexaCloudService.instance.faceLivenessEnabled
+                                  ? 'Open Oval Live Face Check'
+                                  : 'Open Front Camera (Human Photo Only)')
+                            : (_livenessVerified
+                                  ? 'Live Human Verified ✓ (Retake)'
+                                  : 'Retake Live Selfie'),
+                        style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 12,
+                          color: _livenessVerified
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFF162B49),
                         ),
                       ),
                     ),
@@ -14113,20 +14170,52 @@ class _PhotoRejectedScreenState extends State<_PhotoRejectedScreen> {
 
   Future<void> _captureAndUpload() async {
     try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        preferredCameraDevice: CameraDevice.front,
-        maxWidth: 720,
-        imageQuality: 78,
-      );
-      if (picked == null) return;
+      final cloud = RidovexaCloudService.instance;
+      String b64 = '';
+      bool verified = false;
+      String method = 'manual_camera';
+
+      if (cloud.faceLivenessEnabled) {
+        final livenessRes = await cloud.captureLivenessSelfie();
+        if (!mounted) return;
+        if (livenessRes['ok'] != true) {
+          if (livenessRes['cancelled'] != true) {
+            setState(
+              () => _error =
+                  (livenessRes['error'] ??
+                          'Live face verification failed. Please retry.')
+                      .toString(),
+            );
+          }
+          return;
+        }
+        b64 = (livenessRes['photoBase64'] ?? '').toString().trim();
+        verified = livenessRes['livenessVerified'] == true;
+        method = (livenessRes['livenessMethod'] ?? 'blink_oval').toString();
+        if (b64.isEmpty) {
+          setState(() => _error = 'Captured photo was empty. Please retry.');
+          return;
+        }
+      } else {
+        final picked = await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          preferredCameraDevice: CameraDevice.front,
+          maxWidth: 720,
+          imageQuality: 78,
+        );
+        if (picked == null) return;
+        final bytes = await picked.readAsBytes();
+        b64 = base64Encode(bytes);
+      }
+
       setState(() {
         _uploading = true;
         _error = null;
       });
-      final bytes = await picked.readAsBytes();
-      final res = await RidovexaCloudService.instance.reuploadSelfiePhoto(
-        base64Encode(bytes),
+      final res = await cloud.reuploadSelfiePhoto(
+        b64,
+        livenessVerified: verified,
+        livenessMethod: method,
       );
       if (!mounted) return;
       setState(() => _uploading = false);

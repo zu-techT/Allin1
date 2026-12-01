@@ -1672,6 +1672,16 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
                               ? Colors.red
                               : orangeAccent,
                         ),
+                        if (u['photo_liveness_verified'] == true)
+                          _miniChip(
+                            (u['photo_liveness_method'] ?? '')
+                                        .toString()
+                                        .trim() ==
+                                    'oval'
+                                ? '🛡️ Live Oval'
+                                : '🛡️ Live Blink',
+                            color: const Color(0xFF0F766E),
+                          ),
                         if (plan != 'FREE' &&
                             (u['active_key_code'] ?? '').toString().isNotEmpty)
                           _miniChip(
@@ -7383,6 +7393,9 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
   late bool _annOn;
   late bool _hudOn;
   late bool _oemOn;
+  late bool _faceLiveOn;
+  late bool _faceBlinkReq;
+  late bool _faceAutoApprove;
   late bool _devLockOn;
   late String _devLockMode;
   late bool _adminForce;
@@ -7414,6 +7427,9 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
     _annOn = c['announcement_enabled'] == true;
     _hudOn = c['floating_hud_enabled'] != false;
     _oemOn = c['oem_guide_enabled'] != false;
+    _faceLiveOn = c['face_liveness_enabled'] != false;
+    _faceBlinkReq = c['face_liveness_blink_required'] != false;
+    _faceAutoApprove = c['face_liveness_auto_approve'] != false;
     _devLockOn = c['single_device_lock_enabled'] != false;
     _devLockMode =
         (c['single_device_mode'] ?? 'kick_previous').toString() == 'strict'
@@ -7666,6 +7682,47 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
+                  'Oval Live Face Verification (ML Kit)',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Front-camera oval face frame blocks wall/object fake selfies',
+                  style: TextStyle(fontSize: 11),
+                ),
+                value: _faceLiveOn,
+                onChanged: (v) => setState(() => _faceLiveOn = v),
+              ),
+              if (_faceLiveOn) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Require Eye Blink Anti-Spoof',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  subtitle: const Text(
+                    'Driver must blink inside oval to block photo-of-photo fraud',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: _faceBlinkReq,
+                  onChanged: (v) => setState(() => _faceBlinkReq = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Auto-Approve Verified Live Face',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  subtitle: const Text(
+                    'Approve selfie automatically when live face check passes',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: _faceAutoApprove,
+                  onChanged: (v) => setState(() => _faceAutoApprove = v),
+                ),
+              ],
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
                   'Single-Device Anti-Piracy Lock',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
@@ -7784,6 +7841,9 @@ class _OtaConfigEditorState extends State<_OtaConfigEditor> {
                           'announcement_body': _annBody.text,
                           'floating_hud_enabled': _hudOn,
                           'oem_guide_enabled': _oemOn,
+                          'face_liveness_enabled': _faceLiveOn,
+                          'face_liveness_blink_required': _faceBlinkReq,
+                          'face_liveness_auto_approve': _faceAutoApprove,
                           'single_device_lock_enabled': _devLockOn,
                           'single_device_mode': _devLockMode,
                           'min_admin_version_code':

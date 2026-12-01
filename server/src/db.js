@@ -69,6 +69,9 @@ const DEFAULT_REMOTE_CONFIG = {
   hub_presets_enabled: true,
   hotspot_finder_enabled: true,
   city_packs_enabled: true,
+  face_liveness_enabled: true,
+  face_liveness_blink_required: true,
+  face_liveness_auto_approve: true,
   updated_at: new Date().toISOString(),
 };
 
@@ -366,6 +369,9 @@ async function initDb() {
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS hub_presets_enabled BOOLEAN NOT NULL DEFAULT TRUE;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS hotspot_finder_enabled BOOLEAN NOT NULL DEFAULT TRUE;
       ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS city_packs_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS face_liveness_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS face_liveness_blink_required BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE remote_config ADD COLUMN IF NOT EXISTS face_liveness_auto_approve BOOLEAN NOT NULL DEFAULT TRUE;
 
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS pickup_address TEXT DEFAULT '';
       ALTER TABLE order_events ADD COLUMN IF NOT EXISTS drop_address TEXT DEFAULT '';
@@ -378,6 +384,8 @@ async function initDb() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_data TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_status TEXT NOT NULL DEFAULT 'none';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_reject_reason TEXT DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_liveness_verified BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_liveness_method TEXT DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(24);
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded BOOLEAN NOT NULL DEFAULT FALSE;
