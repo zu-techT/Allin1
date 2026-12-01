@@ -8947,232 +8947,30 @@ class _MainShellScreenState extends State<MainShellScreen>
                 ],
               ),
               if (active) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 38,
-                        child: TextField(
-                          controller: controller,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: navyDark,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: hint,
-                            hintStyle: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade500,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: orangeAccent,
-                              size: 18,
-                            ),
-                            filled: true,
-                            fillColor: bgCream,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 0,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE2DFD7),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE2DFD7),
-                              ),
-                            ),
-                          ),
-                          onChanged: onTextChanged,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      height: 38,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              RidovexaCloudService.instance
-                                  .isSmartLocationEnabledForPlatform(p.keyName)
-                              ? orangeAccent
-                              : Colors.white,
-                          foregroundColor:
-                              RidovexaCloudService.instance
-                                  .isSmartLocationEnabledForPlatform(p.keyName)
-                              ? Colors.white
-                              : orangeAccent,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          side: const BorderSide(color: orangeAccent),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        onPressed: () => _showPorterAreaPickerDialog(
-                          platform: p,
-                          title: title,
-                          controller: controller,
-                          onChanged: onTextChanged,
-                          extraTokensPrefKey: extraKey,
-                        ),
-                        icon: Icon(
-                          RidovexaCloudService.instance
-                                  .isSmartLocationEnabledForPlatform(p.keyName)
-                              ? Icons.map_rounded
-                              : Icons.add_rounded,
-                          size: 15,
-                        ),
-                        label: Text(
-                          RidovexaCloudService.instance
-                                  .isSmartLocationEnabledForPlatform(p.keyName)
-                              ? 'Map ${RidovexaCloudService.instance.locationDefaultRadiusKm % 1 == 0 ? RidovexaCloudService.instance.locationDefaultRadiusKm.toInt() : RidovexaCloudService.instance.locationDefaultRadiusKm}km'
-                              : 'Areas',
-                          style: const TextStyle(
-                            fontSize: 11.2,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if ((controller?.text ?? '').trim().isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Builder(
-                    builder: (_) {
-                      final tags = (controller?.text ?? '')
-                          .split(',')
-                          .map((e) => e.trim())
-                          .where((e) => e.isNotEmpty)
-                          .toList();
-                      if (tags.isEmpty) return const SizedBox.shrink();
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: Wrap(
-                          spacing: 5,
-                          runSpacing: 5,
-                          children: [
-                            ...tags
-                                .take(12)
-                                .map(
-                                  (t) => InputChip(
-                                    visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    backgroundColor: Colors.white,
-                                    side: BorderSide(
-                                      color: orangeAccent.withOpacity(0.5),
-                                    ),
-                                    label: Text(
-                                      t,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: navyDark,
-                                      ),
-                                    ),
-                                    deleteIcon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 13,
-                                      color: navyDark,
-                                    ),
-                                    onDeleted: () {
-                                      final next = tags
-                                          .where((x) => x != t)
-                                          .join(', ');
-                                      controller?.text = next;
-                                      onTextChanged(next);
-                                    },
-                                  ),
-                                ),
-                            if (tags.length > 12)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: navyDark.withOpacity(0.08),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '+${tags.length - 12} more',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: navyDark,
-                                  ),
-                                ),
-                              ),
-                            if (extraList.isNotEmpty &&
-                                RidovexaCloudService
-                                    .instance
-                                    .pincodeAliasEnabled)
-                              GestureDetector(
-                                onTap: () {
-                                  showDialog<void>(
-                                    context: context,
-                                    builder: (dCtx) => AlertDialog(
-                                      title: const Text(
-                                        '📮 Synced Pincodes & OSM Aliases',
-                                        style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                      content: Text(
-                                        extraList.join(', '),
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          height: 1.45,
-                                        ),
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(dCtx),
-                                          child: const Text('OK'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFECFDF5),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: const Color(0xFF10B981)
-                                          .withOpacity(0.45),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '📮 ${extraList.length} Pins & Aliases',
-                                    style: const TextStyle(
-                                      fontSize: 10.2,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF065F46),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
+                _InlineSmartAreaSelector(
+                  key: ValueKey('inline_area_${p.keyName}_$isPickup'),
+                  platformKey: p.keyName,
+                  isPickup: isPickup,
+                  accentColor: iconColor,
+                  hintText: hint,
+                  selectedRaw: controller?.text ?? '',
+                  extraTokensPrefKey: extraKey,
+                  extraTokens: extraList,
+                  syncController: controller,
+                  onOpenMapSheet: () => _showPorterAreaPickerDialog(
+                    platform: p,
+                    title: title,
+                    controller: controller,
+                    onChanged: onTextChanged,
+                    extraTokensPrefKey: extraKey,
                   ),
-                ],
+                  onAreasChanged: (joined, tokens) {
+                    setState(() {
+                      _extraTokenCache[extraKey] = tokens;
+                    });
+                    onTextChanged(joined);
+                  },
+                ),
               ],
             ],
           ),
@@ -14336,6 +14134,757 @@ class _PhotoRejectedScreenState extends State<_PhotoRejectedScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _InlineSmartAreaSelector extends StatefulWidget {
+  final String platformKey;
+  final bool isPickup;
+  final Color accentColor;
+  final String hintText;
+  final String selectedRaw;
+  final String extraTokensPrefKey;
+  final List<String> extraTokens;
+  final TextEditingController? syncController;
+  final VoidCallback onOpenMapSheet;
+  final void Function(String joinedAreas, List<String> newExtraTokens)
+      onAreasChanged;
+
+  const _InlineSmartAreaSelector({
+    super.key,
+    required this.platformKey,
+    required this.isPickup,
+    required this.accentColor,
+    required this.hintText,
+    required this.selectedRaw,
+    required this.extraTokensPrefKey,
+    required this.extraTokens,
+    required this.syncController,
+    required this.onOpenMapSheet,
+    required this.onAreasChanged,
+  });
+
+  @override
+  State<_InlineSmartAreaSelector> createState() =>
+      _InlineSmartAreaSelectorState();
+}
+
+class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
+  static const Color _navy = Color(0xFF162B49);
+  static const Color _orange = Color(0xFFF47B1E);
+  static const Color _green = Color(0xFF16A34A);
+
+  final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _debounce;
+  bool _searching = false;
+  bool _expanding = false;
+  late double _selectedKm;
+  List<Map<String, dynamic>> _suggestions = [];
+  String? _statusMsg;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedKm = RidovexaCloudService.instance.locationDefaultRadiusKm;
+  }
+
+  @override
+  void didUpdateWidget(covariant _InlineSmartAreaSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.platformKey != widget.platformKey ||
+        oldWidget.isPickup != widget.isPickup) {
+      _debounce?.cancel();
+      _searchCtrl.clear();
+      _suggestions = [];
+      _searching = false;
+      _expanding = false;
+      _statusMsg = null;
+      _errorMsg = null;
+      _selectedKm = RidovexaCloudService.instance.locationDefaultRadiusKm;
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<String> get _selectedAreas {
+    final out = <String>[];
+    final seen = <String>{};
+    for (final part in widget.selectedRaw.split(',')) {
+      final t = part.trim();
+      if (t.isNotEmpty && seen.add(t.toLowerCase())) {
+        out.add(t);
+      }
+    }
+    return out;
+  }
+
+  String _fmtKm(double v) =>
+      v == v.roundToDouble() ? '${v.toInt()}km' : '${v.toStringAsFixed(1)}km';
+
+  void _onSearchChanged(String raw) {
+    _debounce?.cancel();
+    final q = raw.trim();
+    if (q.length < 2) {
+      setState(() {
+        _suggestions = [];
+        _searching = false;
+        _errorMsg = null;
+      });
+      return;
+    }
+    setState(() {
+      _searching = true;
+      _errorMsg = null;
+      _statusMsg = null;
+    });
+    _debounce = Timer(const Duration(milliseconds: 320), () async {
+      final res = await RidovexaCloudService.instance.suggestLocations(
+        q,
+        platform: widget.platformKey,
+      );
+      if (!mounted || _searchCtrl.text.trim() != q) return;
+      setState(() {
+        _searching = false;
+        _suggestions = res;
+      });
+    });
+  }
+
+  Future<void> _persistTokens(List<String> tokens) async {
+    if (widget.extraTokensPrefKey.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(widget.extraTokensPrefKey, tokens.join(','));
+  }
+
+  void _commit(List<String> areas, List<String> tokens) {
+    final joined = areas.join(', ');
+    if (widget.syncController != null && widget.syncController!.text != joined) {
+      widget.syncController!.text = joined;
+    }
+    widget.onAreasChanged(joined, tokens);
+  }
+
+  Future<void> _selectSuggestionAndExpand(Map<String, dynamic> s) async {
+    final cloud = RidovexaCloudService.instance;
+    final name = (s['name'] ?? '').toString().trim();
+    if (name.isEmpty || _expanding) return;
+    final lat = num.tryParse('${s['lat']}')?.toDouble();
+    final lng = num.tryParse('${s['lng']}')?.toDouble();
+
+    setState(() {
+      _expanding = true;
+      _errorMsg = null;
+      _statusMsg = null;
+    });
+
+    final mergedAreas = <String>[];
+    final seenAreas = <String>{};
+    void addArea(String a) {
+      final clean = a.trim();
+      if (clean.length >= 2 && seenAreas.add(clean.toLowerCase())) {
+        mergedAreas.add(clean);
+      }
+    }
+
+    for (final existing in _selectedAreas) {
+      addArea(existing);
+    }
+    addArea(name);
+
+    final mergedTokens = <String>{...widget.extraTokens};
+    var addedCount = 1;
+
+    if (cloud.smartLocationEnabled && lat != null && lng != null) {
+      final res = await cloud.expandNearbyLocations(
+        lat: lat,
+        lng: lng,
+        radiusKm: _selectedKm,
+        name: name,
+        platform: widget.platformKey,
+      );
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        final rawAreas = (res['areas'] is List)
+            ? (res['areas'] as List)
+                .map((e) => e is Map ? (e['name'] ?? '').toString() : '$e')
+                .toList()
+            : <String>[];
+        final cap = cloud.locationMaxAreas;
+        for (final a in rawAreas.take(cap)) {
+          final before = mergedAreas.length;
+          addArea(a);
+          if (mergedAreas.length > before) addedCount++;
+        }
+        if (cloud.pincodeAliasEnabled) {
+          for (final k in const ['pincodes', 'aliases']) {
+            if (res[k] is List) {
+              for (final item in (res[k] as List)) {
+                final v = item.toString().trim();
+                if (v.isNotEmpty) mergedTokens.add(v);
+              }
+            }
+          }
+        }
+      } else {
+        setState(() {
+          _errorMsg = (res['error'] ??
+                  'Nearby areas fetch fail hua, "$name" add kar diya gaya')
+              .toString();
+        });
+      }
+    }
+
+    final finalTokens = mergedTokens.toList();
+    await _persistTokens(finalTokens);
+    if (!mounted) return;
+
+    _searchCtrl.clear();
+    setState(() {
+      _expanding = false;
+      _searching = false;
+      _suggestions = [];
+      _statusMsg =
+          '✓ $name (+${addedCount > 1 ? "${addedCount - 1} nearby, ${_fmtKm(_selectedKm)}" : "added"})';
+    });
+    _commit(mergedAreas, finalTokens);
+  }
+
+  Future<void> _addManualInput() async {
+    final raw = _searchCtrl.text.trim();
+    if (raw.isEmpty) return;
+    final current = _selectedAreas;
+    final seen = current.map((e) => e.toLowerCase()).toSet();
+    final updated = <String>[...current];
+    var added = 0;
+    for (final part in raw.split(',')) {
+      final clean = part.trim();
+      if (clean.length >= 2 && seen.add(clean.toLowerCase())) {
+        updated.add(clean);
+        added++;
+      }
+    }
+    _searchCtrl.clear();
+    setState(() {
+      _suggestions = [];
+      _searching = false;
+      if (added > 0) _statusMsg = '✓ $added area added';
+    });
+    _commit(updated, widget.extraTokens);
+  }
+
+  Future<void> _removeArea(String target) async {
+    final remaining = _selectedAreas
+        .where((a) => a.toLowerCase() != target.toLowerCase())
+        .toList();
+    final nextTokens = remaining.isEmpty ? <String>[] : widget.extraTokens;
+    if (remaining.isEmpty) {
+      await _persistTokens(const []);
+    }
+    if (!mounted) return;
+    setState(() => _statusMsg = null);
+    _commit(remaining, nextTokens);
+  }
+
+  Future<void> _clearAll() async {
+    _debounce?.cancel();
+    _searchCtrl.clear();
+    await _persistTokens(const []);
+    if (!mounted) return;
+    setState(() {
+      _suggestions = [];
+      _searching = false;
+      _statusMsg = null;
+      _errorMsg = null;
+    });
+    _commit(const [], const []);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cloud = RidovexaCloudService.instance;
+    final areas = _selectedAreas;
+    final presets = cloud.locationRadiusPresets;
+    final activeKm = cloud.locationAllowDriverRadius
+        ? _selectedKm
+        : cloud.locationDefaultRadiusKm;
+    final typedQ = _searchCtrl.text.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: _onSearchChanged,
+                onSubmitted: (_) => _addManualInput(),
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  hintText: widget.hintText,
+                  hintStyle: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF9CA3AF),
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: widget.accentColor,
+                  ),
+                  suffixIcon: typedQ.isEmpty
+                      ? null
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (typedQ.length >= 2)
+                              IconButton(
+                                tooltip: 'Add manually',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                icon: const Icon(
+                                  Icons.add_circle_rounded,
+                                  size: 18,
+                                  color: _green,
+                                ),
+                                onPressed: _addManualInput,
+                              ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              icon: const Icon(Icons.close_rounded, size: 17),
+                              onPressed: () => setState(() {
+                                _searchCtrl.clear();
+                                _suggestions = [];
+                                _searching = false;
+                                _errorMsg = null;
+                              }),
+                            ),
+                          ],
+                        ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(11),
+                    borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(11),
+                    borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(11),
+                    borderSide: const BorderSide(color: _navy, width: 1.5),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 7),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _orange,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              onPressed: widget.onOpenMapSheet,
+              icon: const Icon(Icons.hub_rounded, size: 15),
+              label: Text(
+                'Hubs',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (cloud.smartLocationEnabled) ...[
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                const Text(
+                  'Radius:',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: _navy,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                if (cloud.locationAllowDriverRadius)
+                  for (final km in presets)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 5),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setState(() => _selectedKm = km),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: activeKm == km ? _navy : Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: activeKm == km
+                                  ? _navy
+                                  : const Color(0xFFD1D5DB),
+                            ),
+                          ),
+                          child: Text(
+                            _fmtKm(km),
+                            style: TextStyle(
+                              fontSize: 10.8,
+                              fontWeight: FontWeight.w800,
+                              color: activeKm == km ? Colors.white : _navy,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'Fixed ${_fmtKm(activeKm)} • Auto-Expand',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: _navy,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (_searching || _expanding) ...[
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: const LinearProgressIndicator(
+              minHeight: 2.5,
+              color: _orange,
+              backgroundColor: Color(0xFFFED7AA),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            _expanding
+                ? 'Adding nearby areas within ${_fmtKm(activeKm)}...'
+                : 'Searching OpenStreetMap areas...',
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF6B7280),
+            ),
+          ),
+        ],
+        if (_suggestions.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Container(
+            constraints: const BoxConstraints(maxHeight: 205),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: _navy.withOpacity(0.18)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: _suggestions.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, idx) {
+                final s = _suggestions[idx];
+                return InkWell(
+                  onTap: _expanding ? null : () => _selectSuggestionAndExpand(s),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_rounded,
+                          color: _orange,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (s['name'] ?? '').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.6,
+                                  fontWeight: FontWeight.w800,
+                                  color: _navy,
+                                ),
+                              ),
+                              if ((s['displayName'] ?? '').toString().isNotEmpty)
+                                Text(
+                                  (s['displayName'] ?? '').toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF6B7280),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: _green.withOpacity(0.35),
+                            ),
+                          ),
+                          child: Text(
+                            '+ ${_fmtKm(activeKm)}',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w900,
+                              color: _green,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ] else if (!_searching && !_expanding && typedQ.length >= 3) ...[
+          const SizedBox(height: 5),
+          InkWell(
+            onTap: _addManualInput,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.add_location_alt_rounded,
+                      size: 16, color: _navy),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'No map area match — tap to add "$typedQ" manually',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _navy,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if ((_statusMsg ?? '').isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text(
+            _statusMsg!,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: _green,
+            ),
+          ),
+        ],
+        if ((_errorMsg ?? '').isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text(
+            _errorMsg!,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Colors.red,
+            ),
+          ),
+        ],
+        if (areas.isNotEmpty || widget.extraTokens.isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Text(
+                'Selected Areas (${areas.length})',
+                style: const TextStyle(
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w900,
+                  color: _navy,
+                ),
+              ),
+              if (widget.extraTokens.isNotEmpty &&
+                  cloud.pincodeAliasEnabled) ...[
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (dCtx) => AlertDialog(
+                        title: const Text(
+                          '📮 Synced Pincodes & OSM Aliases',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        content: SingleChildScrollView(
+                          child: Text(
+                            widget.extraTokens.join(', '),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dCtx),
+                            child: const Text('OK'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: const Color(0xFF10B981).withOpacity(0.35),
+                      ),
+                    ),
+                    child: Text(
+                      '📮 ${widget.extraTokens.length} pins',
+                      style: const TextStyle(
+                        fontSize: 9.8,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF065F46),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const Spacer(),
+              InkWell(
+                onTap: _clearAll,
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Text(
+                    'Clear All',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.red,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: areas.map((area) {
+              return InputChip(
+                label: Text(
+                  area,
+                  style: const TextStyle(
+                    fontSize: 11.2,
+                    fontWeight: FontWeight.w700,
+                    color: _navy,
+                  ),
+                ),
+                deleteIcon: const Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: Color(0xFFDC2626),
+                ),
+                onDeleted: () => _removeArea(area),
+                onPressed: () => _removeArea(area),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                backgroundColor: const Color(0xFFFFF7ED),
+                side: BorderSide(color: _orange.withOpacity(0.45)),
+              );
+            }).toList(),
+          ),
+        ],
+      ],
     );
   }
 }

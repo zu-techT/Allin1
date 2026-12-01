@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -33,6 +34,69 @@ class OrderAccessibilityService : AccessibilityService() {
     private var lastLogHash = ""
     private var lastLogTimestamp = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var overlayPulseActive = false
+
+    private val burstRescan1 = Runnable {
+        scanInteractiveOrderWindows(eventPkg = "", bypassBgThrottle = true, allowBurst = false)
+    }
+    private val burstRescan2 = Runnable {
+        scanInteractiveOrderWindows(eventPkg = "", bypassBgThrottle = true, allowBurst = false)
+    }
+
+    private val overlayPulseRunnable = object : Runnable {
+        override fun run() {
+            if (!overlayPulseActive) return
+            try {
+                if (isScreenInteractiveNow()) {
+                    val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    val paused = prefs.getBoolean("flutter.hud_paused", false)
+                    val blocked = prefs.getBoolean("flutter.remote_subscription_blocked", false)
+                    if (!paused && !blocked && hasAnyEnabledApp(prefs)) {
+                        scanInteractiveOrderWindows(
+                            eventPkg = "",
+                            bypassBgThrottle = true,
+                            allowBurst = false
+                        )
+                    }
+                }
+            } catch (_: Exception) {}
+            if (overlayPulseActive) {
+                mainHandler.postDelayed(this, 360L)
+            }
+        }
+    }
+
+    private fun isScreenInteractiveNow(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            pm.isInteractive
+        } else {
+            @Suppress("DEPRECATION")
+            pm.isScreenOn
+        }
+    }
+
+    private fun scheduleOverlayBurstRescans() {
+        mainHandler.removeCallbacks(burstRescan1)
+        mainHandler.removeCallbacks(burstRescan2)
+        mainHandler.postDelayed(burstRescan1, 160L)
+        mainHandler.postDelayed(burstRescan2, 380L)
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        if (!overlayPulseActive) {
+            overlayPulseActive = true
+            mainHandler.removeCallbacks(overlayPulseRunnable)
+            mainHandler.postDelayed(overlayPulseRunnable, 400L)
+        }
+    }
+
+    override fun onDestroy() {
+        overlayPulseActive = false
+        mainHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
 
     data class NodeItem(
         val windowId: Int,
@@ -116,15 +180,21 @@ class OrderAccessibilityService : AccessibilityService() {
     private val walletNoiseMarkers = listOf(
         "wallet", "balance", "earning", "earned", "today", "credit",
         "due", "penalty", "fine", "cash limit", "incentive", "bonus",
-        "toll", "discount", "save "
+        "toll", "discount", "save ", "priority pickup", "included for"
     )
 
-    private val exactBareAcceptRegex = Regex("""^accept(?:\s*[>›»→▸]+)?$""")
+    private val exactBareAcceptRegex = Regex(
+        """^accept(?:\s*(?:in|trip|ride|order|delivery|booking)?(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs|second|seconds)?\)?|\s*\d{1,2}:\d{2})?)?(?:\s*[>›»→▸]+)?$""",
+        RegexOption.IGNORE_CASE
+    )
     private val acceptInSecondsRegex = Regex(
         """^accept\s+in\s+(?:\d{1,3}\s*(?:s|sec|secs|second|seconds)?|\d{1,2}:\d{2})(?:\s*[>›»→▸]+)?$""",
         RegexOption.IGNORE_CASE
     )
-    private val exactBareMatchRegex = Regex("""^match(?:\s*[>›»→▸]+)?$""")
+    private val exactBareMatchRegex = Regex(
+        """^match(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs)?)?(?:\s*[>›»→▸]+)?$""",
+        RegexOption.IGNORE_CASE
+    )
     private val perKmRateRegex = Regex(
         """(?:₹|INR|Rs\.?)\s*\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*/\s*(?:km|kms|hr|min|trip)\b""",
         RegexOption.IGNORE_CASE
@@ -197,9 +267,24 @@ class OrderAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val eventType = event.eventType
         val eventPkg = event.packageName?.toString()?.trim().orEmpty()
-        if (eventPkg == packageName) return
         if (eventPkg.contains("inputmethod", ignoreCase = true)) return
+        val isWindowTransition =
+            eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        scanInteractiveOrderWindows(
+            eventPkg = eventPkg,
+            bypassBgThrottle = isWindowTransition,
+            allowBurst = true
+        )
+    }
+
+    private fun scanInteractiveOrderWindows(
+        eventPkg: String,
+        bypassBgThrottle: Boolean,
+        allowBurst: Boolean
+    ) {
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         if (prefs.getBoolean("flutter.hud_paused", false)) return
@@ -215,12 +300,19 @@ class OrderAccessibilityService : AccessibilityService() {
         }
 
         // Allow scanning all floating overlay windows (Uber Trip Radar / Ola popups over Launcher/Maps/Lockscreen)
-        val directAppKey = if (eventPkg.isNotEmpty()) resolveEnabledAppKey(eventPkg, prefs) else null
+        val directAppKey = if (eventPkg.isNotEmpty() && eventPkg != packageName) {
+            resolveEnabledAppKey(eventPkg, prefs)
+        } else {
+            null
+        }
         if (directAppKey == null) {
             if (!hasAnyEnabledApp(prefs)) return
             val nowScan = System.currentTimeMillis()
-            if (nowScan - lastBgScanTimestamp < 90L) return
+            if (!bypassBgThrottle && nowScan - lastBgScanTimestamp < 70L) return
             lastBgScanTimestamp = nowScan
+        }
+        if (allowBurst && (directAppKey != null || bypassBgThrottle)) {
+            scheduleOverlayBurstRescans()
         }
 
         val (screenW, screenH) = getRealScreenSize()
@@ -296,26 +388,54 @@ class OrderAccessibilityService : AccessibilityService() {
                 continue
             }
 
-            val appNodes = mutableListOf<NodeItem>()
-            for ((_, pair) in windowNodesMap) {
-                if (pair.first == candidateAppKey) appNodes.addAll(pair.second)
-            }
-            if (appNodes.isEmpty()) continue
-            appNodes.sortWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+            val matchingWindows = windowNodesMap.entries
+                .filter { it.value.first == candidateAppKey }
+                .sortedByDescending { windowLayers[it.key] ?: 0 }
+            if (matchingWindows.isEmpty()) continue
 
-            val tapCandidates = findGeneralAcceptCandidates(appNodes, candidateAppKey, remoteRule, screenH)
-            if (tapCandidates.isNotEmpty()) {
-                if (evaluateGeneralCandidates(
-                        prefs = prefs,
-                        appKey = candidateAppKey,
-                        remoteRule = remoteRule,
-                        allNodes = appNodes,
-                        candidates = tapCandidates,
-                        screenW = screenW,
-                        screenH = screenH
-                    )
-                ) {
-                    return
+            // Evaluate top-most interactive/overlay windows individually first so background main screens never mix
+            for ((_, pair) in matchingWindows) {
+                val winNodes = pair.second
+                if (winNodes.isEmpty()) continue
+                val tapCandidates = findGeneralAcceptCandidates(winNodes, candidateAppKey, remoteRule, screenH)
+                if (tapCandidates.isNotEmpty()) {
+                    if (evaluateGeneralCandidates(
+                            prefs = prefs,
+                            appKey = candidateAppKey,
+                            remoteRule = remoteRule,
+                            allNodes = winNodes,
+                            candidates = tapCandidates,
+                            screenW = screenW,
+                            screenH = screenH
+                        )
+                    ) {
+                        return
+                    }
+                }
+            }
+
+            if (matchingWindows.size > 1) {
+                val appNodes = mutableListOf<NodeItem>()
+                for ((_, pair) in matchingWindows) {
+                    appNodes.addAll(pair.second)
+                }
+                if (appNodes.isEmpty()) continue
+                appNodes.sortWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+
+                val tapCandidates = findGeneralAcceptCandidates(appNodes, candidateAppKey, remoteRule, screenH)
+                if (tapCandidates.isNotEmpty()) {
+                    if (evaluateGeneralCandidates(
+                            prefs = prefs,
+                            appKey = candidateAppKey,
+                            remoteRule = remoteRule,
+                            allNodes = appNodes,
+                            candidates = tapCandidates,
+                            screenW = screenW,
+                            screenH = screenH
+                        )
+                    ) {
+                        return
+                    }
                 }
             }
         }
@@ -368,7 +488,7 @@ class OrderAccessibilityService : AccessibilityService() {
 
             val evalNodes = cardNodes.ifEmpty { pool.filter { it.bounds.bottom <= acceptNode.bounds.top + dpToPx(12) } }
 
-            val fareMatch = extractGeneralFare(evalNodes, acceptNode, screenW, screenH, isFirstCard = (idx == 0))
+            val fareMatch = extractGeneralFare(evalNodes, acceptNode, screenW, screenH, isFirstCard = (idx == 0), appKey = appKey)
             val fare = fareMatch?.amount
 
             val locSplit = extractPorterLocations(evalNodes, acceptNode, fareMatch?.bottomY ?: sliceTop)
@@ -689,27 +809,31 @@ class OrderAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo?,
         list: MutableList<NodeItem>,
         screenW: Int,
-        screenH: Int
+        screenH: Int,
+        depth: Int = 0
     ) {
-        if (node == null || !node.isVisibleToUser) return
+        if (node == null || depth > 42) return
 
-        val txt = node.text?.toString()?.trim().orEmpty()
-        val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        val finalStr = txt.ifEmpty { desc }
+        if (node.isVisibleToUser) {
+            val txt = node.text?.toString()?.trim().orEmpty()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            val finalStr = txt.ifEmpty { desc }
 
-        if (finalStr.isNotEmpty()) {
-            val rect = Rect()
-            node.getBoundsInScreen(rect)
-            if (rect.width() > 4 && rect.height() > 4 &&
-                rect.bottom > 0 && rect.top < screenH &&
-                rect.right > 0 && rect.left < screenW
-            ) {
-                list.add(NodeItem(windowId, finalStr, rect, node))
+            if (finalStr.isNotEmpty()) {
+                val rect = Rect()
+                node.getBoundsInScreen(rect)
+                if (rect.width() > 4 && rect.height() > 4 &&
+                    rect.bottom > 0 && rect.top < screenH &&
+                    rect.right > 0 && rect.left < screenW
+                ) {
+                    list.add(NodeItem(windowId, finalStr, rect, node))
+                }
             }
         }
 
+        // Still recurse through children of non-visible wrapper containers (common in Compose/overlay popups)
         for (i in 0 until node.childCount) {
-            collectVisibleNodes(windowId, node.getChild(i), list, screenW, screenH)
+            collectVisibleNodes(windowId, node.getChild(i), list, screenW, screenH, depth + 1)
         }
     }
 
@@ -784,7 +908,7 @@ class OrderAccessibilityService : AccessibilityService() {
         if (node.isEnabled) return true
         var cur = node.parent
         var depth = 0
-        while (cur != null && depth < 3) {
+        while (cur != null && depth < 6) {
             if (cur.isClickable && cur.isEnabled) return true
             cur = cur.parent
             depth++
@@ -942,26 +1066,34 @@ class OrderAccessibilityService : AccessibilityService() {
         acceptNode: NodeItem,
         screenW: Int,
         screenH: Int,
-        isFirstCard: Boolean
+        isFirstCard: Boolean,
+        appKey: String = ""
     ): FareMatch? {
         val above = cardNodes.filter { it.bounds.bottom <= acceptNode.bounds.top + dpToPx(12) }
             .sortedBy { it.bounds.top }
 
-        // On Rapido "1 Order" list screen, a small floating corner ring shows ₹40 at top-left; prefer card body fare first
+        // Skip small corner rings (Rapido left-top pill) & Ola's left ride-list rail when card body has the fare
         val mainBodyCandidates = above.filter { item ->
-            !(isFirstCard &&
+            val rapidoCornerRing = isFirstCard &&
                 item.bounds.left < (screenW * 0.16f).toInt() &&
                 item.bounds.top < (screenH * 0.19f).toInt() &&
-                item.bounds.width() < dpToPx(55))
+                item.bounds.width() < dpToPx(55)
+            val olaLeftRail = appKey == "ola" &&
+                item.bounds.left < (screenW * 0.20f).toInt() &&
+                item.bounds.right < (screenW * 0.24f).toInt()
+            !rapidoCornerRing && !olaLeftRail
         }
 
         for (pool in listOf(mainBodyCandidates, above)) {
             for (item in pool) {
-                val lower = item.text.lowercase(Locale.getDefault())
+                val trimmed = item.text.trim()
+                val lower = trimmed.lowercase(Locale.getDefault())
+                // Skip priority pickup/bonus breakdown lines like "+₹99.47 included for priority pickup"
+                if (trimmed.startsWith("+")) continue
                 if (walletNoiseMarkers.any { lower.contains(it) }) continue
-                if (looksLikeAddressText(item.text)) continue
+                if (looksLikeAddressText(trimmed)) continue
                 // Never mistake Ola's "₹18/km" rate tag next to "₹224" for the trip fare!
-                val withoutPerKm = item.text.replace(perKmRateRegex, " ").trim()
+                val withoutPerKm = trimmed.replace(perKmRateRegex, " ").trim()
                 if (withoutPerKm.isEmpty()) continue
                 val m = inlineCurrencyRegex.find(withoutPerKm)
                 if (m != null) {
@@ -1125,7 +1257,7 @@ class OrderAccessibilityService : AccessibilityService() {
         val smartAllowed = if (appKey == "porter") {
             true
         } else {
-            prefs.getBoolean("flutter.remote_smart_loc_$appKey", false)
+            prefs.getBoolean("flutter.remote_smart_loc_$appKey", true)
         }
         if (!smartAllowed) return LocationFilterOutcome(active = false, passed = true)
 
@@ -1472,18 +1604,19 @@ class OrderAccessibilityService : AccessibilityService() {
         onSuccess: () -> Unit,
         onCancelled: () -> Unit
     ) {
-        // Resolve the clickable button container if it tightly wraps acceptNode (gives truer visual center)
+        // Resolve the clickable button container if it tightly wraps acceptNode without expanding over sibling [X]
         var targetRect = Rect(acceptNode.bounds)
         var parentCur = acceptNode.node.parent
         var depth = 0
-        while (parentCur != null && depth < 4) {
+        while (parentCur != null && depth < 6) {
             val r = Rect()
             parentCur.getBoundsInScreen(r)
             if (parentCur.isClickable &&
                 r.width() >= acceptNode.bounds.width() &&
-                r.height() in dpToPx(24)..dpToPx(108) &&
+                r.height() in dpToPx(24)..dpToPx(112) &&
                 r.width() <= screenW - dpToPx(10) &&
-                abs(r.centerX() - acceptNode.bounds.centerX()) <= dpToPx(36)
+                r.left >= acceptNode.bounds.left - dpToPx(96) &&
+                abs(r.centerX() - acceptNode.bounds.centerX()) <= dpToPx(42)
             ) {
                 targetRect = r
                 break
@@ -1498,10 +1631,9 @@ class OrderAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val path = Path().apply {
                 moveTo(x, y)
-                lineTo(x + 1f, y)
             }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 15L, 65L))
+                .addStroke(GestureDescription.StrokeDescription(path, 10L, 85L))
                 .build()
 
             val dispatched = dispatchGesture(

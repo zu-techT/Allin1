@@ -46,11 +46,103 @@ function parseRadiusPresets(raw) {
   return (uniq.length > 0 ? uniq : [2, 5, 6, 10]).sort((a, b) => a - b);
 }
 
-function normalizePhotonFeatures(features, preferredCity = '') {
-  if (!Array.isArray(features)) return [];
+const NOISY_OSM_KEYS = new Set([
+  'amenity',
+  'shop',
+  'office',
+  'healthcare',
+  'leisure',
+  'tourism',
+  'building',
+  'craft',
+  'man_made',
+  'water',
+  'natural',
+  'landuse',
+  'emergency',
+]);
+
+const NOISY_POI_NAME_RE =
+  /\b(?:police\s*station|inspector\s+of|excise|commissioner|magistrate|office\s+of|municipal\s+office|sub[- ]?registrar|tahsildar|court\s+complex|packers\s+and\s+movers|driving\s+school|medicals?|pharmacy|clinic|diagnostic|saloon|salon|beauty\s+parlou?r|pg\b|hostel|paying\s+guest|bar\s*&\s*restaurant|wine\s+shop|atm\b)\b/i;
+
+const EXPLICIT_POI_QUERY_RE =
+  /\b(?:police|excise|office|court|hospital|school|college|mall|metro|station|temple|bank|atm|park|lake)\b/i;
+
+const CITY_SYNONYMS = {
+  bengaluru: ['bengaluru', 'bangalore', 'bangalore urban', 'bangalore east', 'bangalore north', 'bangalore south', 'yelahanka', 'anekal'],
+  bangalore: ['bengaluru', 'bangalore', 'bangalore urban', 'bangalore east', 'bangalore north', 'bangalore south'],
+  mumbai: ['mumbai', 'bombay', 'mumbai suburban', 'thane', 'navi mumbai'],
+  delhi: ['delhi', 'new delhi', 'ncr', 'central delhi', 'south delhi', 'east delhi', 'west delhi', 'north delhi'],
+  gurugram: ['gurugram', 'gurgaon'],
+  chennai: ['chennai', 'madras'],
+  kolkata: ['kolkata', 'calcutta'],
+};
+
+const PHONETIC_AREA_CORRECTIONS = [
+  [/\bmahadevpura\b/gi, 'mahadevapura'],
+  [/\bmarathalli\b/gi, 'marathahalli'],
+  [/\byeshwantpur\b/gi, 'yeshwanthpur'],
+  [/\bindranagar\b/gi, 'indiranagar'],
+  [/\bk\s*\.?\s*r\s*\.?\s*puram\b/gi, 'krishnarajapuram'],
+  [/\bkrpuram\b/gi, 'krishnarajapuram'],
+  [/\becity\b/gi, 'electronic city'],
+  [/\be\s+city\b/gi, 'electronic city'],
+  [/\bhsr\b/gi, 'hsr layout'],
+  [/\bbtm\b/gi, 'btm layout'],
+  [/\bbsk\b/gi, 'banashankari'],
+  [/\bsakinaka\b/gi, 'saki naka'],
+];
+
+function isNoisyOsmFeature(osmKey, osmVal, name, rawQuery = '') {
+  const key = String(osmKey || '').toLowerCase();
+  const val = String(osmVal || '').toLowerCase();
+  const title = String(name || '').trim();
+  if (NOISY_OSM_KEYS.has(key)) {
+    const allowedTransit = (key === 'amenity' && val === 'bus_station');
+    if (!allowedTransit) return true;
+  }
+  if (!EXPLICIT_POI_QUERY_RE.test(String(rawQuery || '')) && NOISY_POI_NAME_RE.test(title)) {
+    return true;
+  }
+  return false;
+}
+
+function matchesPreferredCity(haystack, preferredCity = '') {
   const cityLower = String(preferredCity || '').trim().toLowerCase();
+  if (!cityLower) return false;
+  const hay = String(haystack || '').toLowerCase();
+  const terms = CITY_SYNONYMS[cityLower] || [cityLower];
+  return terms.some((t) => hay.includes(t));
+}
+
+function finalizeLocationSuggestions(scored) {
+  scored.sort((a, b) => a.rank - b.rank);
+  const nonRoad = scored.filter((item) => item.osmKey !== 'highway');
+  const pool = nonRoad.length > 0 ? nonRoad : scored;
+  return pool.slice(0, 8).map(({ rank, osmKey, ...rest }) => rest);
+}
+
+function expandPhoneticLocationQueries(cleanQ) {
+  const variants = new Set([cleanQ]);
+  let corrected = cleanQ;
+  for (const [re, rep] of PHONETIC_AREA_CORRECTIONS) {
+    if (re.test(cleanQ)) {
+      corrected = cleanQ.replace(re, rep);
+      variants.add(corrected);
+    }
+  }
+  // Common Indian locality vowel drop before "pura"/"puram" (e.g. mahadevpura -> mahadevapura)
+  if (/pura\b/i.test(cleanQ) && !/apura\b/i.test(cleanQ)) {
+    variants.add(cleanQ.replace(/([a-z]{4,})([bcdfghjklmnpqrstvwxyz])(puram?)\b/gi, '$1$2a$3'));
+  }
+  return Array.from(variants);
+}
+
+function normalizePhotonFeatures(features, preferredCity = '', rawQuery = '') {
+  if (!Array.isArray(features)) return [];
   const seen = new Set();
   const scored = [];
+  const rawLower = String(rawQuery || '').trim().toLowerCase();
 
   for (const f of features) {
     const props = f?.properties || {};
@@ -66,21 +158,36 @@ function normalizePhotonFeatures(features, preferredCity = '') {
 
     const osmKey = String(props.osm_key || '').toLowerCase();
     const osmVal = String(props.osm_value || '').toLowerCase();
-    // Skip noisy shops/buildings/restaurants when better area nodes exist
+    const name = String(props.name || props.district || props.city || '').trim();
+    if (name.length < 2) continue;
+    if (isNoisyOsmFeature(osmKey, osmVal, name, rawQuery)) continue;
+
+    // Require phonetic/token overlap with user's raw query so city-word matches (e.g. "Bengaluru") don't hijack area queries
+    const nameLower = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const qAlpha = rawLower.replace(/[^a-z0-9]/g, '');
+    const qPrefix = qAlpha.slice(0, Math.min(4, qAlpha.length));
+    if (qPrefix.length >= 3 && !nameLower.includes(qPrefix) && !qAlpha.includes(nameLower.slice(0, 4))) {
+      continue;
+    }
+
+    // Never return generic city node (e.g. "Bengaluru") for an inner-area query like "indranagar"
     if (
-      ['amenity', 'shop', 'office', 'healthcare', 'leisure', 'tourism'].includes(osmKey) &&
-      !['bus_station'].includes(osmVal)
+      osmKey === 'place' &&
+      osmVal === 'city' &&
+      preferredCity &&
+      matchesPreferredCity(name, preferredCity) &&
+      !matchesPreferredCity(rawLower, preferredCity)
     ) {
       continue;
     }
 
-    const name = String(props.name || props.district || props.city || '').trim();
-    if (name.length < 2) continue;
-    const city = String(props.city || props.county || props.state_district || '').trim();
+    const rawCity = String(props.city || props.state_district || '').trim();
+    const county = String(props.county || '').trim();
     const state = String(props.state || '').trim();
     const postcode = String(props.postcode || '').trim();
+    const city = rawCity || (matchesPreferredCity(`${county} ${state}`, preferredCity) ? preferredCity : county);
 
-    const dedupeKey = `${name.toLowerCase()}|${city.toLowerCase()}`;
+    const dedupeKey = `${name.toLowerCase()}|${city.toLowerCase()}|${county.toLowerCase()}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
@@ -88,14 +195,19 @@ function normalizePhotonFeatures(features, preferredCity = '') {
     if (osmKey === 'place') rank = PLACE_PRIORITY[osmVal] || 15;
     else if (osmKey === 'boundary') rank = 12;
     else if (osmKey === 'railway') rank = 20;
+    else if (osmKey === 'highway') rank = 75;
 
-    if (cityLower && (city.toLowerCase().includes(cityLower) || String(props.county || '').toLowerCase().includes(cityLower))) {
-      rank -= 25;
+    if (matchesPreferredCity(`${rawCity} ${county} ${props.state_district || ''} ${state}`, preferredCity)) {
+      rank -= 30;
+    }
+    if (name.toLowerCase() === rawLower || name.toLowerCase().startsWith(rawLower)) {
+      rank -= 8;
     }
 
-    const subtitle = [city, state, postcode].filter(Boolean).join(', ');
+    const subtitle = [city, county && county !== city ? county : '', state, postcode].filter(Boolean).join(', ');
     scored.push({
       rank,
+      osmKey,
       name,
       displayName: subtitle ? `${name}, ${subtitle}` : name,
       city,
@@ -107,8 +219,7 @@ function normalizePhotonFeatures(features, preferredCity = '') {
     });
   }
 
-  scored.sort((a, b) => a.rank - b.rank);
-  return scored.slice(0, 8).map(({ rank, ...rest }) => rest);
+  return finalizeLocationSuggestions(scored);
 }
 
 function normalizeNearbyOsmElements(elements, centerLat, centerLng, centerName = '', maxAreas = 20) {
@@ -189,59 +300,98 @@ async function suggestLocations(queryText, city = '') {
   if (cleanQ.length < 2) return [];
 
   const cleanCity = String(city || '').trim();
-  const fullQ = cleanCity && !cleanQ.toLowerCase().includes(cleanCity.toLowerCase())
-    ? `${cleanQ} ${cleanCity}`
-    : cleanQ;
+  const candidates = expandPhoneticLocationQueries(cleanQ);
+  const buildFullQ = (cand) =>
+    cleanCity && !cand.toLowerCase().includes(cleanCity.toLowerCase())
+      ? `${cand} ${cleanCity}`
+      : cand;
 
-  // 1. Primary: Photon API (OpenStreetMap fast autocomplete)
-  try {
-    const params = new URLSearchParams({
-      q: `${fullQ} India`,
-      limit: '16',
-      lang: 'en',
-    });
-    const data = await fetchJson(`https://photon.komoot.io/api/?${params.toString()}`, {}, 7000);
-    const items = normalizePhotonFeatures(data?.features || [], cleanCity);
-    if (items.length > 0) return items;
-  } catch (_) {}
+  // 1. Primary: Photon API across raw & phonetic locality spellings
+  let citylessFallback = [];
+  let roadFallback = [];
+  for (const cand of candidates) {
+    try {
+      const params = new URLSearchParams({
+        q: `${buildFullQ(cand)} India`,
+        limit: '20',
+        lang: 'en',
+      });
+      const data = await fetchJson(`https://photon.komoot.io/api/?${params.toString()}`, {}, 7500);
+      const items = normalizePhotonFeatures(data?.features || [], cleanCity, cand);
+      const hasLocality = items.some((it) => !['tertiary', 'secondary', 'primary', 'trunk', 'residential', 'service', 'unclassified', 'highway'].includes(it.type));
+      if (hasLocality) {
+        const matchesCity = !cleanCity || items.some((it) => matchesPreferredCity(it.displayName, cleanCity));
+        if (matchesCity) return items;
+        if (citylessFallback.length === 0) citylessFallback = items;
+      }
+      if (items.length > 0 && roadFallback.length === 0) roadFallback = items;
+    } catch (_) {}
+  }
+  if (citylessFallback.length > 0) return citylessFallback;
+  if (roadFallback.length > 0) return roadFallback;
 
-  // 2. Fallback: OpenStreetMap Nominatim
-  try {
-    const params = new URLSearchParams({
-      q: fullQ,
-      format: 'jsonv2',
-      addressdetails: '1',
-      countrycodes: 'in',
-      limit: '8',
-      'accept-language': 'en',
-    });
-    const rows = await fetchJson(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {}, 8000);
-    if (Array.isArray(rows)) {
-      return rows
-        .map((r) => {
+  // 2. Fallback: OpenStreetMap Nominatim with strict POI noise filter & suburb ranking
+  for (const cand of candidates) {
+    try {
+      const params = new URLSearchParams({
+        q: buildFullQ(cand),
+        format: 'jsonv2',
+        addressdetails: '1',
+        countrycodes: 'in',
+        limit: '16',
+        'accept-language': 'en',
+      });
+      const rows = await fetchJson(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {}, 8000);
+      if (Array.isArray(rows)) {
+        const seen = new Set();
+        const scored = [];
+        for (const r of rows) {
           const addr = r.address || {};
+          const osmKey = String(r.category || r.class || '').toLowerCase();
+          const osmVal = String(r.type || '').toLowerCase();
           const name = String(
             r.name || addr.suburb || addr.neighbourhood || addr.city_district || addr.town || ''
           ).trim();
-          const rCity = String(addr.city || addr.town || addr.state_district || '').trim();
+          if (name.length < 2) continue;
+          if (isNoisyOsmFeature(osmKey, osmVal, name, cand)) continue;
+
+          const rCity = String(addr.city || addr.town || addr.state_district || addr.county || '').trim();
           const rState = String(addr.state || '').trim();
           const lat = Number(r.lat);
           const lng = Number(r.lon);
-          if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-          return {
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+          const dedupeKey = `${name.toLowerCase()}|${rCity.toLowerCase()}`;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+
+          let rank = 50;
+          if (osmKey === 'place') rank = PLACE_PRIORITY[osmVal] || 15;
+          else if (osmKey === 'boundary') rank = 12;
+          else if (osmKey === 'railway') rank = 20;
+          else if (osmKey === 'highway') rank = 75;
+          if (matchesPreferredCity(`${rCity} ${addr.county || ''} ${rState}`, cleanCity)) {
+            rank -= 30;
+          }
+
+          scored.push({
+            rank,
+            osmKey,
             name,
-            displayName: [name, rCity, rState].filter(Boolean).join(', '),
+            displayName: [name, rCity, rState, addr.postcode].filter(Boolean).join(', '),
             city: rCity,
             state: rState,
             postcode: String(addr.postcode || '').trim(),
-            type: String(r.type || 'area'),
+            type: osmVal || 'area',
             lat,
             lng,
-          };
-        })
-        .filter(Boolean);
-    }
-  } catch (_) {}
+          });
+        }
+        const items = finalizeLocationSuggestions(scored);
+        if (items.length > 0) return items;
+      }
+    } catch (_) {}
+  }
 
   return [];
 }
