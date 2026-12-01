@@ -5687,8 +5687,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         _buildHudQuickBar(activePlatform),
         if (cloud.floatingHudEnabled) const SizedBox(height: 8),
         _buildSmartMobilityToolsBar(cloud),
-        if (cloud.goHomeEnabled || cloud.hotspotFinderEnabled)
-          const SizedBox(height: 8),
+        if (cloud.goHomeEnabled) const SizedBox(height: 8),
         _buildQuickLaunchAppsCard(),
         const SizedBox(height: 8),
         _buildPlatformTabsRow(visible, safeIdx),
@@ -5839,8 +5838,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildSmartMobilityToolsBar(RidovexaCloudService cloud) {
     final showHome = cloud.goHomeEnabled;
-    final showHotspot = cloud.hotspotFinderEnabled;
-    if (!showHome && !showHotspot) return const SizedBox.shrink();
+    if (!showHome) return const SizedBox.shrink();
 
     final homeActive = showHome && cloud.canUseAutoAccept && _goHomeModeActive;
     final hasHome = _homeAreaName.isNotEmpty || _homeExpandedAreas.isNotEmpty;
@@ -5976,69 +5974,6 @@ class _MainShellScreenState extends State<MainShellScreen>
                   ),
                 ],
               ],
-            ),
-          ),
-        if (showHome && showHotspot) const SizedBox(height: 6),
-        if (showHotspot)
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: _showDemandHotspotsSheet,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE7E5DF)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Icon(
-                      Icons.explore_rounded,
-                      size: 18,
-                      color: Color(0xFF1D4ED8),
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '📍 Demand Hotspots ("Kahan Khade Rahein")',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.4,
-                            fontWeight: FontWeight.w900,
-                            color: navyDark,
-                          ),
-                        ),
-                        Text(
-                          'High-order IT Parks, Malls & Metro hubs • 1-Tap Maps Navigate',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.1,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF4B5563),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: orangeAccent,
-                    size: 20,
-                  ),
-                ],
-              ),
             ),
           ),
       ],
@@ -14179,6 +14114,7 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
   Timer? _debounce;
   bool _searching = false;
   bool _expanding = false;
+  bool _expanded = false;
   late double _selectedKm;
   List<Map<String, dynamic>> _suggestions = [];
   String? _statusMsg;
@@ -14188,6 +14124,7 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
   void initState() {
     super.initState();
     _selectedKm = RidovexaCloudService.instance.locationDefaultRadiusKm;
+    _expanded = _selectedAreas.isEmpty;
   }
 
   @override
@@ -14200,9 +14137,15 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
       _suggestions = [];
       _searching = false;
       _expanding = false;
+      _expanded = _selectedAreas.isEmpty;
       _statusMsg = null;
       _errorMsg = null;
       _selectedKm = RidovexaCloudService.instance.locationDefaultRadiusKm;
+    } else if (oldWidget.selectedRaw.trim().isEmpty &&
+        widget.selectedRaw.trim().isNotEmpty) {
+      _expanded = false;
+    } else if (widget.selectedRaw.trim().isEmpty && !_expanded) {
+      _expanded = true;
     }
   }
 
@@ -14244,7 +14187,7 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
       _errorMsg = null;
       _statusMsg = null;
     });
-    _debounce = Timer(const Duration(milliseconds: 320), () async {
+    _debounce = Timer(const Duration(milliseconds: 200), () async {
       final res = await RidovexaCloudService.instance.suggestLocations(
         q,
         platform: widget.platformKey,
@@ -14349,6 +14292,7 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
     setState(() {
       _expanding = false;
       _searching = false;
+      _expanded = false;
       _suggestions = [];
       _statusMsg =
           '✓ $name (+${addedCount > 1 ? "${addedCount - 1} nearby, ${_fmtKm(_selectedKm)}" : "added"})';
@@ -14374,6 +14318,7 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
     setState(() {
       _suggestions = [];
       _searching = false;
+      if (updated.isNotEmpty) _expanded = false;
       if (added > 0) _statusMsg = '✓ $added area added';
     });
     _commit(updated, widget.extraTokens);
@@ -14388,7 +14333,10 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
       await _persistTokens(const []);
     }
     if (!mounted) return;
-    setState(() => _statusMsg = null);
+    setState(() {
+      _statusMsg = null;
+      if (remaining.isEmpty) _expanded = true;
+    });
     _commit(remaining, nextTokens);
   }
 
@@ -14400,10 +14348,35 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
     setState(() {
       _suggestions = [];
       _searching = false;
+      _expanded = true;
       _statusMsg = null;
       _errorMsg = null;
     });
     _commit(const [], const []);
+  }
+
+  void _showPincodesDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text(
+          '📮 Synced Pincodes & OSM Aliases',
+          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
+        ),
+        content: SingleChildScrollView(
+          child: Text(
+            widget.extraTokens.join(', '),
+            style: const TextStyle(fontSize: 12.5, height: 1.45),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -14415,6 +14388,125 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
         ? _selectedKm
         : cloud.locationDefaultRadiusKm;
     final typedQ = _searchCtrl.text.trim();
+    final showBody = _expanded || areas.isEmpty;
+
+    if (!showBody) {
+      final leadLabel = areas.length == 1
+          ? areas.first
+          : '${areas.first} +${areas.length - 1}';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 7),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: _green.withOpacity(0.35)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 16,
+                  color: _green,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '$leadLabel (${areas.length} areas • ${_fmtKm(activeKm)})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.4,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF065F46),
+                    ),
+                  ),
+                ),
+                if (widget.extraTokens.isNotEmpty && cloud.pincodeAliasEnabled) ...[
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    onTap: () => _showPincodesDialog(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: _green.withOpacity(0.3)),
+                      ),
+                      child: Text(
+                        '${widget.extraTokens.length}p',
+                        style: const TextStyle(
+                          fontSize: 9.8,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF065F46),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () => setState(() => _expanded = true),
+                  borderRadius: BorderRadius.circular(7),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _navy,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.visibility_rounded,
+                          size: 13,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Show',
+                          style: TextStyle(
+                            fontSize: 10.8,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                InkWell(
+                  onTap: _clearAll,
+                  borderRadius: BorderRadius.circular(7),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 14,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -14436,9 +14528,9 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
                   isDense: true,
                   filled: true,
                   fillColor: Colors.white,
-                  hintText: widget.hintText,
+                  hintText: 'Type 3-4 letters (hood, yesh, maha)...',
                   hintStyle: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.8,
                     color: Color(0xFF9CA3AF),
                   ),
                   prefixIcon: Icon(
@@ -14519,9 +14611,9 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
               ),
               onPressed: widget.onOpenMapSheet,
               icon: const Icon(Icons.hub_rounded, size: 15),
-              label: Text(
+              label: const Text(
                 'Hubs',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                 ),
@@ -14531,72 +14623,115 @@ class _InlineSmartAreaSelectorState extends State<_InlineSmartAreaSelector> {
         ),
         if (cloud.smartLocationEnabled) ...[
           const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                const Text(
-                  'Radius:',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: _navy,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (cloud.locationAllowDriverRadius)
-                  for (final km in presets)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 5),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => setState(() => _selectedKm = km),
-                        child: Container(
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Radius:',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: _navy,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (cloud.locationAllowDriverRadius)
+                        for (final km in presets)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(() => _selectedKm = km),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: activeKm == km ? _navy : Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: activeKm == km
+                                        ? _navy
+                                        : const Color(0xFFD1D5DB),
+                                  ),
+                                ),
+                                child: Text(
+                                  _fmtKm(km),
+                                  style: TextStyle(
+                                    fontSize: 10.8,
+                                    fontWeight: FontWeight.w800,
+                                    color: activeKm == km ? Colors.white : _navy,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                      else
+                        Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
+                            horizontal: 8,
+                            vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: activeKm == km ? _navy : Colors.white,
+                            color: const Color(0xFFF3F4F6),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: activeKm == km
-                                  ? _navy
-                                  : const Color(0xFFD1D5DB),
-                            ),
                           ),
                           child: Text(
-                            _fmtKm(km),
-                            style: TextStyle(
-                              fontSize: 10.8,
+                            'Fixed ${_fmtKm(activeKm)} • Auto-Expand',
+                            style: const TextStyle(
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w800,
-                              color: activeKm == km ? Colors.white : _navy,
+                              color: _navy,
                             ),
                           ),
                         ),
-                      ),
-                    )
-                else
-                  Container(
+                    ],
+                  ),
+                ),
+              ),
+              if (areas.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () => setState(() => _expanded = false),
+                  borderRadius: BorderRadius.circular(7),
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
-                      vertical: 3,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(color: _navy.withOpacity(0.2)),
                     ),
-                    child: Text(
-                      'Fixed ${_fmtKm(activeKm)} • Auto-Expand',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: _navy,
-                      ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.visibility_off_rounded,
+                          size: 13,
+                          color: _navy,
+                        ),
+                        SizedBox(width: 3),
+                        Text(
+                          'Hide',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: _navy,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ),
               ],
-            ),
+            ],
           ),
         ],
         if (_searching || _expanding) ...[

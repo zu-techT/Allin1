@@ -192,7 +192,7 @@ class OrderAccessibilityService : AccessibilityService() {
         RegexOption.IGNORE_CASE
     )
     private val exactBareMatchRegex = Regex(
-        """^match(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs)?)?(?:\s*[>›»→▸]+)?$""",
+        """^match(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs|second|seconds)?\)?)?(?:\s*[>›»→▸]+)?$""",
         RegexOption.IGNORE_CASE
     )
     private val perKmRateRegex = Regex(
@@ -276,14 +276,27 @@ class OrderAccessibilityService : AccessibilityService() {
         scanInteractiveOrderWindows(
             eventPkg = eventPkg,
             bypassBgThrottle = isWindowTransition,
-            allowBurst = true
+            allowBurst = true,
+            eventSourceNode = event.source
         )
+    }
+
+    private fun resolveRootNode(start: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var cur = start ?: return null
+        var guard = 0
+        while (guard < 24) {
+            val p = cur.parent ?: break
+            cur = p
+            guard++
+        }
+        return cur
     }
 
     private fun scanInteractiveOrderWindows(
         eventPkg: String,
         bypassBgThrottle: Boolean,
-        allowBurst: Boolean
+        allowBurst: Boolean,
+        eventSourceNode: AccessibilityNodeInfo? = null
     ) {
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -317,6 +330,7 @@ class OrderAccessibilityService : AccessibilityService() {
 
         val (screenW, screenH) = getRealScreenSize()
         val windowNodesMap = linkedMapOf<Int, Pair<String, MutableList<NodeItem>>>()
+        val windowOccludedMap = linkedMapOf<Int, MutableList<NodeItem>>()
         val windowLayers = linkedMapOf<Int, Int>()
 
         try {
@@ -329,11 +343,30 @@ class OrderAccessibilityService : AccessibilityService() {
                         if (winPkg.isEmpty() || winPkg == packageName) continue
                         val winAppKey = resolveEnabledAppKey(winPkg, prefs) ?: continue
                         val list = mutableListOf<NodeItem>()
-                        collectVisibleNodes(winIdx, root, list, screenW, screenH)
-                        if (list.isNotEmpty()) {
+                        val occludedList = mutableListOf<NodeItem>()
+                        collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
+                        if (list.isNotEmpty() || occludedList.isNotEmpty()) {
                             windowNodesMap[winIdx] = Pair(winAppKey, list)
+                            if (occludedList.isNotEmpty()) {
+                                windowOccludedMap[winIdx] = occludedList
+                            }
                             windowLayers[winIdx] = window.layer
                         }
+                    }
+                }
+            }
+            if (directAppKey != null && windowNodesMap.values.none { it.first == directAppKey }) {
+                val srcRoot = resolveRootNode(eventSourceNode)
+                if (srcRoot != null) {
+                    val list = mutableListOf<NodeItem>()
+                    val occludedList = mutableListOf<NodeItem>()
+                    collectVisibleNodes(999, srcRoot, list, screenW, screenH, occludedList = occludedList)
+                    if (list.isNotEmpty() || occludedList.isNotEmpty()) {
+                        windowNodesMap[999] = Pair(directAppKey, list)
+                        if (occludedList.isNotEmpty()) {
+                            windowOccludedMap[999] = occludedList
+                        }
+                        windowLayers[999] = 999
                     }
                 }
             }
@@ -342,9 +375,13 @@ class OrderAccessibilityService : AccessibilityService() {
                 val rootPkg = root.packageName?.toString()?.trim().orEmpty()
                 val rootAppKey = resolveEnabledAppKey(rootPkg, prefs) ?: return
                 val list = mutableListOf<NodeItem>()
-                collectVisibleNodes(0, root, list, screenW, screenH)
-                if (list.isNotEmpty()) {
+                val occludedList = mutableListOf<NodeItem>()
+                collectVisibleNodes(0, root, list, screenW, screenH, occludedList = occludedList)
+                if (list.isNotEmpty() || occludedList.isNotEmpty()) {
                     windowNodesMap[0] = Pair(rootAppKey, list)
+                    if (occludedList.isNotEmpty()) {
+                        windowOccludedMap[0] = occludedList
+                    }
                     windowLayers[0] = 0
                 }
             }
@@ -394,10 +431,21 @@ class OrderAccessibilityService : AccessibilityService() {
             if (matchingWindows.isEmpty()) continue
 
             // Evaluate top-most interactive/overlay windows individually first so background main screens never mix
-            for ((_, pair) in matchingWindows) {
+            for ((winId, pair) in matchingWindows) {
                 val winNodes = pair.second
-                if (winNodes.isEmpty()) continue
-                val tapCandidates = findGeneralAcceptCandidates(winNodes, candidateAppKey, remoteRule, screenH)
+                val occludedNodes = windowOccludedMap[winId] ?: emptyList()
+                if (winNodes.isEmpty() && occludedNodes.isEmpty()) continue
+                var tapCandidates = findGeneralAcceptCandidates(winNodes, candidateAppKey, remoteRule, screenH)
+                if (tapCandidates.isEmpty() && occludedNodes.isNotEmpty()) {
+                    // Fallback: progress-bar overlay animation over Match/Accept button can mark leaf isVisibleToUser=false
+                    tapCandidates = findGeneralAcceptCandidates(
+                        occludedNodes,
+                        candidateAppKey,
+                        remoteRule,
+                        screenH,
+                        relaxedEnabled = true
+                    )
+                }
                 if (tapCandidates.isNotEmpty()) {
                     if (evaluateGeneralCandidates(
                             prefs = prefs,
@@ -410,6 +458,14 @@ class OrderAccessibilityService : AccessibilityService() {
                         )
                     ) {
                         return
+                    }
+                } else if ((candidateAppKey == "uber" || candidateAppKey == "ola") && winNodes.size >= 3) {
+                    val hasOfferSignal = winNodes.any {
+                        inlineCurrencyRegex.containsMatchIn(it.text) || kmAnchorRegex.containsMatchIn(it.text)
+                    }
+                    if (hasOfferSignal) {
+                        val bottomSample = winNodes.takeLast(3).joinToString(" | ") { it.text.take(20) }
+                        logOnce(prefs, "${candidateAppKey.uppercase(Locale.getDefault())} SCAN: Accept/Match button nahi mila [$bottomSample]")
                     }
                 }
             }
@@ -765,6 +821,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 acceptNode = acceptNode,
                 screenW = screenW,
                 screenH = screenH,
+                allowActionClickBackup = (appKey == "uber" || appKey == "ola"),
                 onSuccess = handleSuccess,
                 onCancelled = handleCancelled
             )
@@ -804,36 +861,66 @@ class OrderAccessibilityService : AccessibilityService() {
         return hasDashboardMarker
     }
 
+    private fun extractNodeReadableText(node: AccessibilityNodeInfo): String {
+        val clean = { s: CharSequence? ->
+            s?.toString()
+                ?.replace("\u200B", "")
+                ?.replace("\uFEFF", "")
+                ?.replace("\u00A0", " ")
+                ?.trim()
+                .orEmpty()
+        }
+        val txt = clean(node.text)
+        if (txt.isNotEmpty()) return txt
+        val desc = clean(node.contentDescription)
+        if (desc.isNotEmpty()) return desc
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val stateDesc = clean(node.stateDescription)
+            if (stateDesc.isNotEmpty()) return stateDesc
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val hint = clean(node.hintText)
+            if (hint.isNotEmpty()) return hint
+        }
+        return ""
+    }
+
     private fun collectVisibleNodes(
         windowId: Int,
         node: AccessibilityNodeInfo?,
         list: MutableList<NodeItem>,
         screenW: Int,
         screenH: Int,
-        depth: Int = 0
+        depth: Int = 0,
+        occludedList: MutableList<NodeItem>? = null
     ) {
         if (node == null || depth > 42) return
 
-        if (node.isVisibleToUser) {
-            val txt = node.text?.toString()?.trim().orEmpty()
-            val desc = node.contentDescription?.toString()?.trim().orEmpty()
-            val finalStr = txt.ifEmpty { desc }
-
-            if (finalStr.isNotEmpty()) {
-                val rect = Rect()
-                node.getBoundsInScreen(rect)
-                if (rect.width() > 4 && rect.height() > 4 &&
-                    rect.bottom > 0 && rect.top < screenH &&
-                    rect.right > 0 && rect.left < screenW
-                ) {
+        val finalStr = extractNodeReadableText(node)
+        if (finalStr.isNotEmpty()) {
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            if (rect.width() > 4 && rect.height() > 4 &&
+                rect.bottom > 0 && rect.top < screenH &&
+                rect.right > 0 && rect.left < screenW
+            ) {
+                if (node.isVisibleToUser) {
                     list.add(NodeItem(windowId, finalStr, rect, node))
+                } else if (occludedList != null &&
+                    finalStr.length in 3..48 &&
+                    rect.width() >= dpToPx(24) &&
+                    rect.height() >= dpToPx(14) &&
+                    rect.top >= (screenH * 0.10).toInt() &&
+                    rect.bottom <= (screenH * 0.97).toInt()
+                ) {
+                    occludedList.add(NodeItem(windowId, finalStr, rect, node))
                 }
             }
         }
 
         // Still recurse through children of non-visible wrapper containers (common in Compose/overlay popups)
         for (i in 0 until node.childCount) {
-            collectVisibleNodes(windowId, node.getChild(i), list, screenW, screenH, depth + 1)
+            collectVisibleNodes(windowId, node.getChild(i), list, screenW, screenH, depth + 1, occludedList)
         }
     }
 
@@ -954,7 +1041,8 @@ class OrderAccessibilityService : AccessibilityService() {
         nodes: List<NodeItem>,
         appKey: String,
         remoteRule: JSONObject?,
-        screenH: Int
+        screenH: Int,
+        relaxedEnabled: Boolean = false
     ): List<NodeItem> {
         val (acceptKeywords, rejectKeywords) = buildKeywordLists(appKey, remoteRule)
         val generalMinY = (screenH * 0.12).toInt()
@@ -965,7 +1053,7 @@ class OrderAccessibilityService : AccessibilityService() {
             val cy = item.bounds.centerY()
             text.isNotEmpty() &&
                 text.length <= 48 &&
-                isEffectivelyEnabled(item.node) &&
+                (relaxedEnabled || isEffectivelyEnabled(item.node)) &&
                 cy in generalMinY..generalMaxY &&
                 rejectKeywords.none { r -> lower.contains(r) } &&
                 acceptKeywords.any { kw -> matchesAcceptPhrase(text, kw) }
@@ -1584,12 +1672,28 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun tryAccessibilityClick(node: AccessibilityNodeInfo): Boolean {
+    private fun tryAccessibilityClick(
+        node: AccessibilityNodeInfo,
+        acceptBounds: Rect? = null,
+        screenW: Int = 1080
+    ): Boolean {
         var current: AccessibilityNodeInfo? = node
         var depth = 0
         while (current != null && depth < 6) {
-            if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                return true
+            if (current.isClickable) {
+                val boundsOk = if (acceptBounds == null) {
+                    true
+                } else {
+                    val r = Rect()
+                    current.getBoundsInScreen(r)
+                    r.height() in dpToPx(24)..dpToPx(116) &&
+                        r.width() <= screenW - dpToPx(10) &&
+                        r.left >= acceptBounds.left - dpToPx(96) &&
+                        abs(r.centerX() - acceptBounds.centerX()) <= dpToPx(44)
+                }
+                if (boundsOk && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    return true
+                }
             }
             current = current.parent
             depth++
@@ -1601,6 +1705,7 @@ class OrderAccessibilityService : AccessibilityService() {
         acceptNode: NodeItem,
         screenW: Int,
         screenH: Int,
+        allowActionClickBackup: Boolean = false,
         onSuccess: () -> Unit,
         onCancelled: () -> Unit
     ) {
@@ -1633,7 +1738,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 moveTo(x, y)
             }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 10L, 85L))
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, 70L))
                 .build()
 
             val dispatched = dispatchGesture(
@@ -1641,10 +1746,20 @@ class OrderAccessibilityService : AccessibilityService() {
                 object : GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
                         onSuccess()
+                        if (allowActionClickBackup) {
+                            mainHandler.postDelayed({
+                                try {
+                                    // If Uber/Ola overlay ignored synthetic touch due to filterTouchesWhenObscured, invoke direct ACTION_CLICK
+                                    if (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) {
+                                        tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)
+                                    }
+                                } catch (_: Exception) {}
+                            }, 280L)
+                        }
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (tryAccessibilityClick(acceptNode.node)) {
+                        if (tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)) {
                             onSuccess()
                         } else {
                             onCancelled()
@@ -1654,14 +1769,14 @@ class OrderAccessibilityService : AccessibilityService() {
                 mainHandler
             )
             if (!dispatched) {
-                if (tryAccessibilityClick(acceptNode.node)) {
+                if (tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)) {
                     onSuccess()
                 } else {
                     onCancelled()
                 }
             }
         } else {
-            if (tryAccessibilityClick(acceptNode.node)) {
+            if (tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)) {
                 onSuccess()
             } else {
                 onCancelled()

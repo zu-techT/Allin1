@@ -1,6 +1,27 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const db = require('./db');
+
+let LOCAL_CATALOG = [];
+try {
+  const catalogPath = path.join(__dirname, 'indian_localities.json');
+  if (fs.existsSync(catalogPath)) {
+    const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+    if (Array.isArray(parsed)) {
+      LOCAL_CATALOG = parsed.map((item) => ({
+        ...item,
+        nameLower: String(item.name || '').toLowerCase(),
+        aliasesLower: Array.isArray(item.aliases)
+          ? item.aliases.map((a) => String(a || '').toLowerCase()).filter(Boolean)
+          : [],
+      }));
+    }
+  }
+} catch (_) {
+  LOCAL_CATALOG = [];
+}
 
 const OSM_USER_AGENT = 'RIDOVEXA-App/1.4 (support@zutech.online)';
 
@@ -82,6 +103,7 @@ const PHONETIC_AREA_CORRECTIONS = [
   [/\bmahadevpura\b/gi, 'mahadevapura'],
   [/\bmarathalli\b/gi, 'marathahalli'],
   [/\byeshwantpur\b/gi, 'yeshwanthpur'],
+  [/\byesvantpur\b/gi, 'yeshwanthpur'],
   [/\bindranagar\b/gi, 'indiranagar'],
   [/\bk\s*\.?\s*r\s*\.?\s*puram\b/gi, 'krishnarajapuram'],
   [/\bkrpuram\b/gi, 'krishnarajapuram'],
@@ -92,6 +114,63 @@ const PHONETIC_AREA_CORRECTIONS = [
   [/\bbsk\b/gi, 'banashankari'],
   [/\bsakinaka\b/gi, 'saki naka'],
 ];
+
+function suggestFromLocalCatalog(cleanQ, cleanCity) {
+  if (!LOCAL_CATALOG.length || cleanQ.length < 2) return [];
+  const variants = expandPhoneticLocationQueries(cleanQ).map((v) =>
+    v.toLowerCase().trim()
+  );
+  const scored = [];
+  const seen = new Set();
+
+  for (const entry of LOCAL_CATALOG) {
+    const candidates = [entry.nameLower, ...entry.aliasesLower];
+    let matchScore = 999;
+
+    for (const cand of variants) {
+      if (cand.length < 2) continue;
+      for (const text of candidates) {
+        if (!text) continue;
+        if (text === cand) {
+          matchScore = Math.min(matchScore, -60);
+        } else if (text.startsWith(cand)) {
+          matchScore = Math.min(matchScore, -40);
+        } else if (text.split(/[\s,-]+/).some((w) => w.startsWith(cand))) {
+          matchScore = Math.min(matchScore, -22);
+        } else if (cand.length >= 4 && text.includes(cand)) {
+          matchScore = Math.min(matchScore, -8);
+        }
+      }
+    }
+
+    if (matchScore >= 999) continue;
+
+    const dedupeKey = `${entry.nameLower}|${String(entry.city || '').toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    let rank = matchScore + (PLACE_PRIORITY[entry.type] || 12) + Math.min(entry.name.length, 30) * 0.1;
+    if (matchesPreferredCity(`${entry.city} ${entry.state}`, cleanCity)) {
+      rank -= 35;
+    }
+
+    const subtitle = [entry.city, entry.state, entry.postcode].filter(Boolean).join(', ');
+    scored.push({
+      rank,
+      name: entry.name,
+      displayName: subtitle ? `${entry.name}, ${subtitle}` : entry.name,
+      city: entry.city || '',
+      state: entry.state || '',
+      postcode: entry.postcode || '',
+      type: entry.type || 'suburb',
+      lat: entry.lat,
+      lng: entry.lng,
+    });
+  }
+
+  scored.sort((a, b) => a.rank - b.rank);
+  return scored.slice(0, 8).map(({ rank, ...rest }) => rest);
+}
 
 function isNoisyOsmFeature(osmKey, osmVal, name, rawQuery = '') {
   const key = String(osmKey || '').toLowerCase();
@@ -300,6 +379,11 @@ async function suggestLocations(queryText, city = '') {
   if (cleanQ.length < 2) return [];
 
   const cleanCity = String(city || '').trim();
+  const localHits = suggestFromLocalCatalog(cleanQ, cleanCity);
+  if (localHits.length >= 2 || (cleanQ.length <= 4 && localHits.length >= 1)) {
+    return localHits;
+  }
+
   const candidates = expandPhoneticLocationQueries(cleanQ);
   const buildFullQ = (cand) =>
     cleanCity && !cand.toLowerCase().includes(cleanCity.toLowerCase())

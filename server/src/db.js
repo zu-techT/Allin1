@@ -67,7 +67,7 @@ const DEFAULT_REMOTE_CONFIG = {
   go_home_enabled: true,
   pincode_alias_enabled: true,
   hub_presets_enabled: true,
-  hotspot_finder_enabled: true,
+  hotspot_finder_enabled: false,
   city_packs_enabled: true,
   face_liveness_enabled: true,
   face_liveness_blink_required: true,
