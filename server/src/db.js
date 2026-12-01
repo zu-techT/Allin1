@@ -79,7 +79,7 @@ const DEFAULT_PLATFORM_RULES = [
     default_package: 'com.theporter.android.driverapp',
     alt_packages: ['com.theporter.android.driverapp', 'com.theporter.android.partnerapp', 'in.theporter.driverapp'],
     accept_keywords: ['swipe to accept', 'slide to accept', 'drag to accept', 'accept in', 'accept order', 'accept booking', 'accept delivery', 'accept'],
-    reject_keywords: ['accepted', 'auto accept', 'accepting', 'go online', 'go offline', 'on duty', 'off duty', 'skip'],
+    reject_keywords: ['accepted', 'auto accept', 'accepting', 'accept and earn', 'accept & earn', 'available orders', 'go online', 'go offline', 'on duty', 'off duty', 'skip'],
     accept_mode: 'swipe',
     globally_enabled: true,
     cooldown_ms: 2000,
@@ -561,6 +561,14 @@ async function initDb() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      DELETE FROM order_events
+      WHERE action <> 'ACCEPTED'
+         OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:)';
+
+      DELETE FROM admin_notifications
+      WHERE type = 'order_accepted'
+        AND COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:)';
     `);
 
     const packCountRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM city_preset_packs`);

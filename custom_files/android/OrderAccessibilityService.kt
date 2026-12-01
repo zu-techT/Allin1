@@ -99,8 +99,15 @@ class OrderAccessibilityService : AccessibilityService() {
         "reached drop", "way to pickup", "way to drop", "verify otp", "enter otp"
     )
 
+    private val porterDashboardMarkers = listOf(
+        "available orders", "accept and earn", "accept & earn", "today's earning", "todays earning",
+        "ledger balance", "low balance", "recharge", "noticeboard", "view profile",
+        "only trust official"
+    )
+
     private val globalSafetyRejects = listOf(
-        "accepted", "auto accept", "accepting", "go online", "go offline",
+        "accepted", "auto accept", "accepting", "accept and earn", "accept & earn",
+        "available orders", "go online", "go offline",
         "swipe to go", "slide to go", "to go online", "to go offline",
         "on duty", "off duty", "you are online", "you are offline",
         "duty status", "available for", "decline", "reject", "skip", "privacy", "terms"
@@ -241,6 +248,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 for (entry in porterWindows) {
                     val winNodes = entry.value.second.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
                     if (isPorterActiveTripVisible(winNodes)) continue
+                    if (isPorterDashboardOnly(winNodes)) continue
                     val foundAccept = findAcceptNode(winNodes, candidateAppKey, remoteRule, screenH)
                     if (foundAccept != null) {
                         processMatchedOrderScreen(
@@ -623,6 +631,29 @@ class OrderAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun isPorterDashboardOnly(nodes: List<NodeItem>): Boolean {
+        var hasDashboardMarker = false
+        for (item in nodes) {
+            val text = item.text.trim()
+            val lower = text.lowercase(Locale.getDefault())
+            if (!hasDashboardMarker &&
+                (lower == "go online" || lower == "go offline" ||
+                    porterDashboardMarkers.any { lower.contains(it) })
+            ) {
+                hasDashboardMarker = true
+            }
+            if (kmAnchorRegex.containsMatchIn(text)) return false
+            if (lower.contains("swipe to accept") ||
+                lower.contains("slide to accept") ||
+                lower.contains("drag to accept") ||
+                acceptInSecondsRegex.matches(lower)
+            ) {
+                return false
+            }
+        }
+        return hasDashboardMarker
+    }
+
     private fun collectVisibleNodes(
         windowId: Int,
         node: AccessibilityNodeInfo?,
@@ -811,16 +842,28 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        fun isWalletOrNoise(text: String): Boolean {
-            val l = text.lowercase(Locale.getDefault())
-            return walletNoiseMarkers.any { l.contains(it) } || perKmRateRegex.containsMatchIn(text)
+        val noiseNodes = aboveAccept.filter {
+            val l = it.text.lowercase(Locale.getDefault())
+            walletNoiseMarkers.any { m -> l.contains(m) } ||
+                porterDashboardMarkers.any { m -> l.contains(m) }
+        }
+
+        fun isWalletOrNoise(item: NodeItem): Boolean {
+            val trimmed = item.text.trim()
+            if (trimmed.startsWith("-") || trimmed.startsWith("−")) return true
+            val l = trimmed.lowercase(Locale.getDefault())
+            if (walletNoiseMarkers.any { l.contains(it) } || perKmRateRegex.containsMatchIn(trimmed)) {
+                return true
+            }
+            val cy = item.bounds.centerY()
+            return noiseNodes.any { n -> kotlin.math.abs(n.bounds.centerY() - cy) <= dpToPx(36) }
         }
 
         // Pass 1: Standalone currency label inside the card area (highest accuracy, like OrderFare.kt)
         val cardCandidates = aboveAccept.filter {
             it.bounds.top >= cardMinTop &&
                 it.bounds.top <= firstKmTopY + dpToPx(24) &&
-                !isWalletOrNoise(it.text)
+                !isWalletOrNoise(it)
         }.sortedBy { it.bounds.top }
 
         for (item in cardCandidates) {
@@ -835,7 +878,7 @@ class OrderAccessibilityService : AccessibilityService() {
 
         // Pass 2: Standalone currency label anywhere below status bar and above acceptNode
         val widerCandidates = aboveAccept.filter {
-            it.bounds.top >= toolbarSkipY && !isWalletOrNoise(it.text)
+            it.bounds.top >= toolbarSkipY && !isWalletOrNoise(it)
         }.sortedBy { it.bounds.top }
 
         for (item in widerCandidates) {
@@ -1769,7 +1812,8 @@ class OrderAccessibilityService : AccessibilityService() {
             }
 
             if (ignoreExact.contains(lower)) continue
-            if (lower.contains("to accept") || lower.contains("auto accept") || lower.contains("go online")) continue
+            if (lower.contains("to accept") || lower.contains("auto accept") || lower.contains("go online") || lower.contains("go offline")) continue
+            if (porterDashboardMarkers.any { lower.contains(it) }) continue
             if (currencyOnly.matcher(raw).matches() || distOnly.matcher(raw).matches() || numOnly.matcher(raw).matches()) continue
             if (lower.endsWith("km away") || lower.endsWith("mins away") || lower.endsWith("min away")) continue
 
@@ -1810,7 +1854,7 @@ class OrderAccessibilityService : AccessibilityService() {
 
     private fun logOnce(prefs: SharedPreferences, message: String) {
         val now = System.currentTimeMillis()
-        if (message == lastLogHash && now - lastLogTimestamp < 4000L) return
+        if (message == lastLogHash && now - lastLogTimestamp < 15000L) return
         lastLogHash = message
         lastLogTimestamp = now
         addLog(prefs, message)

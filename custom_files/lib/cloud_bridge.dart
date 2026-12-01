@@ -434,6 +434,7 @@ class RidovexaCloudService {
           driverOrders = decodedOrd
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
+              .where(_isAcceptedOrderMap)
               .toList();
         }
       }
@@ -897,6 +898,7 @@ class RidovexaCloudService {
       driverOrders = (bundle['myOrders'] as List)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
+          .where(_isAcceptedOrderMap)
           .toList();
       await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
     }
@@ -1056,6 +1058,20 @@ class RidovexaCloudService {
     } catch (_) {}
   }
 
+  static bool _isAcceptedOrderMap(Map<String, dynamic> o) {
+    final action = (o['action'] ?? 'ACCEPTED').toString().trim().toUpperCase();
+    if (action != 'ACCEPTED') return false;
+    final logText = (o['logText'] ?? o['log_text'] ?? '')
+        .toString()
+        .toUpperCase();
+    if (logText.contains('WAIT:') ||
+        logText.contains('SKIP:') ||
+        logText.contains('RETRY:')) {
+      return false;
+    }
+    return true;
+  }
+
   Future<List<Map<String, dynamic>>> fetchMyOrders() async {
     if (backendUrl.isEmpty || (backendJwt ?? '').isEmpty) return driverOrders;
     try {
@@ -1073,6 +1089,7 @@ class RidovexaCloudService {
           driverOrders = list
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
+              .where(_isAcceptedOrderMap)
               .toList();
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
@@ -1091,9 +1108,8 @@ class RidovexaCloudService {
       final totalAccepted =
           int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
       final rawOrders = prefs.getString('accepted_orders') ?? '[]';
-      final rawLogs = prefs.getString('activity_logs') ?? '[]';
       final orderEvents = <Map<String, dynamic>>[];
-      final seenTexts = <String>{};
+      final seenKeys = <String>{};
 
       try {
         final parsedOrders = jsonDecode(rawOrders);
@@ -1101,30 +1117,16 @@ class RidovexaCloudService {
           for (final item in parsedOrders.take(30)) {
             if (item is Map) {
               final m = Map<String, dynamic>.from(item);
-              orderEvents.add(m);
+              if (!_isAcceptedOrderMap(m)) continue;
+              final cid = (m['clientEventId'] ?? '').toString().trim();
               final lt = (m['logText'] ?? '').toString().trim();
-              if (lt.isNotEmpty) seenTexts.add(lt);
+              final dedupKey = cid.isNotEmpty ? cid : lt;
+              if (dedupKey.isNotEmpty && !seenKeys.add(dedupKey)) continue;
+              orderEvents.add(m);
             }
           }
         }
       } catch (_) {}
-
-      final List<dynamic> decoded = jsonDecode(rawLogs);
-      for (final item in decoded.take(15)) {
-        final txt = item.toString();
-        if (seenTexts.contains(txt)) continue;
-        final lower = txt.toLowerCase();
-        String plat = 'unknown';
-        if (lower.contains('porter')) plat = 'porter';
-        if (lower.contains('rapido')) plat = 'rapido';
-        if (lower.contains('ola')) plat = 'ola';
-        if (lower.contains('uber')) plat = 'uber';
-        orderEvents.add({
-          'platform': plat,
-          'action': lower.contains('skip') ? 'SKIPPED' : 'ACCEPTED',
-          'logText': txt,
-        });
-      }
 
       final health = await fetchDeviceHealthInfo();
       final resp = await http

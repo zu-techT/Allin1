@@ -16,11 +16,18 @@ const {
 
 const router = express.Router();
 
+function isNonOrderLogText(text) {
+  return /(WAIT:|SKIP:|RETRY:)/i.test(String(text || ''));
+}
+
 async function getTodayOrderCount(userId) {
   if (!db.isDbReady() || !userId) return 0;
   const res = await db.query(
     `SELECT COUNT(*)::int AS cnt FROM order_events
-     WHERE user_id = $1 AND action = 'ACCEPTED' AND created_at >= CURRENT_DATE`,
+     WHERE user_id = $1
+       AND action = 'ACCEPTED'
+       AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
+       AND created_at >= CURRENT_DATE`,
     [userId]
   );
   return res.rows[0]?.cnt || 0;
@@ -336,6 +343,7 @@ async function insertOrderEventAndNotify(driver, ev) {
   const logText = String(ev.logText || '').trim();
   const platform = String(ev.platform || 'unknown').toLowerCase().slice(0, 32);
   const action = String(ev.action || 'ACCEPTED').toUpperCase().slice(0, 24);
+  if (action !== 'ACCEPTED' || isNonOrderLogText(logText)) return null;
   const clientEventId = String(ev.clientEventId || '').trim().slice(0, 100);
   const pickupAddress = String(ev.pickupAddress || '').trim().slice(0, 250);
   const dropAddress = String(ev.dropAddress || '').trim().slice(0, 250);
@@ -450,7 +458,9 @@ router.get('/driver/orders', requireDriverAuth, async (req, res) => {
     const result = await db.query(
       `SELECT *
        FROM order_events
-       WHERE user_id = $1 AND action = 'ACCEPTED'
+       WHERE user_id = $1
+         AND action = 'ACCEPTED'
+         AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
        ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC
        LIMIT 100`,
       [req.driver.id]
@@ -532,7 +542,10 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
       db.getCities(),
       db.isDbReady()
         ? db.query(
-            `SELECT * FROM order_events WHERE user_id = $1 AND action = 'ACCEPTED'
+            `SELECT * FROM order_events
+             WHERE user_id = $1
+               AND action = 'ACCEPTED'
+               AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
              ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC LIMIT 60`,
             [user.id]
           )

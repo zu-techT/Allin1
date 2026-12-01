@@ -3907,6 +3907,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         parsedOrders = dec
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
+            .where(_isRealAcceptedOrder)
             .toList();
       }
     } catch (_) {}
@@ -9207,12 +9208,23 @@ class _MainShellScreenState extends State<MainShellScreen>
     return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}, $hr12:$min:$sec $ap';
   }
 
+  bool _isRealAcceptedOrder(Map<String, dynamic> o) {
+    final action = (o['action'] ?? 'ACCEPTED').toString().trim().toUpperCase();
+    if (action != 'ACCEPTED') return false;
+    final lt = (o['logText'] ?? o['log_text'] ?? '').toString().toUpperCase();
+    if (lt.contains('WAIT:') || lt.contains('SKIP:') || lt.contains('RETRY:')) {
+      return false;
+    }
+    return true;
+  }
+
   List<Map<String, dynamic>> _mergedDriverOrders() {
     final cloud = RidovexaCloudService.instance;
     final out = <Map<String, dynamic>>[];
     final seen = <String>{};
 
     void addItem(Map<String, dynamic> m) {
+      if (!_isRealAcceptedOrder(m)) return;
       final cid = (m['clientEventId'] ?? m['client_event_id'] ?? '')
           .toString()
           .trim();

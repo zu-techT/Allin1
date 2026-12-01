@@ -106,14 +106,14 @@ router.get('/overview', async (_req, res) => {
       `),
       db.query(`
         SELECT
-          COUNT(*) FILTER (WHERE action = 'ACCEPTED')::int AS total_events_accepted,
-          COUNT(*) FILTER (WHERE action = 'ACCEPTED' AND created_at >= CURRENT_DATE)::int AS orders_today
+          COUNT(*) FILTER (WHERE action = 'ACCEPTED' AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)')::int AS total_events_accepted,
+          COUNT(*) FILTER (WHERE action = 'ACCEPTED' AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)' AND created_at >= CURRENT_DATE)::int AS orders_today
         FROM order_events
       `),
       db.query(`
         SELECT platform, COUNT(*)::int AS count
         FROM order_events
-        WHERE action = 'ACCEPTED'
+        WHERE action = 'ACCEPTED' AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
         GROUP BY platform
         ORDER BY count DESC
       `),
@@ -127,6 +127,7 @@ router.get('/overview', async (_req, res) => {
         SELECT oe.*, u.display_name, u.email
         FROM order_events oe
         LEFT JOIN users u ON u.id = oe.user_id
+        WHERE oe.action = 'ACCEPTED' AND COALESCE(oe.log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
         ORDER BY oe.created_at DESC
         LIMIT 15
       `),
@@ -193,7 +194,7 @@ router.get('/users', async (req, res) => {
               (fcm_token <> '') AS has_fcm, app_version,
               GREATEST(
                 total_accepted,
-                COALESCE((SELECT COUNT(*)::int FROM order_events oe WHERE oe.user_id = users.id AND oe.action = 'ACCEPTED'), 0)
+                COALESCE((SELECT COUNT(*)::int FROM order_events oe WHERE oe.user_id = users.id AND oe.action = 'ACCEPTED' AND COALESCE(oe.log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'), 0)
               ) AS total_accepted,
               last_active_at, created_at
        FROM users ${where}
@@ -230,6 +231,8 @@ router.get('/users/:id/orders', async (req, res) => {
         `SELECT *
          FROM order_events
          WHERE user_id = $1
+           AND action = 'ACCEPTED'
+           AND COALESCE(log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
          ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC
          LIMIT 200`,
         [userId]
@@ -635,6 +638,8 @@ router.get('/orders', async (req, res) => {
       `SELECT oe.*, u.display_name, u.email
        FROM order_events oe
        LEFT JOIN users u ON u.id = oe.user_id
+       WHERE oe.action = 'ACCEPTED'
+         AND COALESCE(oe.log_text, '') !~* '(WAIT:|SKIP:|RETRY:)'
        ORDER BY oe.created_at DESC
        LIMIT $1`,
       [limit]
@@ -642,6 +647,31 @@ router.get('/orders', async (req, res) => {
     res.json({ orders: result.rows });
   } catch (err) {
     res.status(500).json({ error: 'ORDERS_FETCH_FAILED', message: err.message });
+  }
+});
+
+router.post('/orders/cleanup', async (_req, res) => {
+  try {
+    if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
+    const [delOrd, delNotif] = await Promise.all([
+      db.query(
+        `DELETE FROM order_events
+         WHERE action <> 'ACCEPTED'
+            OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:)'`
+      ),
+      db.query(
+        `DELETE FROM admin_notifications
+         WHERE type = 'order_accepted'
+           AND COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:)'`
+      ),
+    ]);
+    res.json({
+      ok: true,
+      deletedOrders: delOrd.rowCount || 0,
+      deletedNotifications: delNotif.rowCount || 0,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'CLEANUP_FAILED', message: err.message });
   }
 });
 
