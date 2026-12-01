@@ -6044,18 +6044,43 @@ class _MainShellScreenState extends State<MainShellScreen>
     );
   }
 
+  Future<Map<String, dynamic>> _detectGpsPinWithLabel() async {
+    final cloud = RidovexaCloudService.instance;
+    final gps = await cloud.getCurrentGpsLocation();
+    if (gps['ok'] != true) {
+      return gps;
+    }
+    final lat = num.tryParse('${gps['lat']}')?.toDouble();
+    final lng = num.tryParse('${gps['lng']}')?.toDouble();
+    if (lat == null || lng == null) {
+      return {'ok': false, 'error': 'invalid_coords'};
+    }
+    final rev = await cloud.reverseGeocode(lat, lng);
+    final name = (rev?['name'] ?? '').toString().trim();
+    return {
+      'ok': true,
+      'lat': lat,
+      'lng': lng,
+      'name': name.isNotEmpty ? name : 'Current GPS',
+      'displayName': (rev?['displayName'] ?? '').toString().trim(),
+    };
+  }
+
   Future<void> _showDemandHotspotsSheet() async {
     final cloud = RidovexaCloudService.instance;
     final searchCtrl = TextEditingController();
     Timer? debounce;
     bool loading = true;
+    bool detectingGps = false;
     bool searching = false;
     String? errMsg;
+    String? gpsIssueCode;
     List<Map<String, dynamic>> hotspots = [];
     List<Map<String, dynamic>> suggestions = [];
     String activeCenterLabel = _homeAreaName.isNotEmpty
         ? _homeAreaName
         : (_selectedCity.isNotEmpty ? _selectedCity : 'Bengaluru');
+    bool usingLiveGps = false;
     double? activeLat = _homeAreaLat;
     double? activeLng = _homeAreaLng;
 
@@ -6071,17 +6096,21 @@ class _MainShellScreenState extends State<MainShellScreen>
               double? lat,
               double? lng,
               String? label,
+              bool isGps = false,
             }) async {
               setS(() {
                 loading = true;
                 errMsg = null;
                 suggestions = [];
-                if (label != null && label.isNotEmpty)
+                usingLiveGps = isGps;
+                if (label != null && label.isNotEmpty) {
                   activeCenterLabel = label;
+                }
               });
               final res = await cloud.fetchDemandHotspots(
                 lat: lat,
                 lng: lng,
+                label: isGps ? '' : label,
                 radiusKm: 8,
               );
               if (!sCtx.mounted) return;
@@ -6090,9 +6119,15 @@ class _MainShellScreenState extends State<MainShellScreen>
                     .whereType<Map>()
                     .map((e) => Map<String, dynamic>.from(e))
                     .toList();
+                final resolvedCenter = (res['center'] is Map)
+                    ? (res['center']['label'] ?? '').toString().trim()
+                    : '';
                 setS(() {
                   loading = false;
                   hotspots = list;
+                  if (resolvedCenter.isNotEmpty && isGps) {
+                    activeCenterLabel = resolvedCenter;
+                  }
                 });
               } else {
                 setS(() {
@@ -6103,20 +6138,58 @@ class _MainShellScreenState extends State<MainShellScreen>
               }
             }
 
-            if (!didInit) {
-              didInit = true;
-              Future.microtask(
-                () => loadHotspots(
+            Future<void> detectCurrentGps({
+              bool fallbackToDefault = false,
+            }) async {
+              setS(() {
+                detectingGps = true;
+                loading = true;
+                gpsIssueCode = null;
+                errMsg = null;
+              });
+              final gps = await _detectGpsPinWithLabel();
+              if (!sCtx.mounted) return;
+              if (gps['ok'] == true) {
+                activeLat = (gps['lat'] as num).toDouble();
+                activeLng = (gps['lng'] as num).toDouble();
+                final lbl = (gps['name'] ?? 'Current GPS').toString();
+                setS(() {
+                  detectingGps = false;
+                  gpsIssueCode = null;
+                });
+                await loadHotspots(
                   lat: activeLat,
                   lng: activeLng,
-                  label: activeCenterLabel,
-                ),
-              );
+                  label: lbl,
+                  isGps: true,
+                );
+              } else {
+                final code = (gps['error'] ?? 'unavailable').toString();
+                setS(() {
+                  detectingGps = false;
+                  gpsIssueCode = code;
+                });
+                if (fallbackToDefault || hotspots.isEmpty) {
+                  await loadHotspots(
+                    lat: activeLat,
+                    lng: activeLng,
+                    label: activeCenterLabel,
+                    isGps: false,
+                  );
+                } else {
+                  setS(() => loading = false);
+                }
+              }
+            }
+
+            if (!didInit) {
+              didInit = true;
+              Future.microtask(() => detectCurrentGps(fallbackToDefault: true));
             }
 
             final mq = MediaQuery.of(ctx);
             return Container(
-              constraints: BoxConstraints(maxHeight: mq.size.height * 0.88),
+              constraints: BoxConstraints(maxHeight: mq.size.height * 0.90),
               padding: EdgeInsets.fromLTRB(
                 16,
                 12,
@@ -6163,13 +6236,17 @@ class _MainShellScreenState extends State<MainShellScreen>
                               ),
                             ),
                             Text(
-                              'Center: $activeCenterLabel • High-demand IT Parks, Malls & Metro',
+                              usingLiveGps
+                                  ? '📍 Live GPS: $activeCenterLabel • Nearby IT Parks, Malls & Metro'
+                                  : 'Center: $activeCenterLabel • High-demand IT Parks, Malls & Metro',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.6,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF4B5563),
+                                fontWeight: FontWeight.w700,
+                                color: usingLiveGps
+                                    ? const Color(0xFF047857)
+                                    : const Color(0xFF4B5563),
                               ),
                             ),
                           ],
@@ -6178,57 +6255,173 @@ class _MainShellScreenState extends State<MainShellScreen>
                     ],
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: searchCtrl,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: Colors.white,
-                      isDense: true,
-                      prefixIcon: const Icon(
-                        Icons.my_location_rounded,
-                        color: orangeAccent,
-                        size: 19,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: searchCtrl,
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: Colors.white,
+                            isDense: true,
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              color: orangeAccent,
+                              size: 20,
+                            ),
+                            suffixIcon: searching
+                                ? const Padding(
+                                    padding: EdgeInsets.all(10),
+                                    child: SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : (searchCtrl.text.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(
+                                            Icons.clear_rounded,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            searchCtrl.clear();
+                                            setS(() => suggestions = []);
+                                          },
+                                        )
+                                      : null),
+                            hintText: 'Apna current area dalein (e.g. Hoodi)',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onChanged: (val) {
+                            debounce?.cancel();
+                            final q = val.trim();
+                            if (q.length < 2) {
+                              setS(() => suggestions = []);
+                              return;
+                            }
+                            setS(() => searching = true);
+                            debounce = Timer(
+                              const Duration(milliseconds: 350),
+                              () async {
+                                final res = await cloud.suggestLocations(q);
+                                if (sCtx.mounted) {
+                                  setS(() {
+                                    searching = false;
+                                    suggestions = res;
+                                  });
+                                }
+                              },
+                            );
+                          },
+                        ),
                       ),
-                      suffixIcon: searching
-                          ? const Padding(
-                              padding: EdgeInsets.all(10),
-                              child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                      const SizedBox(width: 7),
+                      SizedBox(
+                        height: 44,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: usingLiveGps
+                                ? const Color(0xFF047857)
+                                : orangeAccent,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: detectingGps
+                              ? null
+                              : () => detectCurrentGps(),
+                          icon: detectingGps
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.my_location_rounded, size: 16),
+                          label: Text(
+                            detectingGps ? 'GPS...' : 'My GPS',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (gpsIssueCode != null && !usingLiveGps) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF7ED),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: orangeAccent.withOpacity(0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.gps_off_rounded,
+                            size: 16,
+                            color: orangeAccent,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              gpsIssueCode == 'location_disabled'
+                                  ? 'Phone ka GPS band hai. On karein ya upar apna area search karein.'
+                                  : 'Location permission allow karein ya upar current area type karein.',
+                              style: const TextStyle(
+                                fontSize: 10.6,
+                                fontWeight: FontWeight.w700,
+                                color: navyDark,
                               ),
-                            )
-                          : null,
-                      hintText:
-                          'Apna current area search karein (e.g. Koramangala)',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () async {
+                              if (gpsIssueCode == 'location_disabled') {
+                                await cloud.openLocationSettings();
+                              } else {
+                                await detectCurrentGps();
+                              }
+                            },
+                            child: Text(
+                              gpsIssueCode == 'location_disabled'
+                                  ? 'Turn On GPS'
+                                  : 'Retry GPS',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                                color: orangeAccent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    onChanged: (val) {
-                      debounce?.cancel();
-                      final q = val.trim();
-                      if (q.length < 2) {
-                        setS(() => suggestions = []);
-                        return;
-                      }
-                      setS(() => searching = true);
-                      debounce = Timer(
-                        const Duration(milliseconds: 350),
-                        () async {
-                          final res = await cloud.suggestLocations(q);
-                          if (sCtx.mounted) {
-                            setS(() {
-                              searching = false;
-                              suggestions = res;
-                            });
-                          }
-                        },
-                      );
-                    },
-                  ),
+                  ],
                   if (suggestions.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     ConstrainedBox(
@@ -6273,6 +6466,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                                   lat: activeLat,
                                   lng: activeLng,
                                   label: (s['name'] ?? '').toString(),
+                                  isGps: false,
                                 );
                               },
                             );
@@ -6283,10 +6477,23 @@ class _MainShellScreenState extends State<MainShellScreen>
                   ],
                   const SizedBox(height: 10),
                   if (loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 28),
-                      child: Center(
-                        child: CircularProgressIndicator(color: orangeAccent),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Column(
+                        children: [
+                          const CircularProgressIndicator(color: orangeAccent),
+                          const SizedBox(height: 8),
+                          Text(
+                            detectingGps
+                                ? 'Detecting your current GPS location...'
+                                : 'Loading nearby hotspots...',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF4B5563),
+                            ),
+                          ),
+                        ],
                       ),
                     )
                   else if ((errMsg ?? '').isNotEmpty)
@@ -6319,6 +6526,9 @@ class _MainShellScreenState extends State<MainShellScreen>
                           final h = hotspots[idx];
                           final dist = num.tryParse('${h['distanceKm']}');
                           final mapsUrl = (h['mapsUrl'] ?? '').toString();
+                          final rawBadge = (h['badge'] ?? '📍').toString();
+                          final iconGlyph = rawBadge.split(' ').first;
+                          final catTag = (h['categoryTag'] ?? '').toString();
                           return Container(
                             padding: const EdgeInsets.all(11),
                             decoration: BoxDecoration(
@@ -6336,7 +6546,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${h['badge'] ?? '📍'} ${h['name'] ?? ''}',
+                                        '$iconGlyph ${h['name'] ?? ''}',
                                         style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w900,
@@ -6345,7 +6555,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${h['demandTag'] ?? 'Order Hub'}${dist != null ? ' • ${dist.toStringAsFixed(1)} km' : ''}${(h['postcode'] ?? '').toString().isNotEmpty ? ' • ${h['postcode']}' : ''}',
+                                        '${catTag.isNotEmpty ? '$catTag • ' : ''}${h['demandTag'] ?? 'Order Hub'}${dist != null ? ' • ${dist.toStringAsFixed(1)} km' : ''}${(h['postcode'] ?? '').toString().isNotEmpty ? ' • ${h['postcode']}' : ''}',
                                         style: const TextStyle(
                                           fontSize: 10.6,
                                           fontWeight: FontWeight.w600,
@@ -8080,7 +8290,40 @@ class _MainShellScreenState extends State<MainShellScreen>
                                       setS(() => suggestions = []);
                                     },
                                   )
-                                : null),
+                                : IconButton(
+                                    tooltip: 'Use Current GPS Location',
+                                    icon: const Icon(
+                                      Icons.my_location_rounded,
+                                      color: orangeAccent,
+                                      size: 19,
+                                    ),
+                                    onPressed: expanding
+                                        ? null
+                                        : () async {
+                                            setS(() {
+                                              expanding = true;
+                                              errMsg = null;
+                                            });
+                                            final gps =
+                                                await _detectGpsPinWithLabel();
+                                            if (!sCtx.mounted) return;
+                                            if (gps['ok'] == true) {
+                                              await runExpand(gps, selectedKm);
+                                            } else {
+                                              final code =
+                                                  (gps['error'] ??
+                                                          'unavailable')
+                                                      .toString();
+                                              setS(() {
+                                                expanding = false;
+                                                errMsg =
+                                                    code == 'location_disabled'
+                                                    ? 'Phone ka GPS band hai. On karein ya area type karein.'
+                                                    : 'GPS detect nahi ho paya — area type karke select karein.';
+                                              });
+                                            }
+                                          },
+                                  )),
                       hintText: isHomeMode
                           ? 'Ghar ka area type karein e.g. Yelahanka, Hoodi'
                           : 'Type area e.g. Indiranagar, Hoodi${cloud.driverCity.isNotEmpty ? ' (${cloud.driverCity})' : ''}',

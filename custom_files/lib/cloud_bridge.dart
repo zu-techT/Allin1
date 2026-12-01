@@ -1744,9 +1744,50 @@ class RidovexaCloudService {
     }
   }
 
+  Future<Map<String, dynamic>> getCurrentGpsLocation() async {
+    try {
+      final res = await _channel.invokeMethod<dynamic>('getCurrentGpsLocation');
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+    return {'ok': false, 'error': 'unavailable'};
+  }
+
+  Future<bool> openLocationSettings() async {
+    try {
+      final res = await _channel.invokeMethod<dynamic>('openLocationSettings');
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> reverseGeocode(double lat, double lng) async {
+    if (backendUrl.isEmpty) return null;
+    try {
+      final uri = Uri.parse('$backendUrl/api/locations/reverse').replace(
+        queryParameters: {'lat': lat.toString(), 'lng': lng.toString()},
+      );
+      final resp = await http
+          .get(uri, headers: _driverHeaders())
+          .timeout(const Duration(seconds: 9));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final data = Map<String, dynamic>.from(jsonDecode(resp.body));
+        if (data['ok'] == true && data['location'] is Map) {
+          return Map<String, dynamic>.from(data['location']);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<Map<String, dynamic>> fetchDemandHotspots({
     double? lat,
     double? lng,
+    String? label,
     double radiusKm = 8,
   }) async {
     if (backendUrl.isEmpty) {
@@ -1757,6 +1798,7 @@ class RidovexaCloudService {
         queryParameters: {
           'radiusKm': radiusKm.toString(),
           if (driverCity.isNotEmpty) 'city': driverCity,
+          if (label != null && label.trim().isNotEmpty) 'label': label.trim(),
           if (lat != null) 'lat': lat.toString(),
           if (lng != null) 'lng': lng.toString(),
         },

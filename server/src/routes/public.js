@@ -812,9 +812,24 @@ router.get('/locations/hubs', optionalDriverAuth, async (req, res) => {
   }
 });
 
+router.get('/locations/reverse', optionalDriverAuth, async (req, res) => {
+  try {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: 'INVALID_COORDS', message: 'Valid lat & lng required.' });
+    }
+    const loc = await locations.reverseGeocodePoint(lat, lng);
+    res.json({ ok: true, location: loc });
+  } catch (err) {
+    res.status(500).json({ error: 'REVERSE_GEOCODE_FAILED', message: err.message });
+  }
+});
+
 router.get('/locations/hotspots', optionalDriverAuth, async (req, res) => {
   try {
     const city = String(req.query.city || req.driver?.city || 'Bengaluru').trim();
+    const label = String(req.query.label || '').trim().slice(0, 80);
     const lat = req.query.lat != null ? Number(req.query.lat) : undefined;
     const lng = req.query.lng != null ? Number(req.query.lng) : undefined;
     const radiusKm = Math.max(2, Math.min(20, Number(req.query.radiusKm || 8)));
@@ -827,7 +842,7 @@ router.get('/locations/hotspots', optionalDriverAuth, async (req, res) => {
       });
     }
 
-    const result = await locations.findDemandHotspots({ lat, lng, city, radiusKm, maxItems: 15 });
+    const result = await locations.findDemandHotspots({ lat, lng, city, label, radiusKm, maxItems: 15 });
 
     if (db.isDbReady()) {
       db.query(

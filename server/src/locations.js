@@ -568,11 +568,85 @@ function extractAliasesForAreas(areas, elements) {
   return out.slice(0, 24);
 }
 
-async function resolveCoords({ lat, lng, city = '' }) {
+async function reverseGeocodePoint(lat, lng) {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return null;
+
+  try {
+    const d = await fetchJson(
+      `https://photon.komoot.io/reverse?lat=${nLat.toFixed(6)}&lon=${nLng.toFixed(6)}&lang=en`,
+      {},
+      2800
+    );
+    const props = d?.features?.[0]?.properties;
+    if (props) {
+      const name = String(props.locality || props.neighbourhood || props.suburb || props.district || props.name || '').trim();
+      const city = String(props.city || props.county || props.state_district || '').trim();
+      const state = String(props.state || '').trim();
+      const postcode = String(props.postcode || '').trim();
+      if (name) {
+        return {
+          name,
+          displayName: [name, city, postcode].filter(Boolean).join(', '),
+          city,
+          state,
+          postcode,
+          lat: nLat,
+          lng: nLng,
+        };
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const nom = await fetchJson(
+      `https://nominatim.openstreetmap.org/reverse?lat=${nLat.toFixed(6)}&lon=${nLng.toFixed(6)}&format=jsonv2&addressdetails=1&accept-language=en`,
+      {},
+      3200
+    );
+    const addr = nom?.address || {};
+    const name = String(
+      addr.neighbourhood || addr.suburb || addr.quarter || addr.city_district || addr.town || addr.village || nom?.name || ''
+    ).trim();
+    const city = String(addr.city || addr.town || addr.state_district || '').trim();
+    const state = String(addr.state || '').trim();
+    const postcode = String(addr.postcode || '').trim();
+    if (name || city) {
+      return {
+        name: name || city,
+        displayName: [name || city, city && city !== name ? city : '', postcode].filter(Boolean).join(', '),
+        city,
+        state,
+        postcode,
+        lat: nLat,
+        lng: nLng,
+      };
+    }
+  } catch (_) {}
+
+  return {
+    name: `${nLat.toFixed(3)}, ${nLng.toFixed(3)}`,
+    displayName: `${nLat.toFixed(4)}, ${nLng.toFixed(4)}`,
+    city: '',
+    state: '',
+    postcode: '',
+    lat: nLat,
+    lng: nLng,
+  };
+}
+
+async function resolveCoords({ lat, lng, city = '', reverseIfEmpty = false }) {
   const nLat = Number(lat);
   const nLng = Number(lng);
   if (Number.isFinite(nLat) && Number.isFinite(nLng) && (Math.abs(nLat) > 0.1 || Math.abs(nLng) > 0.1)) {
-    return { lat: nLat, lng: nLng, label: city || 'Area' };
+    if (reverseIfEmpty) {
+      const rev = await reverseGeocodePoint(nLat, nLng);
+      if (rev && rev.name) {
+        return { lat: nLat, lng: nLng, label: rev.name, postcode: rev.postcode || '', city: rev.city || city };
+      }
+    }
+    return { lat: nLat, lng: nLng, label: city || 'Current Location' };
   }
   const cLow = String(city || '').trim().toLowerCase();
   for (const [k, coords] of Object.entries(CITY_CENTER_COORDS)) {
@@ -632,7 +706,7 @@ async function getOsmHubs({ lat, lng, city = '', category = 'tech_parks', radius
   const cleanRadius = Math.max(2, Math.min(25, Number(radiusKm || 12)));
   const cleanMax = Math.max(5, Math.min(40, Number(maxItems || 25)));
   const radiusMeters = Math.round(cleanRadius * 1000);
-  const cacheKey = `hub1|${catKey}|${center.lat.toFixed(2)},${center.lng.toFixed(2)}|${cleanRadius}|${String(city || '').toLowerCase()}`;
+  const cacheKey = `hub2|${catKey}|${center.lat.toFixed(2)},${center.lng.toFixed(2)}|${cleanRadius}|${String(city || '').toLowerCase()}`;
 
   if (db.isDbReady()) {
     try {
@@ -761,6 +835,29 @@ async function getOsmHubs({ lat, lng, city = '', category = 'tech_parks', radius
     }
   }
 
+  const canonicalHubKey = (s) =>
+    s
+      .toLowerCase()
+      .replace(/^\s*(inox|pvr|cinepolis|carnival|imax)\s+/i, '')
+      .replace(/\s+(parking|junction|basement|annexe|gate|entrance|exit|stop|circle|extension|block)\s*$/i, '')
+      .replace(/[^a-z0-9]/g, '');
+  const noiseHubRe = /(\(u\/c\)|under construction|\bparking\b|\bbasement\b|\batm\b|\btoilet\b|\bpark road\b)/i;
+  const cityNamesSkip = new Set([
+    'bengaluru',
+    'bangalore',
+    'mumbai',
+    'delhi',
+    'new delhi',
+    'hyderabad',
+    'chennai',
+    'pune',
+    'kolkata',
+    'ahmedabad',
+    'jaipur',
+    'india',
+    String(city || '').trim().toLowerCase(),
+  ]);
+
   const seen = new Set();
   const hubs = [];
   for (const el of allElems) {
@@ -768,11 +865,13 @@ async function getOsmHubs({ lat, lng, city = '', category = 'tech_parks', radius
     const nm = String(t['name:en'] || t.name || '').trim();
     if (nm.length < 3 || nm.length > 65 || /^\d+$/.test(nm)) continue;
     const low = nm.toLowerCase();
-    if (seen.has(low)) continue;
+    if (cityNamesSkip.has(low) || noiseHubRe.test(low)) continue;
+    const cKey = canonicalHubKey(nm);
+    if (!cKey || seen.has(cKey)) continue;
     const hLat = Number(el.lat ?? el.center?.lat);
     const hLng = Number(el.lon ?? el.center?.lon);
     if (!Number.isFinite(hLat) || !Number.isFinite(hLng)) continue;
-    seen.add(low);
+    seen.add(cKey);
     const distanceKm = haversineKm(center.lat, center.lng, hLat, hLng);
     hubs.push({
       name: nm,
@@ -801,11 +900,18 @@ async function getOsmHubs({ lat, lng, city = '', category = 'tech_parks', radius
   return { category: catKey, label: meta.label, center, hubs: sliced, cached: false };
 }
 
-async function findDemandHotspots({ lat, lng, city = '', radiusKm = 8, maxItems = 15 }) {
-  const center = await resolveCoords({ lat, lng, city });
+async function findDemandHotspots({ lat, lng, city = '', label = '', radiusKm = 8, maxItems = 15 }) {
+  const center = await resolveCoords({
+    lat,
+    lng,
+    city,
+    reverseIfEmpty: !label || label.trim().toLowerCase() === String(city || '').trim().toLowerCase(),
+  });
+  if (label && label.trim()) center.label = label.trim();
+
   const cleanRadius = Math.max(2, Math.min(20, Number(radiusKm || 8)));
   const cleanMax = Math.max(5, Math.min(30, Number(maxItems || 15)));
-  const cacheKey = `hot1|${center.lat.toFixed(2)},${center.lng.toFixed(2)}|${cleanRadius}|${String(city || '').toLowerCase()}`;
+  const cacheKey = `hot2|${center.lat.toFixed(2)},${center.lng.toFixed(2)}|${cleanRadius}|${String(city || '').toLowerCase()}`;
 
   if (db.isDbReady()) {
     try {
@@ -828,17 +934,27 @@ async function findDemandHotspots({ lat, lng, city = '', radiusKm = 8, maxItems 
 
   const combined = [];
   const seen = new Set();
-  const addItems = (list, defaultBadge, demandLabel, scoreBase) => {
+  const canonicalHotKey = (s) =>
+    s
+      .toLowerCase()
+      .replace(/^\s*(inox|pvr|cinepolis|carnival|imax)\s+/i, '')
+      .replace(/\s+(parking|junction|basement|annexe|gate|entrance|exit|metro station|railway station)\s*$/i, '')
+      .replace(/[^a-z0-9]/g, '');
+
+  const addItems = (list, defaultIcon, categoryTag, demandLabel, scoreBase) => {
     for (const item of list || []) {
       const nm = String(item?.name || '').trim();
-      const low = nm.toLowerCase();
-      if (!nm || seen.has(low)) continue;
-      seen.add(low);
+      if (!nm) continue;
+      const cKey = canonicalHotKey(nm);
+      if (!cKey || seen.has(cKey)) continue;
+      seen.add(cKey);
       const dist = Number(item.distanceKm ?? haversineKm(center.lat, center.lng, item.lat, item.lng));
       const score = Math.round((scoreBase - Math.min(dist, 15) * 3) * 10) / 10;
+      const iconOnly = String(item.badge || defaultIcon).split(' ')[0] || defaultIcon;
       combined.push({
         name: nm,
-        badge: item.badge || defaultBadge,
+        badge: iconOnly,
+        categoryTag,
         demandTag: demandLabel,
         postcode: item.postcode || '',
         distanceKm: dist,
@@ -850,10 +966,10 @@ async function findDemandHotspots({ lat, lng, city = '', radiusKm = 8, maxItems 
     }
   };
 
-  if (techRes.status === 'fulfilled') addItems(techRes.value.hubs, '🏢 Tech Park', 'High Parcel + Office Rides', 100);
-  if (mallRes.status === 'fulfilled') addItems(mallRes.value.hubs, '🛍️ Mall', 'Evening + Weekend Surge', 95);
-  if (transitRes.status === 'fulfilled') addItems(transitRes.value.hubs, '🚇 Metro Hub', 'Continuous Passenger Flow', 92);
-  if (nearbyRes.status === 'fulfilled') addItems(nearbyRes.value.areas, '📍 Commercial Area', 'Local Order Zone', 80);
+  if (techRes.status === 'fulfilled') addItems(techRes.value.hubs, '🏢', 'Tech Park', 'High Parcel + Office Rides', 100);
+  if (mallRes.status === 'fulfilled') addItems(mallRes.value.hubs, '🛍️', 'Mall', 'Evening + Weekend Surge', 95);
+  if (transitRes.status === 'fulfilled') addItems(transitRes.value.hubs, '🚇', 'Metro Hub', 'Continuous Passenger Flow', 92);
+  if (nearbyRes.status === 'fulfilled') addItems(nearbyRes.value.areas, '📍', 'Demand Zone', 'Local Order Zone', 80);
 
   combined.sort((a, b) => b.score - a.score);
   const hotspots = combined.slice(0, cleanMax);
@@ -877,6 +993,7 @@ module.exports = {
   normalizeNearbyOsmElements,
   extractPincodesFromElements,
   extractAliasesForAreas,
+  reverseGeocodePoint,
   suggestLocations,
   expandNearbyLocations,
   getOsmHubs,

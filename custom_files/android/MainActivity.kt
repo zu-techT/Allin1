@@ -7,11 +7,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
@@ -29,6 +35,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -38,6 +45,7 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.autoaccept.ride_auto_accept/accessibility"
     private var methodChannel: MethodChannel? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var pendingLocationResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -167,6 +175,12 @@ class MainActivity : FlutterActivity() {
                 }
                 "openAppDetailsSettings" -> {
                     result.success(openAppDetailsSettings())
+                }
+                "getCurrentGpsLocation" -> {
+                    handleGetCurrentGpsLocation(result)
+                }
+                "openLocationSettings" -> {
+                    result.success(openLocationSettings())
                 }
                 else -> result.notImplemented()
             }
@@ -720,6 +734,186 @@ class MainActivity : FlutterActivity() {
             } catch (_: Exception) {}
         }
         return openAppDetailsSettings()
+    }
+
+    private fun openLocationSettings(): Boolean {
+        return try {
+            val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun handleGetCurrentGpsLocation(result: MethodChannel.Result) {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!fineGranted && !coarseGranted) {
+            pendingLocationResult?.success(mapOf("ok" to false, "error" to "superseded"))
+            pendingLocationResult = result
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                1002
+            )
+            return
+        }
+        fetchBestGpsLocation(result)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1002) {
+            val res = pendingLocationResult
+            pendingLocationResult = null
+            if (res == null) return
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (granted) {
+                fetchBestGpsLocation(res)
+            } else {
+                res.success(mapOf("ok" to false, "error" to "permission_denied"))
+            }
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun fetchBestGpsLocation(result: MethodChannel.Result) {
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val gpsOn = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+            val netOn = try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
+
+            val candidates = mutableListOf<Location>()
+            for (prov in listOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+            )) {
+                try {
+                    lm.getLastKnownLocation(prov)?.let { candidates.add(it) }
+                } catch (_: Exception) {}
+            }
+            val bestLast = candidates.maxByOrNull { it.time }
+
+            if (bestLast != null &&
+                (System.currentTimeMillis() - bestLast.time) <= 180_000L &&
+                bestLast.accuracy <= 250f
+            ) {
+                result.success(
+                    mapOf(
+                        "ok" to true,
+                        "lat" to bestLast.latitude,
+                        "lng" to bestLast.longitude,
+                        "accuracy" to bestLast.accuracy.toDouble()
+                    )
+                )
+                return
+            }
+
+            if (!gpsOn && !netOn) {
+                if (bestLast != null) {
+                    result.success(
+                        mapOf(
+                            "ok" to true,
+                            "lat" to bestLast.latitude,
+                            "lng" to bestLast.longitude,
+                            "accuracy" to bestLast.accuracy.toDouble()
+                        )
+                    )
+                } else {
+                    result.success(mapOf("ok" to false, "error" to "location_disabled"))
+                }
+                return
+            }
+
+            val replied = AtomicBoolean(false)
+            val handler = Handler(Looper.getMainLooper())
+            val activeSignals = mutableListOf<CancellationSignal>()
+            val activeListeners = mutableListOf<LocationListener>()
+
+            fun finishWith(loc: Location?, err: String? = null) {
+                if (!replied.compareAndSet(false, true)) return
+                for (sig in activeSignals) {
+                    try { sig.cancel() } catch (_: Exception) {}
+                }
+                for (lst in activeListeners) {
+                    try { lm.removeUpdates(lst) } catch (_: Exception) {}
+                }
+                handler.removeCallbacksAndMessages(null)
+                runOnUiThread {
+                    if (loc != null) {
+                        result.success(
+                            mapOf(
+                                "ok" to true,
+                                "lat" to loc.latitude,
+                                "lng" to loc.longitude,
+                                "accuracy" to loc.accuracy.toDouble()
+                            )
+                        )
+                    } else {
+                        result.success(mapOf("ok" to false, "error" to (err ?: "location_unavailable")))
+                    }
+                }
+            }
+
+            val providers = mutableListOf<String>()
+            if (netOn) providers.add(LocationManager.NETWORK_PROVIDER)
+            if (gpsOn) providers.add(LocationManager.GPS_PROVIDER)
+
+            for (prov in providers) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val sig = CancellationSignal()
+                    activeSignals.add(sig)
+                    try {
+                        lm.getCurrentLocation(
+                            prov,
+                            sig,
+                            mainExecutor,
+                            java.util.function.Consumer { loc ->
+                                if (loc != null) finishWith(loc)
+                            }
+                        )
+                    } catch (_: Exception) {}
+                } else {
+                    val listener = object : LocationListener {
+                        override fun onLocationChanged(location: Location) {
+                            finishWith(location)
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                        override fun onProviderEnabled(provider: String) {}
+                        override fun onProviderDisabled(provider: String) {}
+                    }
+                    activeListeners.add(listener)
+                    try {
+                        lm.requestLocationUpdates(prov, 0L, 0f, listener, Looper.getMainLooper())
+                    } catch (_: Exception) {}
+                }
+            }
+
+            handler.postDelayed({
+                finishWith(bestLast, if (bestLast == null) "timeout" else null)
+            }, 6500L)
+        } catch (e: Exception) {
+            result.success(mapOf("ok" to false, "error" to (e.message ?: "gps_error")))
+        }
     }
 
     override fun onDestroy() {
