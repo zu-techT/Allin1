@@ -113,8 +113,8 @@ const DEFAULT_PLATFORM_RULES = [
     key_name: 'uber',
     display_name: 'Uber',
     default_package: 'com.ubercab.driver',
-    alt_packages: ['com.ubercab.driver'],
-    accept_keywords: ['match', 'accept trip', 'accept ride', 'accept delivery', 'accept', 'tap to accept'],
+    alt_packages: ['com.ubercab.driver', 'com.ubercab.uberdriver'],
+    accept_keywords: ['confirm', 'match', 'confirm trip', 'confirm ride', 'confirm delivery', 'confirm order', 'accept trip', 'accept ride', 'accept delivery', 'accept', 'tap to accept'],
     reject_keywords: ['accepted', 'auto accept'],
     accept_mode: 'tap',
     globally_enabled: true,
@@ -718,6 +718,20 @@ async function initDb() {
         ]
       );
     }
+
+    // Ensure existing Uber rules include "confirm" (used by Bike/Parcel direct offer popups in India)
+    await pool.query(
+      `UPDATE platform_rules
+       SET accept_keywords = (
+         SELECT jsonb_agg(DISTINCT kw)
+         FROM jsonb_array_elements_text(
+           COALESCE(accept_keywords, '[]'::jsonb) || '["confirm","confirm trip","confirm ride","confirm delivery","confirm order","match"]'::jsonb
+         ) AS t(kw)
+       ),
+       updated_at = NOW()
+       WHERE key_name = 'uber'
+         AND NOT (COALESCE(accept_keywords, '[]'::jsonb) ? 'confirm')`
+    );
 
     dbReady = true;
     dbError = null;

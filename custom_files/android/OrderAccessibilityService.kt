@@ -255,6 +255,10 @@ class OrderAccessibilityService : AccessibilityService() {
         """^match(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs|second|seconds)?\)?)?(?:\s*[>›»→▸]+)?$""",
         RegexOption.IGNORE_CASE
     )
+    private val exactBareConfirmRegex = Regex(
+        """^confirm(?:\s*(?:trip|ride|order|delivery|booking)?(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs|second|seconds)?\)?|\s*\d{1,2}:\d{2})?)?(?:\s*[>›»→▸]+)?$""",
+        RegexOption.IGNORE_CASE
+    )
     private val perKmRateRegex = Regex(
         """(?:₹|INR|Rs\.?)\s*\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*/\s*(?:km|kms|hr|min|trip)\b""",
         RegexOption.IGNORE_CASE
@@ -417,7 +421,10 @@ class OrderAccessibilityService : AccessibilityService() {
                             collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
                         } else if (winPkg.isEmpty() || winPkg == "android" ||
                             window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
-                            window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+                            window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
+                            ((window.isActive || window.isFocused || window.layer > 0) &&
+                                !winPkg.contains("launcher", ignoreCase = true) &&
+                                !winPkg.contains("chrome", ignoreCase = true))
                         ) {
                             // Some OEM SYSTEM_ALERT_WINDOW / lockscreen overlays omit root.packageName
                             collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
@@ -425,7 +432,7 @@ class OrderAccessibilityService : AccessibilityService() {
                             if (winAppKey == null && (list.isNotEmpty() || occludedList.isNotEmpty())) {
                                 val allTxt = (list + occludedList).joinToString(" ") { it.text }
                                 if (inlineCurrencyRegex.containsMatchIn(allTxt) && kmAnchorRegex.containsMatchIn(allTxt)) {
-                                    val sample = (list + occludedList).take(5).joinToString(" | ") { it.text.take(18) }
+                                    val sample = (list + occludedList).take(6).joinToString(" | ") { it.text.take(18) }
                                     logOnce(prefs, "OVERLAY TRACE [t=${window.type}, pkg=$winPkg, n=${list.size}/${occludedList.size}: $sample]")
                                 }
                             }
@@ -523,8 +530,9 @@ class OrderAccessibilityService : AccessibilityService() {
                 val occludedNodes = windowOccludedMap[winId] ?: emptyList()
                 if (winNodes.isEmpty() && occludedNodes.isEmpty()) continue
                 var tapCandidates = findGeneralAcceptCandidates(winNodes, candidateAppKey, remoteRule, screenH)
+                var evalAllNodes = winNodes
                 if (tapCandidates.isEmpty() && occludedNodes.isNotEmpty()) {
-                    // Fallback: progress-bar overlay animation over Match/Accept button can mark leaf isVisibleToUser=false
+                    // Fallback: progress-bar overlay animation over Match/Confirm button can mark leaf isVisibleToUser=false
                     tapCandidates = findGeneralAcceptCandidates(
                         occludedNodes,
                         candidateAppKey,
@@ -532,13 +540,17 @@ class OrderAccessibilityService : AccessibilityService() {
                         screenH,
                         relaxedEnabled = true
                     )
+                    if (tapCandidates.isNotEmpty()) {
+                        evalAllNodes = (winNodes + occludedNodes)
+                            .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+                    }
                 }
                 if (tapCandidates.isNotEmpty()) {
                     if (evaluateGeneralCandidates(
                             prefs = prefs,
                             appKey = candidateAppKey,
                             remoteRule = remoteRule,
-                            allNodes = winNodes,
+                            allNodes = evalAllNodes,
                             candidates = tapCandidates,
                             screenW = screenW,
                             screenH = screenH
@@ -546,13 +558,14 @@ class OrderAccessibilityService : AccessibilityService() {
                     ) {
                         return
                     }
-                } else if ((candidateAppKey == "uber" || candidateAppKey == "ola") && winNodes.size >= 3) {
-                    val hasOfferSignal = winNodes.any {
+                } else if ((candidateAppKey == "uber" || candidateAppKey == "ola") && (winNodes.size + occludedNodes.size) >= 3) {
+                    val combinedWin = winNodes + occludedNodes
+                    val hasOfferSignal = combinedWin.any {
                         inlineCurrencyRegex.containsMatchIn(it.text) || kmAnchorRegex.containsMatchIn(it.text)
                     }
                     if (hasOfferSignal) {
-                        val bottomSample = winNodes.takeLast(3).joinToString(" | ") { it.text.take(20) }
-                        logOnce(prefs, "${candidateAppKey.uppercase(Locale.getDefault())} SCAN: Accept/Match button not found [$bottomSample]")
+                        val bottomSample = combinedWin.takeLast(4).joinToString(" | ") { it.text.take(20) }
+                        logOnce(prefs, "${candidateAppKey.uppercase(Locale.getDefault())} SCAN: Offer button not found [$bottomSample]")
                     }
                 }
             }
@@ -687,6 +700,12 @@ class OrderAccessibilityService : AccessibilityService() {
                     lastSkipReason = "$displayTitle SKIP: Fare ₹${fare.toInt()} < ₹${minFare.toInt()}"
                     continue
                 }
+            }
+
+            val hasConcreteOfferEvidence = (fare != null || pickupKm != null || dropKm != null)
+            if (!hasConcreteOfferEvidence) {
+                lastSkipReason = "$displayTitle WAIT: Waiting for offer fare or distance details"
+                continue
             }
 
             val (fallbackPick, fallbackDrop) = extractOrderAddresses(evalNodes)
@@ -985,7 +1004,8 @@ class OrderAccessibilityService : AccessibilityService() {
         depth: Int = 0,
         occludedList: MutableList<NodeItem>? = null
     ) {
-        if (node == null || depth > 42) return
+        if (node == null || depth > 80) return
+        if (list.size + (occludedList?.size ?: 0) >= 450) return
 
         val finalStr = extractNodeReadableText(node)
         if (finalStr.isNotEmpty()) {
@@ -998,11 +1018,11 @@ class OrderAccessibilityService : AccessibilityService() {
                 if (node.isVisibleToUser) {
                     list.add(NodeItem(windowId, finalStr, rect, node))
                 } else if (occludedList != null &&
-                    finalStr.length in 3..48 &&
-                    rect.width() >= dpToPx(24) &&
-                    rect.height() >= dpToPx(14) &&
-                    rect.top >= (screenH * 0.10).toInt() &&
-                    rect.bottom <= (screenH * 0.97).toInt()
+                    finalStr.length in 1..200 &&
+                    rect.width() >= dpToPx(20) &&
+                    rect.height() >= dpToPx(12) &&
+                    rect.top >= (screenH * 0.06).toInt() &&
+                    rect.bottom <= (screenH * 0.98).toInt()
                 ) {
                     occludedList.add(NodeItem(windowId, finalStr, rect, node))
                 }
@@ -1032,7 +1052,11 @@ class OrderAccessibilityService : AccessibilityService() {
             )
             "rapido" -> mutableListOf("accept ride", "accept order", "accept delivery", "slide to accept", "accept")
             "ola" -> mutableListOf("accept ride", "accept trip", "accept booking", "accept")
-            "uber" -> mutableListOf("match", "accept trip", "accept ride", "accept delivery", "tap to accept", "accept")
+            "uber" -> mutableListOf(
+                "confirm", "match", "confirm trip", "confirm ride",
+                "confirm delivery", "confirm order", "accept trip",
+                "accept ride", "accept delivery", "tap to accept", "accept"
+            )
             else -> mutableListOf("swipe to accept", "slide to accept", "accept order", "accept ride", "accept")
         }
 
@@ -1050,7 +1074,7 @@ class OrderAccessibilityService : AccessibilityService() {
                         if (!parsed.contains(essential)) acceptKeywords.add(essential)
                     }
                 } else if (appKey == "uber") {
-                    for (essential in listOf("match", "accept")) {
+                    for (essential in listOf("confirm", "match", "confirm trip", "confirm ride", "confirm delivery", "accept")) {
                         if (!parsed.contains(essential)) acceptKeywords.add(essential)
                     }
                 } else if (appKey == "ola" || appKey == "rapido") {
@@ -1077,6 +1101,7 @@ class OrderAccessibilityService : AccessibilityService() {
             kw == "accept" -> exactBareAcceptRegex.matches(lower) || acceptInSecondsRegex.matches(lower)
             kw == "accept in" || kw == "accept in xs" -> acceptInSecondsRegex.matches(lower)
             kw == "match" -> exactBareMatchRegex.matches(lower)
+            kw == "confirm" -> exactBareConfirmRegex.matches(lower)
             kw.contains(" ") -> lower == kw || lower.contains(kw)
             else -> Regex("""\b${Regex.escape(kw)}\b""").containsMatchIn(lower)
         }
@@ -1763,6 +1788,31 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isSafeClickableButtonContainer(
+        container: AccessibilityNodeInfo,
+        containerRect: Rect,
+        acceptBounds: Rect,
+        screenW: Int
+    ): Boolean {
+        if (!container.isClickable) return false
+        if (containerRect.width() < acceptBounds.width() || containerRect.width() > screenW - dpToPx(8)) {
+            return false
+        }
+        if (containerRect.height() !in dpToPx(24)..dpToPx(116)) return false
+        if (abs(containerRect.centerX() - acceptBounds.centerX()) > dpToPx(48)) return false
+        for (i in 0 until container.childCount) {
+            val ch = container.getChild(i) ?: continue
+            if (ch.isClickable) {
+                val cr = Rect()
+                ch.getBoundsInScreen(cr)
+                if (!Rect.intersects(cr, acceptBounds)) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     private fun tryAccessibilityClick(
         node: AccessibilityNodeInfo,
         acceptBounds: Rect? = null,
@@ -1770,17 +1820,14 @@ class OrderAccessibilityService : AccessibilityService() {
     ): Boolean {
         var current: AccessibilityNodeInfo? = node
         var depth = 0
-        while (current != null && depth < 6) {
+        while (current != null && depth < 10) {
             if (current.isClickable) {
                 val boundsOk = if (acceptBounds == null) {
                     true
                 } else {
                     val r = Rect()
                     current.getBoundsInScreen(r)
-                    r.height() in dpToPx(24)..dpToPx(116) &&
-                        r.width() <= screenW - dpToPx(10) &&
-                        r.left >= acceptBounds.left - dpToPx(96) &&
-                        abs(r.centerX() - acceptBounds.centerX()) <= dpToPx(44)
+                    current == node || isSafeClickableButtonContainer(current, r, acceptBounds, screenW)
                 }
                 if (boundsOk && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                     return true
@@ -1801,20 +1848,14 @@ class OrderAccessibilityService : AccessibilityService() {
         onSuccess: () -> Unit,
         onCancelled: () -> Unit
     ) {
-        // Resolve the clickable button container if it tightly wraps acceptNode without expanding over sibling [X]
+        // Resolve the clickable button container wrapping Confirm / Match / Accept without capturing adjacent icon buttons
         var targetRect = Rect(acceptNode.bounds)
         var parentCur = acceptNode.node.parent
         var depth = 0
-        while (parentCur != null && depth < 6) {
+        while (parentCur != null && depth < 10) {
             val r = Rect()
             parentCur.getBoundsInScreen(r)
-            if (parentCur.isClickable &&
-                r.width() >= acceptNode.bounds.width() &&
-                r.height() in dpToPx(24)..dpToPx(112) &&
-                r.width() <= screenW - dpToPx(10) &&
-                r.left >= acceptNode.bounds.left - dpToPx(96) &&
-                abs(r.centerX() - acceptNode.bounds.centerX()) <= dpToPx(42)
-            ) {
+            if (isSafeClickableButtonContainer(parentCur, r, acceptNode.bounds, screenW)) {
                 targetRect = r
                 break
             }
@@ -1852,7 +1893,15 @@ class OrderAccessibilityService : AccessibilityService() {
                                         tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)
                                     }
                                 } catch (_: Exception) {}
-                            }, 280L)
+                            }, 110L)
+                            mainHandler.postDelayed({
+                                try {
+                                    if (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) {
+                                        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                                        logOnce(prefs, "OVERLAY DIAG: ${acceptNode.text.take(18)} still visible after tap (${targetRect.toShortString()})")
+                                    }
+                                } catch (_: Exception) {}
+                            }, 420L)
                         }
                     }
 
@@ -2066,6 +2115,10 @@ class OrderAccessibilityService : AccessibilityService() {
                     .lowercase(Locale.getDefault()).contains(key)
         }
 
+        val hasUberAction = nodes.any {
+            val t = it.text.trim()
+            exactBareMatchRegex.matches(t) || exactBareConfirmRegex.matches(t)
+        }
         if (isEnabled("uber") && (
                 joined.contains("uber") ||
                     joined.contains("/km est") ||
@@ -2074,7 +2127,11 @@ class OrderAccessibilityService : AccessibilityService() {
                     joined.contains("go ac") ||
                     joined.contains("go priority") ||
                     joined.contains("long trip") ||
-                    exactBareMatchRegex.containsMatchIn(nodes.lastOrNull()?.text.orEmpty())
+                    joined.contains("trip radar") ||
+                    joined.contains("cash payment") ||
+                    joined.contains("0% tax") ||
+                    (joined.contains("premium") && inlineCurrencyRegex.containsMatchIn(joined)) ||
+                    hasUberAction
                 )
         ) {
             return "uber"
@@ -2201,9 +2258,11 @@ class OrderAccessibilityService : AccessibilityService() {
     private fun extractOrderAddresses(nodes: List<NodeItem>): Pair<String, String> {
         val ignoreExact = setOf(
             "accept", "accept order", "accept ride", "accept trip", "accept delivery",
-            "accept booking", "slide to accept", "swipe to accept", "decline", "reject",
-            "skip", "cancel", "cash", "online", "upi", "verified", "pickup", "pick up",
-            "drop", "drop off", "delivery", "trip details", "order details", "new order"
+            "accept booking", "slide to accept", "swipe to accept", "confirm", "confirm trip",
+            "confirm ride", "confirm delivery", "confirm order", "match", "close", "decline",
+            "reject", "skip", "cancel", "cash", "cash payment", "online", "upi", "verified",
+            "pickup", "pick up", "drop", "drop off", "delivery", "trip details",
+            "order details", "new order", "trip radar"
         )
         val currencyOnly = Pattern.compile("^(?:₹|rs\\.?|inr)\\s*\\d+(?:,\\d{2,3})*(?:\\.\\d+)?$", Pattern.CASE_INSENSITIVE)
         val distOnly = Pattern.compile("^\\d+(?:\\.\\d+)?\\s*(?:km|kms|m|meter|meters|min|mins|hr|hrs)(?:\\s+away)?$", Pattern.CASE_INSENSITIVE)
