@@ -530,7 +530,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 val occludedNodes = windowOccludedMap[winId] ?: emptyList()
                 if (winNodes.isEmpty() && occludedNodes.isEmpty()) continue
                 var tapCandidates = findGeneralAcceptCandidates(winNodes, candidateAppKey, remoteRule, screenH)
-                var evalAllNodes = winNodes
+                var evalAllNodes: List<NodeItem> = winNodes
                 if (tapCandidates.isEmpty() && occludedNodes.isNotEmpty()) {
                     // Fallback: progress-bar overlay animation over Match/Confirm button can mark leaf isVisibleToUser=false
                     tapCandidates = findGeneralAcceptCandidates(
