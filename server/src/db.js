@@ -1049,12 +1049,29 @@ async function cleanPollutedOrderData(dbExecutor = { query }) {
     dbExecutor.query(
       `DELETE FROM order_events
        WHERE action <> 'ACCEPTED'
-          OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:)'`
+          OR COALESCE(log_text, '') ~* '(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:)'
+          OR (
+            platform = 'uber'
+            AND (
+              COALESCE(sub_type, '') ~* '^OCR\\b'
+              OR COALESCE(log_text, '') ~* '\\[OCR\\s*\\|'
+              OR LOWER(TRIM(COALESCE(pickup_address, ''))) = 'close'
+            )
+          )`
     ),
     dbExecutor.query(
       `DELETE FROM admin_notifications
        WHERE type = 'order_accepted'
-         AND COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:)'`
+         AND (
+           COALESCE(body, '') ~* '(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:)'
+           OR (
+             COALESCE(title, '') ~* 'UBER'
+             AND (
+               created_at < '2026-12-02T10:00:00Z'::timestamptz
+               OR COALESCE(body, '') ~* '(Pick:\\s*(Close|Zutech|LIVE)\\b|Pick:\\s*[FTZ]\\d)'
+             )
+           )
+         )`
     ),
     dbExecutor.query(
       `SELECT id, pickup_address, drop_address
@@ -1075,10 +1092,27 @@ async function cleanPollutedOrderData(dbExecutor = { query }) {
     cleanedAddresses++;
   }
 
+  const syncedUsers = await dbExecutor.query(
+    `UPDATE users u
+     SET total_accepted = COALESCE(cnt.real_count, 0)
+     FROM (
+       SELECT u2.id, COUNT(oe.id)::int AS real_count
+       FROM users u2
+       LEFT JOIN order_events oe
+         ON oe.user_id = u2.id
+        AND oe.action = 'ACCEPTED'
+        AND COALESCE(oe.log_text, '') !~* '(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:)'
+       GROUP BY u2.id
+     ) cnt
+     WHERE u.id = cnt.id
+       AND u.total_accepted IS DISTINCT FROM COALESCE(cnt.real_count, 0)`
+  );
+
   return {
     deletedOrders: delOrd.rowCount || 0,
     deletedNotifications: delNotif.rowCount || 0,
     cleanedAddresses,
+    reconciledUsers: syncedUsers.rowCount || 0,
   };
 }
 

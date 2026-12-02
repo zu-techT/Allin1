@@ -148,6 +148,45 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun purgeFakeLocalAcceptedOrders(prefs: SharedPreferences) {
+        try {
+            val rawOrders = prefs.getString("flutter.accepted_orders", "[]") ?: "[]"
+            val arr = JSONArray(rawOrders)
+            val cleaned = JSONArray()
+            var removedCount = 0
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val plat = obj.optString("platform", "").lowercase(Locale.getDefault())
+                val sub = obj.optString("subType", "")
+                val logTxt = obj.optString("logText", "")
+                val pick = obj.optString("pickupAddress", "").trim().lowercase(Locale.getDefault())
+                val isFake = (plat == "uber" && (
+                    sub.startsWith("OCR", ignoreCase = true) ||
+                        logTxt.contains("[OCR |", ignoreCase = true) ||
+                        pick == "close"
+                    )) ||
+                    logTxt.contains("WAIT:", ignoreCase = true) ||
+                    logTxt.contains("SKIP:", ignoreCase = true) ||
+                    logTxt.contains("RETRY:", ignoreCase = true) ||
+                    logTxt.contains("BLOCKED:", ignoreCase = true) ||
+                    logTxt.contains("DIAG:", ignoreCase = true)
+                if (isFake) {
+                    removedCount++
+                } else {
+                    cleaned.put(obj)
+                }
+            }
+            if (removedCount > 0) {
+                val oldTotal = prefs.getString("flutter.total_accepted", "0")?.toIntOrNull() ?: 0
+                val newTotal = (oldTotal - removedCount).coerceAtLeast(0)
+                prefs.edit()
+                    .putString("flutter.accepted_orders", cleaned.toString())
+                    .putString("flutter.total_accepted", newTotal.toString())
+                    .apply()
+            }
+        } catch (_: Exception) {}
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance = this
@@ -160,6 +199,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 setPackage(packageName)
             }
             sendBroadcast(refreshIntent)
+            purgeFakeLocalAcceptedOrders(prefs)
             val uOn = prefs.getBoolean("flutter.uber_enabled", false)
             val mOn = prefs.getBoolean("flutter.uber_sub_0", true)
             val pOn = prefs.getBoolean("flutter.uber_sub_1", true)
@@ -440,8 +480,8 @@ class OrderAccessibilityService : AccessibilityService() {
         val windowNodesMap = linkedMapOf<Int, Pair<String, MutableList<NodeItem>>>()
         val windowOccludedMap = linkedMapOf<Int, MutableList<NodeItem>>()
         val windowLayers = linkedMapOf<Int, Int>()
-        val blindFallbackCapable = isAppSelectableAndEnabled(prefs, "uber") ||
-            isAppSelectableAndEnabled(prefs, "ola")
+        val blindFallbackCapable = isBlindOcrOptedIn(prefs, "uber") ||
+            isBlindOcrOptedIn(prefs, "ola")
         var blindWinDetected = false
         var blindWinAppHint: String? = null
         var sawCaptureOverlay = false
@@ -464,15 +504,14 @@ class OrderAccessibilityService : AccessibilityService() {
                                 null
                             }
                             if (root == null) {
-                                if ((window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
+                                if (blindFallbackCapable &&
+                                    (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
                                         window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
                                         window.layer > 0) &&
                                     winBounds.height() > dpToPx(220)
                                 ) {
                                     logOnce(prefs, "OVERLAY WIN NULLROOT [idx=$winIdx, t=${window.type}, l=${window.layer}, h=${winBounds.height()}]")
-                                    if (blindFallbackCapable) {
-                                        blindWinDetected = true
-                                    }
+                                    blindWinDetected = true
                                 }
                                 continue
                             }
@@ -501,7 +540,8 @@ class OrderAccessibilityService : AccessibilityService() {
 
                             if (winAppKey != null) {
                                 collectVisibleNodes(winKey, root, list, screenW, screenH, occludedList = occludedList)
-                                if ((winAppKey == "uber" || winAppKey == "ola") &&
+                                if (blindFallbackCapable &&
+                                    (winAppKey == "uber" || winAppKey == "ola") &&
                                     list.size + occludedList.size < 3 &&
                                     winBounds.height() > dpToPx(160)
                                 ) {
@@ -700,7 +740,7 @@ class OrderAccessibilityService : AccessibilityService() {
                     ) {
                         return
                     }
-                } else if (candidateAppKey == "uber" || candidateAppKey == "ola") {
+                } else if (blindFallbackCapable && (candidateAppKey == "uber" || candidateAppKey == "ola")) {
                     val combinedWin = winNodes + occludedNodes
                     val hasOfferSignal = combinedWin.any {
                         inlineCurrencyRegex.containsMatchIn(it.text) || kmAnchorRegex.containsMatchIn(it.text)
@@ -743,9 +783,14 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        if (blindWinDetected && !sawCaptureOverlay) {
+        if (blindFallbackCapable && blindWinDetected && !sawCaptureOverlay) {
             maybeRunBlindOfferOcr(prefs, directAppKey ?: blindWinAppHint, screenW, screenH)
         }
+    }
+
+    private fun isBlindOcrOptedIn(prefs: SharedPreferences, appKey: String): Boolean {
+        if (!isAppSelectableAndEnabled(prefs, appKey)) return false
+        return getRemoteRuleFor(prefs, appKey)?.optBoolean("ocr_fallback_enabled", false) == true
     }
 
     private fun isAppSelectableAndEnabled(prefs: SharedPreferences, appKey: String): Boolean {
@@ -1332,12 +1377,14 @@ class OrderAccessibilityService : AccessibilityService() {
                 onCancelled = handleCancelled
             )
         } else {
+            val isGuardedApp = (appKey == "uber" || appKey == "ola")
             performTapAction(
                 acceptNode = acceptNode,
                 screenW = screenW,
                 screenH = screenH,
                 speedMode = speedMode,
-                allowActionClickBackup = (appKey == "uber" || appKey == "ola"),
+                allowActionClickBackup = isGuardedApp,
+                deferSuccessUntilDismissed = isGuardedApp,
                 onSuccess = handleSuccess,
                 onCancelled = handleCancelled
             )
@@ -2301,6 +2348,7 @@ class OrderAccessibilityService : AccessibilityService() {
         screenH: Int,
         speedMode: String = "QUICK",
         allowActionClickBackup: Boolean = false,
+        deferSuccessUntilDismissed: Boolean = false,
         onSuccess: () -> Unit,
         onCancelled: () -> Unit
     ) {
@@ -2320,6 +2368,33 @@ class OrderAccessibilityService : AccessibilityService() {
             }
             parentCur = parentCur.parent
             depth++
+        }
+
+        fun isTargetNodeVisible(): Boolean {
+            return try {
+                (rawNode != null && rawNode.refresh() && rawNode.isVisibleToUser) ||
+                    (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun tryFallbackClickOrCancel() {
+            if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
+                if (!deferSuccessUntilDismissed) {
+                    onSuccess()
+                } else {
+                    mainHandler.postDelayed({
+                        if (!isTargetNodeVisible()) {
+                            onSuccess()
+                        } else {
+                            lastActionTimestamp = 0L
+                        }
+                    }, 280L)
+                }
+            } else {
+                onCancelled()
+            }
         }
 
         val x = targetRect.centerX().toFloat().coerceIn(dpToPx(8).toFloat(), (screenW - dpToPx(8)).toFloat())
@@ -2352,18 +2427,13 @@ class OrderAccessibilityService : AccessibilityService() {
                 gesture,
                 object : GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
-                        onSuccess()
-                        if (allowActionClickBackup && rawNode != null) {
+                        if (!deferSuccessUntilDismissed) {
+                            onSuccess()
+                        }
+                        if ((allowActionClickBackup || deferSuccessUntilDismissed) && rawNode != null) {
                             mainHandler.postDelayed({
                                 try {
-                                    // If Uber/Ola overlay ignored synthetic touch due to filterTouchesWhenObscured, invoke direct ACTION_CLICK
-                                    val stillVisible = try {
-                                        (rawNode.refresh() && rawNode.isVisibleToUser) ||
-                                            (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                    if (stillVisible) {
+                                    if (isTargetNodeVisible()) {
                                         val clicked = tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)
                                         if (!clicked && resolvedClickableNode != null) {
                                             resolvedClickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -2373,16 +2443,12 @@ class OrderAccessibilityService : AccessibilityService() {
                             }, 110L)
                             mainHandler.postDelayed({
                                 try {
-                                    val stillVisible = try {
-                                        (rawNode.refresh() && rawNode.isVisibleToUser) ||
-                                            (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                    if (stillVisible) {
+                                    if (isTargetNodeVisible()) {
                                         lastActionTimestamp = 0L
                                         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                                         logOnce(prefs, "OVERLAY DIAG: ${acceptNode.text.take(18)} still visible after tap (${targetRect.toShortString()})")
+                                    } else if (deferSuccessUntilDismissed) {
+                                        onSuccess()
                                     }
                                 } catch (_: Exception) {}
                             }, 420L)
@@ -2390,28 +2456,16 @@ class OrderAccessibilityService : AccessibilityService() {
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
-                            onSuccess()
-                        } else {
-                            onCancelled()
-                        }
+                        tryFallbackClickOrCancel()
                     }
                 },
                 mainHandler
             )
             if (!dispatched) {
-                if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
-                    onSuccess()
-                } else {
-                    onCancelled()
-                }
+                tryFallbackClickOrCancel()
             }
         } else {
-            if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
-                onSuccess()
-            } else {
-                onCancelled()
-            }
+            tryFallbackClickOrCancel()
         }
     }
 

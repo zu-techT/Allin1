@@ -458,7 +458,7 @@ class RidovexaCloudService {
           driverOrders = decodedOrd
               .whereType<Map>()
               .map((e) => _normalizeOrderMap(Map<String, dynamic>.from(e)))
-              .where(_isAcceptedOrderMap)
+              .where(isAcceptedOrderMap)
               .toList();
         }
       }
@@ -921,9 +921,34 @@ class RidovexaCloudService {
       driverOrders = (bundle['myOrders'] as List)
           .whereType<Map>()
           .map((e) => _normalizeOrderMap(Map<String, dynamic>.from(e)))
-          .where(_isAcceptedOrderMap)
+          .where(isAcceptedOrderMap)
           .toList();
       await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
+
+      try {
+        final rawLocal = prefs.getString('accepted_orders') ?? '[]';
+        final dec = jsonDecode(rawLocal);
+        if (dec is List) {
+          final kept = dec
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where(isAcceptedOrderMap)
+              .toList();
+          if (kept.length != dec.length) {
+            await prefs.setString('accepted_orders', jsonEncode(kept));
+            final remoteTotal = int.tryParse(
+              '${remoteUser?['total_accepted'] ?? ''}',
+            );
+            final localTotal =
+                int.tryParse(prefs.getString('total_accepted') ?? '0') ?? 0;
+            if (localTotal > 0 && remoteTotal != null) {
+              final adjusted =
+                  remoteTotal < localTotal ? remoteTotal : localTotal;
+              await prefs.setString('total_accepted', adjusted.toString());
+            }
+          }
+        }
+      } catch (_) {}
     }
 
     await _syncSubscriptionPrefs(prefs);
@@ -1120,7 +1145,7 @@ class RidovexaCloudService {
     return m;
   }
 
-  static bool _isAcceptedOrderMap(Map<String, dynamic> o) {
+  static bool isAcceptedOrderMap(Map<String, dynamic> o) {
     final action = (o['action'] ?? 'ACCEPTED').toString().trim().toUpperCase();
     if (action != 'ACCEPTED') return false;
     final logText = (o['logText'] ?? o['log_text'] ?? '')
@@ -1128,7 +1153,22 @@ class RidovexaCloudService {
         .toUpperCase();
     if (logText.contains('WAIT:') ||
         logText.contains('SKIP:') ||
-        logText.contains('RETRY:')) {
+        logText.contains('RETRY:') ||
+        logText.contains('BLOCKED:') ||
+        logText.contains('DIAG:') ||
+        logText.contains('[OCR |')) {
+      return false;
+    }
+    final platform = (o['platform'] ?? '').toString().trim().toLowerCase();
+    final subType = (o['subType'] ?? o['sub_type'] ?? '')
+        .toString()
+        .trim()
+        .toUpperCase();
+    final pick = (o['pickupAddress'] ?? o['pickup_address'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (platform == 'uber' && (subType.startsWith('OCR') || pick == 'close')) {
       return false;
     }
     return true;
@@ -1151,7 +1191,7 @@ class RidovexaCloudService {
           driverOrders = list
               .whereType<Map>()
               .map((e) => _normalizeOrderMap(Map<String, dynamic>.from(e)))
-              .where(_isAcceptedOrderMap)
+              .where(isAcceptedOrderMap)
               .toList();
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('driver_orders_json', jsonEncode(driverOrders));
@@ -1179,7 +1219,7 @@ class RidovexaCloudService {
           for (final item in parsedOrders.take(30)) {
             if (item is Map) {
               final m = _normalizeOrderMap(Map<String, dynamic>.from(item));
-              if (!_isAcceptedOrderMap(m)) continue;
+              if (!isAcceptedOrderMap(m)) continue;
               final cid = (m['clientEventId'] ?? '').toString().trim();
               final lt = (m['logText'] ?? '').toString().trim();
               final dedupKey = cid.isNotEmpty ? cid : lt;

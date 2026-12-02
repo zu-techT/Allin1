@@ -17,7 +17,7 @@ const {
 const router = express.Router();
 
 function isNonOrderLogText(text) {
-  return /(WAIT:|SKIP:|RETRY:)/i.test(String(text || ''));
+  return /(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:|\[OCR\s*\|)/i.test(String(text || ''));
 }
 
 async function getTodayOrderCount(userId) {
@@ -348,6 +348,12 @@ async function insertOrderEventAndNotify(driver, ev) {
   const pickupAddress = db.sanitizeOrderAddress(ev.pickupAddress);
   const dropAddress = db.sanitizeOrderAddress(ev.dropAddress);
   const subType = String(ev.subType || '').trim().slice(0, 64);
+  if (
+    platform === 'uber' &&
+    (/^ocr\b/i.test(subType) || /\[OCR\s*\|/i.test(logText) || /^close$/i.test(pickupAddress.trim()))
+  ) {
+    return null;
+  }
   const fareVal = ev.fare != null && Number.isFinite(Number(ev.fare)) ? Number(ev.fare) : null;
   const pickupKmVal = ev.pickupKm != null && Number.isFinite(Number(ev.pickupKm)) ? Number(ev.pickupKm) : null;
   const dropKmVal = ev.dropKm != null && Number.isFinite(Number(ev.dropKm)) ? Number(ev.dropKm) : null;
@@ -433,18 +439,18 @@ router.post('/driver/order-event', requireDriverAuth, async (req, res) => {
     if (!db.isDbReady()) return res.status(503).json({ error: 'DB_NOT_READY' });
     const row = await insertOrderEventAndNotify(req.driver, req.body || {});
     if (row && String(row.action).toUpperCase() === 'ACCEPTED') {
-      const total = req.body?.totalAccepted;
-      if (total != null && Number.isFinite(Number(total))) {
-        await db.query(
-          `UPDATE users SET total_accepted = GREATEST(total_accepted, $1::int), last_active_at = NOW() WHERE id = $2`,
-          [Math.max(0, Math.floor(Number(total))), req.driver.id]
-        );
-      } else {
-        await db.query(
-          `UPDATE users SET total_accepted = total_accepted + 1, last_active_at = NOW() WHERE id = $1`,
-          [req.driver.id]
-        );
-      }
+      await db.query(
+        `UPDATE users
+         SET total_accepted = COALESCE(
+           (SELECT COUNT(*)::int FROM order_events oe
+            WHERE oe.user_id = $1 AND oe.action = 'ACCEPTED'
+              AND COALESCE(oe.log_text, '') !~* '(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:)'),
+           0
+         ),
+         last_active_at = NOW()
+         WHERE id = $1`,
+        [req.driver.id]
+      );
     }
     res.json({ ok: true, inserted: Boolean(row), order: row });
   } catch (err) {
@@ -494,30 +500,42 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
     const batVal = typeof batteryOk === 'boolean' ? batteryOk : null;
     const ovlVal = typeof overlayOk === 'boolean' ? overlayOk : null;
 
+    let inserted = 0;
+    if (Array.isArray(orderEvents) && orderEvents.length > 0) {
+      for (const ev of orderEvents.slice(0, 30)) {
+        const created = await insertOrderEventAndNotify(req.driver, ev);
+        if (created) inserted++;
+      }
+    }
+
     const updated = await db.query(
       `UPDATE users SET
         vehicle_id = COALESCE(NULLIF($1, ''), vehicle_id),
         selected_apps = COALESCE(NULLIF($2, ''), selected_apps),
         lang = COALESCE(NULLIF($3, ''), lang),
         app_version = COALESCE(NULLIF($4, ''), app_version),
-        total_accepted = GREATEST(total_accepted, $5::int),
+        total_accepted = COALESCE(
+          (SELECT COUNT(*)::int FROM order_events oe
+           WHERE oe.user_id = $5 AND oe.action = 'ACCEPTED'
+             AND COALESCE(oe.log_text, '') !~* '(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:)'),
+          0
+        ),
         city = COALESCE(NULLIF($6, ''), city),
-        device_brand = COALESCE(NULLIF($8, ''), device_brand),
-        device_model = COALESCE(NULLIF($9, ''), device_model),
-        android_version = COALESCE(NULLIF($10, ''), android_version),
-        battery_ok = COALESCE($11::boolean, battery_ok),
-        overlay_ok = COALESCE($12::boolean, overlay_ok),
+        device_brand = COALESCE(NULLIF($7, ''), device_brand),
+        device_model = COALESCE(NULLIF($8, ''), device_model),
+        android_version = COALESCE(NULLIF($9, ''), android_version),
+        battery_ok = COALESCE($10::boolean, battery_ok),
+        overlay_ok = COALESCE($11::boolean, overlay_ok),
         last_active_at = NOW()
-       WHERE id = $7
+       WHERE id = $5
        RETURNING *`,
       [
         vehicleId || '',
         selectedApps || '',
         lang || '',
         appVersion || '',
-        Number.isFinite(Number(totalAccepted)) ? Math.max(0, Math.floor(Number(totalAccepted))) : 0,
-        cleanCity,
         req.driver.id,
+        cleanCity,
         cleanBrand,
         cleanModel,
         cleanAndroid,
@@ -525,14 +543,6 @@ router.post('/driver/sync', requireDriverAuth, async (req, res) => {
         ovlVal,
       ]
     );
-
-    let inserted = 0;
-    if (Array.isArray(orderEvents) && orderEvents.length > 0) {
-      for (const ev of orderEvents.slice(0, 30)) {
-        const created = await insertOrderEventAndNotify(updated.rows[0] || req.driver, ev);
-        if (created) inserted++;
-      }
-    }
 
     const user = await evaluateUserPlan(updated.rows[0]);
     const [remoteConfig, platformRules, todayCount, cities, myOrdersRes] = await Promise.all([
