@@ -82,6 +82,9 @@ class OrderAccessibilityService : AccessibilityService() {
     private var overlayPulseActive = false
     private val ocrInFlight = AtomicBoolean(false)
     private var lastOcrTimestamp = 0L
+    private var lastOcrTapSignature = ""
+    private var lastOcrTapAtMs = 0L
+    private var lastOcrTapCount = 0
     private var textRecognizerInstance: TextRecognizer? = null
 
     private fun getOrCreateTextRecognizer(): TextRecognizer {
@@ -302,7 +305,7 @@ class OrderAccessibilityService : AccessibilityService() {
         RegexOption.IGNORE_CASE
     )
     private val ocrDecimalFareRegex = Regex(
-        """^\s*(?:[^\d\w\s+\-−]+|[RF]|Rs\.?|INR)?\s*(\d{2,4}(?:,\d{3})*\.\d{2})\s*$""",
+        """^\s*(?:[^\d\w\s+\-−]+|[RFTZPE]|Rs\.?|INR)?\s*(\d{2,4}(?:,\d{3})*\.\d{2})\s*$""",
         RegexOption.IGNORE_CASE
     )
     private val kmAnchorRegex = Regex(
@@ -1077,6 +1080,44 @@ class OrderAccessibilityService : AccessibilityService() {
             val pickupAddr = locSplit.cleanPickup.ifEmpty { fallbackPick }
             val dropAddr = locSplit.cleanDrop.ifEmpty { fallbackDrop }
 
+            val isOcrCandidate = (acceptNode.node == null)
+            if (isOcrCandidate) {
+                val ocrSig = "$appKey|${fare?.toInt() ?: 0}|${pickupKm ?: 0.0}|${dropKm ?: 0.0}"
+                if (ocrSig == lastOcrTapSignature && (now - lastOcrTapAtMs) < 16000L) {
+                    if (lastOcrTapCount >= 2) {
+                        logOnce(
+                            prefs,
+                            "$displayTitle DIAG: ${acceptNode.text.take(14)} tap ignored/blocked by app [x=${acceptNode.bounds.centerX()} y=${acceptNode.bounds.centerY()}]"
+                        )
+                        return false
+                    }
+                    lastOcrTapCount++
+                    lastOcrTapAtMs = now
+                    lastActionTimestamp = now
+                    logOnce(
+                        prefs,
+                        "$displayTitle OCR RETRY [2/2 x=${acceptNode.bounds.centerX()} y=${acceptNode.bounds.centerY()} scr=${screenW}x${screenH}]"
+                    )
+                    performTapAction(
+                        acceptNode = acceptNode,
+                        screenW = screenW,
+                        screenH = screenH,
+                        speedMode = "NORMAL",
+                        allowActionClickBackup = true,
+                        onSuccess = {},
+                        onCancelled = {}
+                    )
+                    return true
+                }
+                lastOcrTapSignature = ocrSig
+                lastOcrTapAtMs = now
+                lastOcrTapCount = 1
+                syncDiagnosticToServer(
+                    prefs,
+                    "$displayTitle OCR TAP [x=${acceptNode.bounds.centerX()} y=${acceptNode.bounds.centerY()} box=${acceptNode.bounds.toShortString()} scr=${screenW}x${screenH}]"
+                )
+            }
+
             lastActionTimestamp = now
             executeAcceptAndRecord(
                 prefs = prefs,
@@ -1086,7 +1127,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 remoteRule = remoteRule,
                 screenW = screenW,
                 screenH = screenH,
-                matchedSubLabel = if (acceptNode.node == null) "OCR | $matchedSubLabel" else matchedSubLabel,
+                matchedSubLabel = if (isOcrCandidate) "OCR | $matchedSubLabel" else matchedSubLabel,
                 fare = fare,
                 pickupKm = pickupKm,
                 dropKm = dropKm,
@@ -1266,7 +1307,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 dropAddr = dropAddr,
                 areaHint = areaHint
             )
-            if (appKey == "porter" || appKey == "rapido" || appKey == "ola" || appKey == "uber") {
+            if (acceptNode.node != null && (appKey == "porter" || appKey == "rapido" || appKey == "ola" || appKey == "uber")) {
                 val fareTxt = if (fare != null) "₹${fare.toInt()}" else "Order"
                 val verb = if (useSwipe) "Swiped" else "Tapped"
                 Toast.makeText(
@@ -2285,17 +2326,26 @@ class OrderAccessibilityService : AccessibilityService() {
         val y = targetRect.centerY().toFloat().coerceIn(dpToPx(24).toFloat(), (screenH - dpToPx(8)).toFloat())
 
         val (tapDelayMs, tapDurationMs) = when (speedMode.uppercase(Locale.getDefault())) {
-            "NORMAL" -> Pair(95L, 90L)
+            "NORMAL" -> Pair(95L, 95L)
             "NATURAL" -> Pair(230L, 120L)
-            else -> Pair(0L, 70L)
+            else -> Pair(0L, 95L)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val hidOverlayForTap = allowActionClickBackup && FloatingOverlayService.isRunning
+            if (hidOverlayForTap) {
+                FloatingOverlayService.temporarilyHideForTap(450L)
+            }
+            val effectiveDelayMs = if (hidOverlayForTap) tapDelayMs.coerceAtLeast(75L) else tapDelayMs
+            val effectiveDurationMs = tapDurationMs.coerceAtLeast(95L)
+            val endX = (x + 1f).coerceAtMost((screenW - 1).toFloat())
+            val endY = (y + 1f).coerceAtMost((screenH - 1).toFloat())
             val path = Path().apply {
                 moveTo(x, y)
+                lineTo(endX, endY)
             }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, tapDelayMs, tapDurationMs))
+                .addStroke(GestureDescription.StrokeDescription(path, effectiveDelayMs, effectiveDurationMs))
                 .build()
 
             val dispatched = dispatchGesture(

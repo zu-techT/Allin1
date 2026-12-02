@@ -14,7 +14,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -35,6 +37,12 @@ class FloatingOverlayService : Service() {
         const val ACTION_REFRESH = "com.autoaccept.ride_auto_accept.HUD_REFRESH"
         @Volatile
         var isRunning: Boolean = false
+        @Volatile
+        private var activeHudInstance: FloatingOverlayService? = null
+
+        fun temporarilyHideForTap(durationMs: Long = 450L) {
+            activeHudInstance?.hideTemporarily(durationMs)
+        }
     }
 
     private var windowManager: WindowManager? = null
@@ -42,6 +50,27 @@ class FloatingOverlayService : Service() {
     private var statusView: TextView? = null
     private var launchView: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val restoreVisibilityRunnable = Runnable {
+        try {
+            rootView?.visibility = View.VISIBLE
+        } catch (_: Exception) {}
+    }
+
+    private fun hideTemporarily(durationMs: Long) {
+        val task = {
+            try {
+                uiHandler.removeCallbacks(restoreVisibilityRunnable)
+                rootView?.visibility = View.GONE
+                uiHandler.postDelayed(restoreVisibilityRunnable, durationMs)
+            } catch (_: Exception) {}
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task()
+        } else {
+            uiHandler.post { task() }
+        }
+    }
 
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -52,6 +81,7 @@ class FloatingOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        activeHudInstance = this
         createHudNotificationChannel()
         startForegroundSafe()
         registerRefreshReceiver()
@@ -91,6 +121,8 @@ class FloatingOverlayService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        if (activeHudInstance === this) activeHudInstance = null
+        uiHandler.removeCallbacksAndMessages(null)
         try {
             unregisterReceiver(refreshReceiver)
         } catch (_: Exception) {}
