@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
@@ -12,10 +13,16 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
@@ -25,6 +32,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 import kotlin.math.abs
 
@@ -72,6 +80,15 @@ class OrderAccessibilityService : AccessibilityService() {
     private var lastLogTimestamp = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var overlayPulseActive = false
+    private val ocrInFlight = AtomicBoolean(false)
+    private var lastOcrTimestamp = 0L
+    private var textRecognizerInstance: TextRecognizer? = null
+
+    private fun getOrCreateTextRecognizer(): TextRecognizer {
+        return textRecognizerInstance ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also {
+            textRecognizerInstance = it
+        }
+    }
 
     private val burstRescan1 = Runnable {
         scanInteractiveOrderWindows(eventPkg = "", bypassBgThrottle = true, allowBurst = false)
@@ -164,6 +181,10 @@ class OrderAccessibilityService : AccessibilityService() {
         overlayPulseActive = false
         if (activeInstance === this) activeInstance = null
         mainHandler.removeCallbacksAndMessages(null)
+        try {
+            textRecognizerInstance?.close()
+        } catch (_: Exception) {}
+        textRecognizerInstance = null
         super.onDestroy()
     }
 
@@ -171,7 +192,7 @@ class OrderAccessibilityService : AccessibilityService() {
         val windowId: Int,
         val text: String,
         val bounds: Rect,
-        val node: AccessibilityNodeInfo
+        val node: AccessibilityNodeInfo? = null
     )
 
     data class SubMatch(val index: Int, val label: String)
@@ -280,6 +301,10 @@ class OrderAccessibilityService : AccessibilityService() {
         """(?:₹|INR|Rs\.?)\s*(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)""",
         RegexOption.IGNORE_CASE
     )
+    private val ocrDecimalFareRegex = Regex(
+        """^\s*(?:[^\d\w\s+\-−]+|[RF]|Rs\.?|INR)?\s*(\d{2,4}(?:,\d{3})*\.\d{2})\s*$""",
+        RegexOption.IGNORE_CASE
+    )
     private val kmAnchorRegex = Regex(
         """\(?\s*(\d+(?:\.\d+)?)\s*(?:(km|kms)\b|(m)\b(?!in|tr\w*\b))(?:\s*\))?""",
         RegexOption.IGNORE_CASE
@@ -367,6 +392,21 @@ class OrderAccessibilityService : AccessibilityService() {
         return cur
     }
 
+    private fun isAutoScanPermittedNow(prefs: SharedPreferences): Boolean {
+        if (prefs.getBoolean("flutter.hud_paused", false)) return false
+        if (prefs.getBoolean("flutter.remote_maintenance_mode", false)) return false
+        if (prefs.getBoolean("flutter.remote_subscription_blocked", true)) return false
+
+        val requireSub = prefs.getBoolean("flutter.remote_require_subscription", true)
+        if (requireSub) {
+            val userPlan = prefs.getString("flutter.remote_user_plan", "free") ?: "free"
+            val expMs = prefs.getString("flutter.remote_plan_expires_at_ms", "0")?.toLongOrNull() ?: 0L
+            if (userPlan == "free" || userPlan.isEmpty()) return false
+            if (expMs > 0L && System.currentTimeMillis() > expMs) return false
+        }
+        return true
+    }
+
     private fun scanInteractiveOrderWindows(
         eventPkg: String,
         bypassBgThrottle: Boolean,
@@ -375,17 +415,7 @@ class OrderAccessibilityService : AccessibilityService() {
     ) {
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("flutter.hud_paused", false)) return
-        if (prefs.getBoolean("flutter.remote_maintenance_mode", false)) return
-        if (prefs.getBoolean("flutter.remote_subscription_blocked", true)) return
-
-        val requireSub = prefs.getBoolean("flutter.remote_require_subscription", true)
-        if (requireSub) {
-            val userPlan = prefs.getString("flutter.remote_user_plan", "free") ?: "free"
-            val expMs = prefs.getString("flutter.remote_plan_expires_at_ms", "0")?.toLongOrNull() ?: 0L
-            if (userPlan == "free" || userPlan.isEmpty()) return
-            if (expMs > 0L && System.currentTimeMillis() > expMs) return
-        }
+        if (!isAutoScanPermittedNow(prefs)) return
 
         // Allow scanning all floating overlay windows (Uber Trip Radar / Ola popups over Launcher/Maps/Lockscreen)
         val directAppKey = if (eventPkg.isNotEmpty() && eventPkg != packageName) {
@@ -407,6 +437,11 @@ class OrderAccessibilityService : AccessibilityService() {
         val windowNodesMap = linkedMapOf<Int, Pair<String, MutableList<NodeItem>>>()
         val windowOccludedMap = linkedMapOf<Int, MutableList<NodeItem>>()
         val windowLayers = linkedMapOf<Int, Int>()
+        val blindFallbackCapable = isAppSelectableAndEnabled(prefs, "uber") ||
+            isAppSelectableAndEnabled(prefs, "ola")
+        var blindWinDetected = false
+        var blindWinAppHint: String? = null
+        var sawCaptureOverlay = false
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -432,6 +467,9 @@ class OrderAccessibilityService : AccessibilityService() {
                                     winBounds.height() > dpToPx(220)
                                 ) {
                                     logOnce(prefs, "OVERLAY WIN NULLROOT [idx=$winIdx, t=${window.type}, l=${window.layer}, h=${winBounds.height()}]")
+                                    if (blindFallbackCapable) {
+                                        blindWinDetected = true
+                                    }
                                 }
                                 continue
                             }
@@ -441,6 +479,13 @@ class OrderAccessibilityService : AccessibilityService() {
                                 ""
                             }
                             if (winPkg == packageName || winPkg == "com.android.systemui") continue
+                            if (winPkg.contains("smartcapture", ignoreCase = true) ||
+                                winPkg.contains("screenshot", ignoreCase = true) ||
+                                winPkg.contains("screencap", ignoreCase = true)
+                            ) {
+                                sawCaptureOverlay = true
+                                continue
+                            }
 
                             val winKey = try { window.id } catch (_: Exception) { winIdx }
                             val list = mutableListOf<NodeItem>()
@@ -459,6 +504,8 @@ class OrderAccessibilityService : AccessibilityService() {
                                 ) {
                                     val ch = try { root.childCount } catch (_: Exception) { -1 }
                                     logOnce(prefs, "UBER POPUP EMPTY [t=${window.type}, pkg=$winPkg, h=${winBounds.height()}, ch=$ch, n=${list.size}/${occludedList.size}]")
+                                    blindWinDetected = true
+                                    blindWinAppHint = winAppKey
                                 }
                             } else if (winPkg.isEmpty() || winPkg == "android" ||
                                 window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
@@ -477,10 +524,15 @@ class OrderAccessibilityService : AccessibilityService() {
                                         logOnce(prefs, "OVERLAY TRACE [t=${window.type}, pkg=$winPkg, n=${list.size}/${occludedList.size}: $sample]")
                                     } else if (winBounds.height() > dpToPx(240) &&
                                         (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM || window.layer > 0) &&
-                                        (list.size + occludedList.size) < 3
+                                        (list.size + occludedList.size) < 3 &&
+                                        !winPkg.contains("launcher", ignoreCase = true) &&
+                                        !winPkg.contains("chrome", ignoreCase = true)
                                     ) {
                                         val ch = try { root.childCount } catch (_: Exception) { -1 }
                                         logOnce(prefs, "OVERLAY EMPTY [t=${window.type}, pkg=$winPkg, l=${window.layer}, h=${winBounds.height()}, ch=$ch]")
+                                        if (blindFallbackCapable) {
+                                            blindWinDetected = true
+                                        }
                                     }
                                 }
                             }
@@ -528,25 +580,35 @@ class OrderAccessibilityService : AccessibilityService() {
                 } catch (_: Exception) {}
             }
             if (windowNodesMap.isEmpty()) {
-                val root = rootInActiveWindow ?: return
-                val rootPkg = root.packageName?.toString()?.trim().orEmpty()
-                val rootAppKey = resolveEnabledAppKey(rootPkg, prefs) ?: return
-                val list = mutableListOf<NodeItem>()
-                val occludedList = mutableListOf<NodeItem>()
-                collectVisibleNodes(0, root, list, screenW, screenH, occludedList = occludedList)
-                if (list.isNotEmpty() || occludedList.isNotEmpty()) {
-                    windowNodesMap[0] = Pair(rootAppKey, list)
-                    if (occludedList.isNotEmpty()) {
-                        windowOccludedMap[0] = occludedList
+                val root = rootInActiveWindow
+                val rootPkg = root?.packageName?.toString()?.trim().orEmpty()
+                val rootAppKey = if (root != null && rootPkg.isNotEmpty()) resolveEnabledAppKey(rootPkg, prefs) else null
+                if (root != null && rootAppKey != null) {
+                    val list = mutableListOf<NodeItem>()
+                    val occludedList = mutableListOf<NodeItem>()
+                    collectVisibleNodes(0, root, list, screenW, screenH, occludedList = occludedList)
+                    if (list.isNotEmpty() || occludedList.isNotEmpty()) {
+                        windowNodesMap[0] = Pair(rootAppKey, list)
+                        if (occludedList.isNotEmpty()) {
+                            windowOccludedMap[0] = occludedList
+                        }
+                        windowLayers[0] = 0
+                    } else if (rootAppKey == "uber" || rootAppKey == "ola") {
+                        blindWinDetected = true
+                        if (blindWinAppHint == null) blindWinAppHint = rootAppKey
                     }
-                    windowLayers[0] = 0
                 }
             }
         } catch (_: Exception) {
             return
         }
 
-        if (windowNodesMap.isEmpty()) return
+        if (windowNodesMap.isEmpty()) {
+            if (blindWinDetected && !sawCaptureOverlay) {
+                maybeRunBlindOfferOcr(prefs, directAppKey ?: blindWinAppHint, screenW, screenH)
+            }
+            return
+        }
 
         // Group windows by appKey (checking directAppKey first if present)
         val orderedAppKeys = windowNodesMap.values.map { it.first }.distinct()
@@ -635,7 +697,7 @@ class OrderAccessibilityService : AccessibilityService() {
                     ) {
                         return
                     }
-                } else if ((candidateAppKey == "uber" || candidateAppKey == "ola") && (winNodes.size + occludedNodes.size) >= 3) {
+                } else if (candidateAppKey == "uber" || candidateAppKey == "ola") {
                     val combinedWin = winNodes + occludedNodes
                     val hasOfferSignal = combinedWin.any {
                         inlineCurrencyRegex.containsMatchIn(it.text) || kmAnchorRegex.containsMatchIn(it.text)
@@ -643,6 +705,11 @@ class OrderAccessibilityService : AccessibilityService() {
                     if (hasOfferSignal) {
                         val bottomSample = combinedWin.takeLast(4).joinToString(" | ") { it.text.take(20) }
                         logOnce(prefs, "${candidateAppKey.uppercase(Locale.getDefault())} SCAN: Offer button not found [$bottomSample]")
+                        blindWinDetected = true
+                        blindWinAppHint = candidateAppKey
+                    } else if (combinedWin.size < 3) {
+                        blindWinDetected = true
+                        if (blindWinAppHint == null) blindWinAppHint = candidateAppKey
                     }
                 }
             }
@@ -672,6 +739,227 @@ class OrderAccessibilityService : AccessibilityService() {
                 }
             }
         }
+
+        if (blindWinDetected && !sawCaptureOverlay) {
+            maybeRunBlindOfferOcr(prefs, directAppKey ?: blindWinAppHint, screenW, screenH)
+        }
+    }
+
+    private fun isAppSelectableAndEnabled(prefs: SharedPreferences, appKey: String): Boolean {
+        val selected = (prefs.getString("flutter.selected_apps", "porter,rapido,ola,uber") ?: "porter,rapido,ola,uber")
+            .lowercase(Locale.getDefault())
+            .split(",")
+            .map { it.trim() }
+            .toSet()
+        if (!selected.contains(appKey)) return false
+        if (!prefs.getBoolean("flutter.${appKey}_enabled", false)) return false
+        val rule = getRemoteRuleFor(prefs, appKey)
+        return rule == null || rule.optBoolean("globally_enabled", true)
+    }
+
+    private fun maybeRunBlindOfferOcr(
+        prefs: SharedPreferences,
+        appHint: String?,
+        screenW: Int,
+        screenH: Int
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val now = System.currentTimeMillis()
+        if (now - lastActionTimestamp < 2000L) return
+        if (now - lastOcrTimestamp < 1000L) return
+        if (!ocrInFlight.compareAndSet(false, true)) return
+        lastOcrTimestamp = now
+
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(screenshotResult: ScreenshotResult) {
+                        var swBmp: Bitmap? = null
+                        var hwBmp: Bitmap? = null
+                        val hwBuffer = screenshotResult.hardwareBuffer
+                        try {
+                            hwBmp = Bitmap.wrapHardwareBuffer(hwBuffer, screenshotResult.colorSpace)
+                            swBmp = hwBmp?.copy(Bitmap.Config.ARGB_8888, false)
+                        } catch (_: Exception) {
+                        } finally {
+                            try {
+                                hwBmp?.recycle()
+                            } catch (_: Exception) {}
+                            try {
+                                hwBuffer.close()
+                            } catch (_: Exception) {}
+                        }
+                        val finalBmp = swBmp
+                        if (finalBmp == null) {
+                            ocrInFlight.set(false)
+                            return
+                        }
+                        val bmpW = finalBmp.width
+                        val bmpH = finalBmp.height
+                        try {
+                            getOrCreateTextRecognizer()
+                                .process(InputImage.fromBitmap(finalBmp, 0))
+                                .addOnSuccessListener { visionText ->
+                                    processBlindOfferVisionText(appHint, visionText, bmpW, bmpH, screenW, screenH)
+                                }
+                                .addOnFailureListener { e ->
+                                    logOnce(prefs, "OCR ERR: ${e.javaClass.simpleName}")
+                                }
+                                .addOnCompleteListener {
+                                    ocrInFlight.set(false)
+                                    try {
+                                        finalBmp.recycle()
+                                    } catch (_: Exception) {}
+                                }
+                        } catch (e: Exception) {
+                            ocrInFlight.set(false)
+                            try {
+                                finalBmp.recycle()
+                            } catch (_: Exception) {}
+                            logOnce(prefs, "OCR PROC ERR: ${e.javaClass.simpleName}")
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        ocrInFlight.set(false)
+                        if (errorCode != 3) {
+                            logOnce(prefs, "OCR CAPTURE ERR [$errorCode]")
+                        }
+                    }
+                }
+            )
+        } catch (_: Exception) {
+            ocrInFlight.set(false)
+        }
+    }
+
+    private fun processBlindOfferVisionText(
+        appHint: String?,
+        visionText: Text,
+        bmpW: Int,
+        bmpH: Int,
+        screenW: Int,
+        screenH: Int
+    ) {
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (!isAutoScanPermittedNow(prefs)) return
+        if (System.currentTimeMillis() - lastActionTimestamp < 1500L) return
+
+        val scaleX = if (bmpW > 0) screenW.toFloat() / bmpW.toFloat() else 1f
+        val scaleY = if (bmpH > 0) screenH.toFloat() / bmpH.toFloat() else 1f
+        val topSkipY = (screenH * 0.10f).toInt()
+        val ocrNodes = mutableListOf<NodeItem>()
+
+        for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+                val box = line.boundingBox ?: continue
+                val txt = line.text.trim()
+                if (txt.isEmpty()) continue
+                val scaled = Rect(
+                    (box.left * scaleX).toInt(),
+                    (box.top * scaleY).toInt(),
+                    (box.right * scaleX).toInt(),
+                    (box.bottom * scaleY).toInt()
+                )
+                if (scaled.width() <= 0 || scaled.height() <= 0 || scaled.top < topSkipY) continue
+                ocrNodes.add(NodeItem(windowId = -900, text = txt, bounds = scaled, node = null))
+            }
+        }
+        if (ocrNodes.size < 3) return
+        ocrNodes.sortWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+
+        val resolvedKey = when {
+            appHint != null && isAppSelectableAndEnabled(prefs, appHint) -> appHint
+            else -> inferEnabledAppKeyFromOcrNodes(prefs, ocrNodes)
+        } ?: return
+
+        val remoteRule = getRemoteRuleFor(prefs, resolvedKey)
+        if (remoteRule != null && !remoteRule.optBoolean("globally_enabled", true)) return
+
+        val buttonMinY = (screenH * 0.45f).toInt()
+        val tapCandidates = findGeneralAcceptCandidates(
+            nodes = ocrNodes,
+            appKey = resolvedKey,
+            remoteRule = remoteRule,
+            screenH = screenH,
+            relaxedEnabled = true
+        ).filter { it.bounds.centerY() >= buttonMinY }
+
+        if (tapCandidates.isEmpty()) {
+            val joined = ocrNodes.joinToString(" | ") { it.text }.lowercase(Locale.getDefault())
+            val hasStrongOffer = kmAnchorRegex.containsMatchIn(joined) && (
+                inlineCurrencyRegex.containsMatchIn(joined) ||
+                    joined.contains("/km est") ||
+                    joined.contains("0% tax") ||
+                    joined.contains("cash payment")
+                )
+            if (hasStrongOffer) {
+                val sample = ocrNodes.takeLast(5).joinToString(" | ") { it.text.take(18) }
+                logOnce(prefs, "${resolvedKey.uppercase(Locale.getDefault())} OCR SCAN: Offer button not found [$sample]")
+            }
+            return
+        }
+
+        evaluateGeneralCandidates(
+            prefs = prefs,
+            appKey = resolvedKey,
+            remoteRule = remoteRule,
+            allNodes = ocrNodes,
+            candidates = tapCandidates,
+            screenW = screenW,
+            screenH = screenH
+        )
+    }
+
+    private fun inferEnabledAppKeyFromOcrNodes(prefs: SharedPreferences, nodes: List<NodeItem>): String? {
+        if (nodes.size < 3) return null
+        val joined = nodes.joinToString(" | ") { it.text }.lowercase(Locale.getDefault())
+        val hasDistance = kmAnchorRegex.containsMatchIn(joined)
+        val hasCurrency = inlineCurrencyRegex.containsMatchIn(joined)
+        val hasDecimalFare = nodes.any { ocrDecimalFareRegex.matches(it.text.trim()) }
+        val hasRideSignals = joined.contains("0% tax") ||
+            joined.contains("/km est") ||
+            joined.contains("cash payment") ||
+            joined.contains("min")
+        if (!hasDistance || (!hasCurrency && !hasDecimalFare && !hasRideSignals)) return null
+
+        val hasBottomConfirmOrMatch = nodes.any {
+            val t = it.text.trim()
+            (exactBareMatchRegex.matches(t) || exactBareConfirmRegex.matches(t)) &&
+                it.bounds.centerY() > 0
+        }
+        if (isAppSelectableAndEnabled(prefs, "uber") && (
+                joined.contains("uber") ||
+                    joined.contains("/km est") ||
+                    joined.contains("0% tax") ||
+                    joined.contains("priority pickup") ||
+                    joined.contains("non ac") ||
+                    joined.contains("go ac") ||
+                    joined.contains("go priority") ||
+                    joined.contains("long trip") ||
+                    joined.contains("trip radar") ||
+                    joined.contains("cash payment") ||
+                    joined.contains("bike -") ||
+                    joined.contains("parcel") ||
+                    (joined.contains("premium") && (hasCurrency || hasDecimalFare)) ||
+                    hasBottomConfirmOrMatch
+                )
+        ) {
+            return "uber"
+        }
+        if (isAppSelectableAndEnabled(prefs, "ola") && (
+                joined.contains("ola") ||
+                    joined.contains("old to new") ||
+                    joined.contains("unfulfilled") ||
+                    joined.contains("bike • cash") ||
+                    (hasCurrency && nodes.any { exactBareAcceptRegex.matches(it.text.trim()) })
+                )
+        ) {
+            return "ola"
+        }
+        return null
     }
 
     private fun evaluateGeneralCandidates(
@@ -798,7 +1086,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 remoteRule = remoteRule,
                 screenW = screenW,
                 screenH = screenH,
-                matchedSubLabel = matchedSubLabel,
+                matchedSubLabel = if (acceptNode.node == null) "OCR | $matchedSubLabel" else matchedSubLabel,
                 fare = fare,
                 pickupKm = pickupKm,
                 dropKm = dropKm,
@@ -1190,7 +1478,8 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun isEffectivelyEnabled(node: AccessibilityNodeInfo): Boolean {
+    private fun isEffectivelyEnabled(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null) return true
         if (node.isEnabled) return true
         var cur = node.parent
         var depth = 0
@@ -1358,6 +1647,44 @@ class OrderAccessibilityService : AccessibilityService() {
     ): FareMatch? {
         val above = cardNodes.filter { it.bounds.bottom <= acceptNode.bounds.top + dpToPx(12) }
             .sortedBy { it.bounds.top }
+        val isOcr = acceptNode.node == null
+
+        fun matchFare(item: NodeItem, allowOcrDecimal: Boolean): FareMatch? {
+            val trimmed = item.text.trim()
+            val lower = trimmed.lowercase(Locale.getDefault())
+            // Skip priority pickup/bonus breakdown lines like "+₹99.47 included for priority pickup"
+            if (trimmed.startsWith("+") || trimmed.startsWith("-") || trimmed.startsWith("−")) return null
+            if (walletNoiseMarkers.any { lower.contains(it) }) return null
+            if (looksLikeAddressText(trimmed)) return null
+            // Never mistake Ola's "₹18/km" rate tag next to "₹224" for the trip fare!
+            val withoutPerKm = trimmed.replace(perKmRateRegex, " ").trim()
+            if (withoutPerKm.isNotEmpty()) {
+                val m = inlineCurrencyRegex.find(withoutPerKm)
+                if (m != null) {
+                    val value = m.groupValues[1].replace(",", "").toDoubleOrNull()
+                    if (value != null && value in 10.0..50000.0) {
+                        return FareMatch(value, item.bounds.bottom)
+                    }
+                }
+            }
+            if (allowOcrDecimal &&
+                !lower.contains("/km") &&
+                !lower.contains("/hr") &&
+                !lower.contains("est") &&
+                !lower.contains("tax") &&
+                !lower.contains("min") &&
+                !kmAnchorRegex.containsMatchIn(trimmed)
+            ) {
+                val om = ocrDecimalFareRegex.matchEntire(trimmed)
+                if (om != null) {
+                    val value = om.groupValues[1].replace(",", "").toDoubleOrNull()
+                    if (value != null && value in 15.0..50000.0) {
+                        return FareMatch(value, item.bounds.bottom)
+                    }
+                }
+            }
+            return null
+        }
 
         // Skip small corner rings (Rapido left-top pill) & Ola's left ride-list rail when card body has the fare
         val mainBodyCandidates = above.filter { item ->
@@ -1371,24 +1698,27 @@ class OrderAccessibilityService : AccessibilityService() {
             !rapidoCornerRing && !olaLeftRail
         }
 
+        if (isOcr) {
+            // In OCR scans, Uber's Today Earnings pill sits near top of screen; pick closest header fare above first km badge
+            val ocrFloorTop = (acceptNode.bounds.top - (screenH * 0.72f).toInt())
+                .coerceAtLeast((screenH * 0.14f).toInt())
+            val firstKmTopY = above.firstOrNull {
+                it.bounds.top >= ocrFloorTop && kmAnchorRegex.containsMatchIn(it.text)
+            }?.bounds?.top ?: acceptNode.bounds.top
+            val headerBand = above.filter {
+                it.bounds.top in ocrFloorTop..(firstKmTopY + dpToPx(8))
+            }.sortedByDescending { it.bounds.top }
+            for (item in headerBand) {
+                matchFare(item, allowOcrDecimal = false)?.let { return it }
+            }
+            for (item in headerBand) {
+                matchFare(item, allowOcrDecimal = true)?.let { return it }
+            }
+        }
+
         for (pool in listOf(mainBodyCandidates, above)) {
             for (item in pool) {
-                val trimmed = item.text.trim()
-                val lower = trimmed.lowercase(Locale.getDefault())
-                // Skip priority pickup/bonus breakdown lines like "+₹99.47 included for priority pickup"
-                if (trimmed.startsWith("+")) continue
-                if (walletNoiseMarkers.any { lower.contains(it) }) continue
-                if (looksLikeAddressText(trimmed)) continue
-                // Never mistake Ola's "₹18/km" rate tag next to "₹224" for the trip fare!
-                val withoutPerKm = trimmed.replace(perKmRateRegex, " ").trim()
-                if (withoutPerKm.isEmpty()) continue
-                val m = inlineCurrencyRegex.find(withoutPerKm)
-                if (m != null) {
-                    val value = m.groupValues[1].replace(",", "").toDoubleOrNull()
-                    if (value != null && value in 10.0..50000.0) {
-                        return FareMatch(value, item.bounds.bottom)
-                    }
-                }
+                matchFare(item, allowOcrDecimal = false)?.let { return it }
             }
         }
         return null
@@ -1711,10 +2041,11 @@ class OrderAccessibilityService : AccessibilityService() {
     }
 
     private fun findSliderTrackBounds(
-        node: AccessibilityNodeInfo,
+        node: AccessibilityNodeInfo?,
         screenW: Int,
         screenH: Int
     ): Rect? {
+        if (node == null) return null
         val targetRect = Rect()
         node.getBoundsInScreen(targetRect)
         val minTrackW = (screenW * 0.50f).toInt()
@@ -1746,7 +2077,8 @@ class OrderAccessibilityService : AccessibilityService() {
         return bestTrack
     }
 
-    private fun findRightSideSiblingX(node: AccessibilityNodeInfo, acceptRect: Rect, screenW: Int): Int? {
+    private fun findRightSideSiblingX(node: AccessibilityNodeInfo?, acceptRect: Rect, screenW: Int): Int? {
+        if (node == null) return null
         val acceptCy = acceptRect.centerY()
         var ancestor = node.parent
         var depth = 0
@@ -1897,11 +2229,11 @@ class OrderAccessibilityService : AccessibilityService() {
     }
 
     private fun tryAccessibilityClick(
-        node: AccessibilityNodeInfo,
+        node: AccessibilityNodeInfo?,
         acceptBounds: Rect? = null,
         screenW: Int = 1080
     ): Boolean {
-        var current: AccessibilityNodeInfo? = node
+        var current: AccessibilityNodeInfo? = node ?: return false
         var depth = 0
         while (current != null && depth < 10) {
             if (current.isClickable) {
@@ -1933,8 +2265,9 @@ class OrderAccessibilityService : AccessibilityService() {
     ) {
         // Resolve the clickable button container wrapping Confirm / Match / Accept without capturing adjacent icon buttons
         var targetRect = Rect(acceptNode.bounds)
-        var resolvedClickableNode: AccessibilityNodeInfo? = if (acceptNode.node.isClickable) acceptNode.node else null
-        var parentCur = acceptNode.node.parent
+        val rawNode = acceptNode.node
+        var resolvedClickableNode: AccessibilityNodeInfo? = if (rawNode != null && rawNode.isClickable) rawNode else null
+        var parentCur = rawNode?.parent
         var depth = 0
         while (parentCur != null && depth < 10) {
             val r = Rect()
@@ -1970,18 +2303,18 @@ class OrderAccessibilityService : AccessibilityService() {
                 object : GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
                         onSuccess()
-                        if (allowActionClickBackup) {
+                        if (allowActionClickBackup && rawNode != null) {
                             mainHandler.postDelayed({
                                 try {
                                     // If Uber/Ola overlay ignored synthetic touch due to filterTouchesWhenObscured, invoke direct ACTION_CLICK
                                     val stillVisible = try {
-                                        (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) ||
+                                        (rawNode.refresh() && rawNode.isVisibleToUser) ||
                                             (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
                                     } catch (_: Exception) {
                                         false
                                     }
                                     if (stillVisible) {
-                                        val clicked = tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)
+                                        val clicked = tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)
                                         if (!clicked && resolvedClickableNode != null) {
                                             resolvedClickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                                         }
@@ -1991,7 +2324,7 @@ class OrderAccessibilityService : AccessibilityService() {
                             mainHandler.postDelayed({
                                 try {
                                     val stillVisible = try {
-                                        (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) ||
+                                        (rawNode.refresh() && rawNode.isVisibleToUser) ||
                                             (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
                                     } catch (_: Exception) {
                                         false
@@ -2007,7 +2340,7 @@ class OrderAccessibilityService : AccessibilityService() {
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)) {
+                        if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
                             onSuccess()
                         } else {
                             onCancelled()
@@ -2017,14 +2350,14 @@ class OrderAccessibilityService : AccessibilityService() {
                 mainHandler
             )
             if (!dispatched) {
-                if (tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)) {
+                if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
                     onSuccess()
                 } else {
                     onCancelled()
                 }
             }
         } else {
-            if (tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)) {
+            if (tryAccessibilityClick(rawNode, acceptNode.bounds, screenW)) {
                 onSuccess()
             } else {
                 onCancelled()
