@@ -2424,6 +2424,8 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   String _lang = 'en';
   bool _accessibilityEnabled = false;
+  bool _accessibilitySettingEnabled = false;
+  bool _accessibilityConnected = false;
   bool _batteryIgnored = true;
   bool _overlayGranted = false;
   bool _hudRunning = false;
@@ -3168,8 +3170,29 @@ class _MainShellScreenState extends State<MainShellScreen>
   Future<void> _checkSystemPermissions() async {
     try {
       final cloud = RidovexaCloudService.instance;
-      final acc =
-          await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
+      bool accSetting = false;
+      bool accConnected = false;
+      try {
+        final statusRaw = await _channel.invokeMethod<dynamic>(
+          'getAccessibilityStatus',
+        );
+        if (statusRaw is Map) {
+          accSetting = statusRaw['settingEnabled'] == true;
+          accConnected = statusRaw['serviceConnected'] == true;
+        } else {
+          final fallback =
+              await _channel.invokeMethod<bool>('isAccessibilityEnabled') ??
+              false;
+          accSetting = fallback;
+          accConnected = fallback;
+        }
+      } catch (_) {
+        final fallback =
+            await _channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
+        accSetting = fallback;
+        accConnected = fallback;
+      }
+      final acc = accSetting && accConnected;
       final bat =
           await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ??
           true;
@@ -3178,6 +3201,8 @@ class _MainShellScreenState extends State<MainShellScreen>
       final paused = await cloud.isHudPaused();
       if (mounted) {
         setState(() {
+          _accessibilitySettingEnabled = accSetting;
+          _accessibilityConnected = accConnected;
           _accessibilityEnabled = acc;
           _batteryIgnored = bat;
           _overlayGranted = ovl;
@@ -4834,8 +4859,21 @@ class _MainShellScreenState extends State<MainShellScreen>
                                     ? 'Plan required'
                                     : (_accessibilityEnabled
                                           ? AppLang.tr(_lang, 'perm_acc_on')
+                                          : (_accessibilitySettingEnabled &&
+                                                  !_accessibilityConnected)
+                                          ? 'Disconnected by system — toggle OFF & ON once'
                                           : AppLang.tr(_lang, 'perm_acc_off')),
-                                style: const TextStyle(fontSize: 10.8),
+                                style: TextStyle(
+                                  fontSize: 10.8,
+                                  color: (_accessibilitySettingEnabled &&
+                                          !_accessibilityConnected)
+                                      ? const Color(0xFFB45309)
+                                      : null,
+                                  fontWeight: (_accessibilitySettingEnabled &&
+                                          !_accessibilityConnected)
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
                               ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -4891,7 +4929,12 @@ class _MainShellScreenState extends State<MainShellScreen>
                                       if (ctx.mounted) setModalState(() {});
                                     },
                                     child: Text(
-                                      _accessibilityEnabled ? 'ON' : 'Enable',
+                                      _accessibilityEnabled
+                                          ? 'ON'
+                                          : (_accessibilitySettingEnabled &&
+                                                  !_accessibilityConnected)
+                                          ? 'Restart'
+                                          : 'Enable',
                                       style: const TextStyle(
                                         fontSize: 10.8,
                                         fontWeight: FontWeight.w800,
@@ -5699,6 +5742,58 @@ class _MainShellScreenState extends State<MainShellScreen>
         ],
         const SizedBox(height: 8),
         _buildAccessibilityNavyCard(),
+        if (_hudPaused && cloud.canUseAutoAccept) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF3C7),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFF59E0B)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.pause_circle_filled_rounded,
+                  color: Color(0xFFB45309),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Auto-Accept is PAUSED from Floating HUD. Tap Resume to accept orders.',
+                    style: TextStyle(
+                      fontSize: 11.2,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF92400E),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFB45309),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    minimumSize: Size.zero,
+                  ),
+                  onPressed: () async {
+                    await cloud.setHudPaused(false);
+                    await _checkSystemPermissions();
+                  },
+                  child: const Text(
+                    'Resume',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (cloud.hasUpdateAvailable) ...[
           const SizedBox(height: 8),
           GestureDetector(
@@ -5952,18 +6047,28 @@ class _MainShellScreenState extends State<MainShellScreen>
   Widget _buildAccessibilityNavyCard() {
     final cloud = RidovexaCloudService.instance;
     final hasPlan = cloud.canUseAutoAccept;
+    final needsRestart =
+        hasPlan && _accessibilitySettingEnabled && !_accessibilityConnected;
     final badgeColor = !hasPlan
         ? orangeAccent
-        : (_accessibilityEnabled ? greenActive : const Color(0xFFD9383A));
+        : (_accessibilityEnabled
+              ? greenActive
+              : needsRestart
+              ? const Color(0xFFD97706)
+              : const Color(0xFFD9383A));
     final badgeBorder = !hasPlan
         ? const Color(0xFFFFD180)
         : (_accessibilityEnabled
               ? const Color(0xFF81E07A)
+              : needsRestart
+              ? const Color(0xFFFCD34D)
               : const Color(0xFFFF8A80));
     final badgeText = !hasPlan
         ? 'LOCKED'
         : (_accessibilityEnabled
               ? AppLang.tr(_lang, 'active_badge')
+              : needsRestart
+              ? 'RESTART'
               : AppLang.tr(_lang, 'enable_badge'));
 
     return GestureDetector(
@@ -6027,10 +6132,17 @@ class _MainShellScreenState extends State<MainShellScreen>
                         ? 'Plan inactive/expired — Auto Accept service paused'
                         : (_accessibilityEnabled
                               ? AppLang.tr(_lang, 'acc_active_sub')
+                              : needsRestart
+                              ? 'Paused by system after update — Tap & toggle OFF then ON'
                               : AppLang.tr(_lang, 'acc_inactive_sub')),
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    style: TextStyle(
+                      color: needsRestart
+                          ? const Color(0xFFFDE68A)
+                          : Colors.white70,
                       fontSize: 10.5,
+                      fontWeight: needsRestart
+                          ? FontWeight.w700
+                          : FontWeight.normal,
                     ),
                   ),
                 ],
@@ -6055,6 +6167,8 @@ class _MainShellScreenState extends State<MainShellScreen>
                         ? Icons.lock_rounded
                         : (_accessibilityEnabled
                               ? Icons.check_circle
+                              : needsRestart
+                              ? Icons.refresh_rounded
                               : Icons.error_outline),
                     color: Colors.white,
                     size: 14,
@@ -7462,6 +7576,81 @@ class _MainShellScreenState extends State<MainShellScreen>
                     ),
                   ],
                 ),
+              ),
+
+            if (p.enabled &&
+                p.subFilters.isNotEmpty &&
+                p.subFilters.any((s) => !s.enabled))
+              Builder(
+                builder: (context) {
+                  final offNames = <String>[];
+                  for (
+                    int i = 0;
+                    i < p.subFilters.length && i < localizedSubs.length;
+                    i++
+                  ) {
+                    if (!p.subFilters[i].enabled) {
+                      offNames.add(localizedSubs[i]['t'] ?? '');
+                    }
+                  }
+                  final label = offNames.where((e) => e.isNotEmpty).join(', ');
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    color: const Color(0xFFFEF3C7),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          color: Color(0xFFB45309),
+                          size: 17,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '$label is OFF — those $localizedPlat orders will be skipped.',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            backgroundColor: const Color(0xFFB45309),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              for (final sf in p.subFilters) {
+                                sf.enabled = true;
+                              }
+                            });
+                            _savePlatform(p);
+                          },
+                          child: const Text(
+                            'Turn ON',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
 
             // 1. Minimum Fare Filter (₹) — Auto-collapses after setting amount; tap row to edit

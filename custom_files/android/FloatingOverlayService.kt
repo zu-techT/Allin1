@@ -322,7 +322,10 @@ class FloatingOverlayService : Service() {
             layoutParams = lp
             setOnClickListener { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                prefs.edit().putBoolean("flutter.hud_active", false).apply()
+                prefs.edit()
+                    .putBoolean("flutter.hud_active", false)
+                    .putBoolean("flutter.hud_paused", false)
+                    .apply()
                 stopSelf()
             }
         }

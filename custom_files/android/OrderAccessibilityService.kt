@@ -140,6 +140,15 @@ class OrderAccessibilityService : AccessibilityService() {
                 setPackage(packageName)
             }
             sendBroadcast(refreshIntent)
+            val uOn = prefs.getBoolean("flutter.uber_enabled", false)
+            val mOn = prefs.getBoolean("flutter.uber_sub_0", true)
+            val pOn = prefs.getBoolean("flutter.uber_sub_1", true)
+            val mfOn = prefs.getBoolean("flutter.uber_min_fare_enabled", true)
+            val hudPaused = prefs.getBoolean("flutter.hud_paused", false)
+            syncDiagnosticToServer(
+                prefs,
+                "SERVICE CONNECTED [uber=$uOn moto=$mOn parcel=$pOn minFare=$mfOn hudPaused=$hudPaused]"
+            )
         } catch (_: Exception) {}
         ensureOverlayPulseStarted()
     }
@@ -1111,7 +1120,7 @@ class OrderAccessibilityService : AccessibilityService() {
         if (node.isEnabled) return true
         var cur = node.parent
         var depth = 0
-        while (cur != null && depth < 6) {
+        while (cur != null && depth < 10) {
             if (cur.isClickable && cur.isEnabled) return true
             cur = cur.parent
             depth++
@@ -1850,6 +1859,7 @@ class OrderAccessibilityService : AccessibilityService() {
     ) {
         // Resolve the clickable button container wrapping Confirm / Match / Accept without capturing adjacent icon buttons
         var targetRect = Rect(acceptNode.bounds)
+        var resolvedClickableNode: AccessibilityNodeInfo? = if (acceptNode.node.isClickable) acceptNode.node else null
         var parentCur = acceptNode.node.parent
         var depth = 0
         while (parentCur != null && depth < 10) {
@@ -1857,6 +1867,7 @@ class OrderAccessibilityService : AccessibilityService() {
             parentCur.getBoundsInScreen(r)
             if (isSafeClickableButtonContainer(parentCur, r, acceptNode.bounds, screenW)) {
                 targetRect = r
+                resolvedClickableNode = parentCur
                 break
             }
             parentCur = parentCur.parent
@@ -1889,14 +1900,29 @@ class OrderAccessibilityService : AccessibilityService() {
                             mainHandler.postDelayed({
                                 try {
                                     // If Uber/Ola overlay ignored synthetic touch due to filterTouchesWhenObscured, invoke direct ACTION_CLICK
-                                    if (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) {
-                                        tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)
+                                    val stillVisible = try {
+                                        (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) ||
+                                            (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                    if (stillVisible) {
+                                        val clicked = tryAccessibilityClick(acceptNode.node, acceptNode.bounds, screenW)
+                                        if (!clicked && resolvedClickableNode != null) {
+                                            resolvedClickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                                        }
                                     }
                                 } catch (_: Exception) {}
                             }, 110L)
                             mainHandler.postDelayed({
                                 try {
-                                    if (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) {
+                                    val stillVisible = try {
+                                        (acceptNode.node.refresh() && acceptNode.node.isVisibleToUser) ||
+                                            (resolvedClickableNode != null && resolvedClickableNode.refresh() && resolvedClickableNode.isVisibleToUser)
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                    if (stillVisible) {
                                         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                                         logOnce(prefs, "OVERLAY DIAG: ${acceptNode.text.take(18)} still visible after tap (${targetRect.toShortString()})")
                                     }

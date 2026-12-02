@@ -97,7 +97,15 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isAccessibilityEnabled" -> {
-                    result.success(isAccessibilityServiceEnabled())
+                    result.success(isAccessibilityServiceEnabled() && OrderAccessibilityService.isServiceConnected())
+                }
+                "getAccessibilityStatus" -> {
+                    result.success(
+                        mapOf(
+                            "settingEnabled" to isAccessibilityServiceEnabled(),
+                            "serviceConnected" to OrderAccessibilityService.isServiceConnected()
+                        )
+                    )
                 }
                 "openAccessibilitySettings" -> {
                     val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -723,7 +731,9 @@ class MainActivity : FlutterActivity() {
             "brand" to Build.MANUFACTURER.orEmpty().trim(),
             "model" to Build.MODEL.orEmpty().trim(),
             "androidVersion" to "Android ${Build.VERSION.RELEASE ?: ""} (API ${Build.VERSION.SDK_INT})",
-            "accessibilityOk" to isAccessibilityServiceEnabled(),
+            "accessibilityOk" to (isAccessibilityServiceEnabled() && OrderAccessibilityService.isServiceConnected()),
+            "accessibilitySettingEnabled" to isAccessibilityServiceEnabled(),
+            "accessibilityConnected" to OrderAccessibilityService.isServiceConnected(),
             "batteryOk" to isBatteryIgnored(),
             "overlayOk" to canDrawOverlays(),
             "hudRunning" to FloatingOverlayService.isRunning

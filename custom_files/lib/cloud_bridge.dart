@@ -75,6 +75,8 @@ class RidovexaCloudService {
   String androidVersion = '';
   Map<String, dynamic> lastHealthInfo = {};
   String? sessionReplacedNotice;
+  String _lastDiagSnapshot = '';
+  DateTime? _lastDiagSnapshotAt;
 
   VoidCallback? onStateChanged;
   void Function(
@@ -1222,6 +1224,39 @@ class RidovexaCloudService {
         lastSyncAt = DateTime.now();
         onStateChanged?.call();
       }
+      await _reportHealthSnapshotIfNeeded(prefs, health);
+    } catch (_) {}
+  }
+
+  Future<void> _reportHealthSnapshotIfNeeded(
+    SharedPreferences prefs,
+    Map<String, dynamic> health,
+  ) async {
+    try {
+      final accSet = health['accessibilitySettingEnabled'] == true;
+      final accLive = health['accessibilityConnected'] == true;
+      final hudPaused = prefs.getBool('hud_paused') ?? false;
+      final uOn = prefs.getBool('uber_enabled') ?? false;
+      final uMoto = prefs.getBool('uber_sub_0') ?? true;
+      final uParcel = prefs.getBool('uber_sub_1') ?? true;
+      final uMinFare = prefs.getBool('uber_min_fare_enabled') ?? true;
+      final snap =
+          'accSet=$accSet accLive=$accLive hudPaused=$hudPaused uber=$uOn moto=$uMoto parcel=$uParcel minFare=$uMinFare';
+      final now = DateTime.now();
+      final changed = snap != _lastDiagSnapshot;
+      final periodicStale =
+          _lastDiagSnapshotAt == null ||
+          now.difference(_lastDiagSnapshotAt!).inSeconds >= 90;
+      if (!changed && (!periodicStale || accLive)) return;
+      _lastDiagSnapshot = snap;
+      _lastDiagSnapshotAt = now;
+      await http
+          .post(
+            Uri.parse('$backendUrl/api/driver/diagnostic'),
+            headers: _driverHeaders(jsonBody: true),
+            body: jsonEncode({'entry': 'APP STATE [$snap]'}),
+          )
+          .timeout(const Duration(seconds: 5));
     } catch (_) {}
   }
 
