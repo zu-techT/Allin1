@@ -413,65 +413,119 @@ class OrderAccessibilityService : AccessibilityService() {
                 val windowList = windows
                 if (windowList != null && windowList.isNotEmpty()) {
                     for ((winIdx, window) in windowList.withIndex()) {
-                        val root = window.root ?: continue
-                        if (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
-                        val winPkg = root.packageName?.toString()?.trim().orEmpty()
-                        if (winPkg == packageName || winPkg == "com.android.systemui") continue
+                        var winPkg = ""
+                        try {
+                            if (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
+                            val winBounds = Rect()
+                            try {
+                                window.getBoundsInScreen(winBounds)
+                            } catch (_: Exception) {}
+                            val root = try {
+                                window.root
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (root == null) {
+                                if ((window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
+                                        window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
+                                        window.layer > 0) &&
+                                    winBounds.height() > dpToPx(220)
+                                ) {
+                                    logOnce(prefs, "OVERLAY WIN NULLROOT [idx=$winIdx, t=${window.type}, l=${window.layer}, h=${winBounds.height()}]")
+                                }
+                                continue
+                            }
+                            winPkg = try {
+                                root.packageName?.toString()?.trim().orEmpty()
+                            } catch (_: Exception) {
+                                ""
+                            }
+                            if (winPkg == packageName || winPkg == "com.android.systemui") continue
 
-                        val list = mutableListOf<NodeItem>()
-                        val occludedList = mutableListOf<NodeItem>()
-                        var winAppKey = if (winPkg.isNotEmpty() && winPkg != "android") {
-                            resolveEnabledAppKey(winPkg, prefs)
-                        } else {
-                            null
-                        }
+                            val winKey = try { window.id } catch (_: Exception) { winIdx }
+                            val list = mutableListOf<NodeItem>()
+                            val occludedList = mutableListOf<NodeItem>()
+                            var winAppKey = if (winPkg.isNotEmpty() && winPkg != "android") {
+                                resolveEnabledAppKey(winPkg, prefs)
+                            } else {
+                                null
+                            }
 
-                        if (winAppKey != null) {
-                            collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
-                        } else if (winPkg.isEmpty() || winPkg == "android" ||
-                            window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
-                            window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
-                            ((window.isActive || window.isFocused || window.layer > 0) &&
-                                !winPkg.contains("launcher", ignoreCase = true) &&
-                                !winPkg.contains("chrome", ignoreCase = true))
-                        ) {
-                            // Some OEM SYSTEM_ALERT_WINDOW / lockscreen overlays omit root.packageName
-                            collectVisibleNodes(winIdx, root, list, screenW, screenH, occludedList = occludedList)
-                            winAppKey = inferEnabledAppKeyFromNodes(prefs, list + occludedList)
-                            if (winAppKey == null && (list.isNotEmpty() || occludedList.isNotEmpty())) {
-                                val allTxt = (list + occludedList).joinToString(" ") { it.text }
-                                if (inlineCurrencyRegex.containsMatchIn(allTxt) && kmAnchorRegex.containsMatchIn(allTxt)) {
-                                    val sample = (list + occludedList).take(6).joinToString(" | ") { it.text.take(18) }
-                                    logOnce(prefs, "OVERLAY TRACE [t=${window.type}, pkg=$winPkg, n=${list.size}/${occludedList.size}: $sample]")
+                            if (winAppKey != null) {
+                                collectVisibleNodes(winKey, root, list, screenW, screenH, occludedList = occludedList)
+                                if ((winAppKey == "uber" || winAppKey == "ola") &&
+                                    list.size + occludedList.size < 3 &&
+                                    winBounds.height() > dpToPx(160)
+                                ) {
+                                    val ch = try { root.childCount } catch (_: Exception) { -1 }
+                                    logOnce(prefs, "UBER POPUP EMPTY [t=${window.type}, pkg=$winPkg, h=${winBounds.height()}, ch=$ch, n=${list.size}/${occludedList.size}]")
+                                }
+                            } else if (winPkg.isEmpty() || winPkg == "android" ||
+                                window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
+                                window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
+                                ((window.isActive || window.isFocused || window.layer > 0) &&
+                                    !winPkg.contains("launcher", ignoreCase = true) &&
+                                    !winPkg.contains("chrome", ignoreCase = true))
+                            ) {
+                                // Some OEM SYSTEM_ALERT_WINDOW / lockscreen overlays omit root.packageName
+                                collectVisibleNodes(winKey, root, list, screenW, screenH, occludedList = occludedList)
+                                winAppKey = inferEnabledAppKeyFromNodes(prefs, list + occludedList)
+                                if (winAppKey == null) {
+                                    val allTxt = (list + occludedList).joinToString(" ") { it.text }
+                                    if (inlineCurrencyRegex.containsMatchIn(allTxt) && kmAnchorRegex.containsMatchIn(allTxt)) {
+                                        val sample = (list + occludedList).take(6).joinToString(" | ") { it.text.take(18) }
+                                        logOnce(prefs, "OVERLAY TRACE [t=${window.type}, pkg=$winPkg, n=${list.size}/${occludedList.size}: $sample]")
+                                    } else if (winBounds.height() > dpToPx(240) &&
+                                        (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM || window.layer > 0) &&
+                                        (list.size + occludedList.size) < 3
+                                    ) {
+                                        val ch = try { root.childCount } catch (_: Exception) { -1 }
+                                        logOnce(prefs, "OVERLAY EMPTY [t=${window.type}, pkg=$winPkg, l=${window.layer}, h=${winBounds.height()}, ch=$ch]")
+                                    }
                                 }
                             }
-                        }
-                        if (winAppKey == null) continue
+                            if (winAppKey == null) continue
 
-                        if (list.isNotEmpty() || occludedList.isNotEmpty()) {
-                            windowNodesMap[winIdx] = Pair(winAppKey, list)
-                            if (occludedList.isNotEmpty()) {
-                                windowOccludedMap[winIdx] = occludedList
+                            if (list.isNotEmpty() || occludedList.isNotEmpty()) {
+                                windowNodesMap[winKey] = Pair(winAppKey, list)
+                                if (occludedList.isNotEmpty()) {
+                                    windowOccludedMap[winKey] = occludedList
+                                }
+                                windowLayers[winKey] = window.layer
                             }
-                            windowLayers[winIdx] = window.layer
+                        } catch (e: Exception) {
+                            logOnce(prefs, "WIN ERR [$winIdx/$winPkg]: ${e.javaClass.simpleName}: ${e.message?.take(50)}")
                         }
                     }
                 }
             }
-            if (directAppKey != null && windowNodesMap.values.none { it.first == directAppKey }) {
-                val srcRoot = resolveRootNode(eventSourceNode)
-                if (srcRoot != null) {
-                    val list = mutableListOf<NodeItem>()
-                    val occludedList = mutableListOf<NodeItem>()
-                    collectVisibleNodes(999, srcRoot, list, screenW, screenH, occludedList = occludedList)
-                    if (list.isNotEmpty() || occludedList.isNotEmpty()) {
-                        windowNodesMap[999] = Pair(directAppKey, list)
-                        if (occludedList.isNotEmpty()) {
-                            windowOccludedMap[999] = occludedList
+            if (eventSourceNode != null) {
+                try {
+                    val srcRoot = resolveRootNode(eventSourceNode)
+                    if (srcRoot != null) {
+                        val srcPkg = try { srcRoot.packageName?.toString()?.trim().orEmpty() } catch (_: Exception) { "" }
+                        if (srcPkg != packageName && srcPkg != "com.android.systemui") {
+                            val srcWinId = try { srcRoot.windowId } catch (_: Exception) { 999 }
+                            val alreadyScanned = (windowNodesMap[srcWinId]?.second?.size ?: 0) +
+                                (windowOccludedMap[srcWinId]?.size ?: 0)
+                            if (alreadyScanned < 3) {
+                                val list = mutableListOf<NodeItem>()
+                                val occludedList = mutableListOf<NodeItem>()
+                                collectVisibleNodes(srcWinId, srcRoot, list, screenW, screenH, occludedList = occludedList)
+                                val srcAppKey = directAppKey
+                                    ?: (if (srcPkg.isNotEmpty() && srcPkg != "android") resolveEnabledAppKey(srcPkg, prefs) else null)
+                                    ?: inferEnabledAppKeyFromNodes(prefs, list + occludedList)
+                                if (srcAppKey != null && (list.isNotEmpty() || occludedList.isNotEmpty())) {
+                                    windowNodesMap[srcWinId] = Pair(srcAppKey, list)
+                                    if (occludedList.isNotEmpty()) {
+                                        windowOccludedMap[srcWinId] = occludedList
+                                    }
+                                    windowLayers[srcWinId] = 999
+                                }
+                            }
                         }
-                        windowLayers[999] = 999
                     }
-                }
+                } catch (_: Exception) {}
             }
             if (windowNodesMap.isEmpty()) {
                 val root = rootInActiveWindow ?: return
@@ -540,7 +594,21 @@ class OrderAccessibilityService : AccessibilityService() {
                 if (winNodes.isEmpty() && occludedNodes.isEmpty()) continue
                 var tapCandidates = findGeneralAcceptCandidates(winNodes, candidateAppKey, remoteRule, screenH)
                 var evalAllNodes: List<NodeItem> = winNodes
-                if (tapCandidates.isEmpty() && occludedNodes.isNotEmpty()) {
+                if (tapCandidates.isEmpty() && (candidateAppKey == "uber" || candidateAppKey == "ola")) {
+                    // Fallback: Compose/custom pointer modifiers or animated progress overlay can mark button disabled/occluded
+                    val combinedWin = (winNodes + occludedNodes)
+                        .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+                    tapCandidates = findGeneralAcceptCandidates(
+                        combinedWin,
+                        candidateAppKey,
+                        remoteRule,
+                        screenH,
+                        relaxedEnabled = true
+                    )
+                    if (tapCandidates.isNotEmpty()) {
+                        evalAllNodes = combinedWin
+                    }
+                } else if (tapCandidates.isEmpty() && occludedNodes.isNotEmpty()) {
                     // Fallback: progress-bar overlay animation over Match/Confirm button can mark leaf isVisibleToUser=false
                     tapCandidates = findGeneralAcceptCandidates(
                         occludedNodes,
@@ -1014,33 +1082,39 @@ class OrderAccessibilityService : AccessibilityService() {
         occludedList: MutableList<NodeItem>? = null
     ) {
         if (node == null || depth > 80) return
-        if (list.size + (occludedList?.size ?: 0) >= 450) return
+        if (list.size + (occludedList?.size ?: 0) >= 900) return
 
-        val finalStr = extractNodeReadableText(node)
-        if (finalStr.isNotEmpty()) {
-            val rect = Rect()
-            node.getBoundsInScreen(rect)
-            if (rect.width() > 4 && rect.height() > 4 &&
-                rect.bottom > 0 && rect.top < screenH &&
-                rect.right > 0 && rect.left < screenW
-            ) {
-                if (node.isVisibleToUser) {
-                    list.add(NodeItem(windowId, finalStr, rect, node))
-                } else if (occludedList != null &&
-                    finalStr.length in 1..200 &&
-                    rect.width() >= dpToPx(20) &&
-                    rect.height() >= dpToPx(12) &&
-                    rect.top >= (screenH * 0.06).toInt() &&
-                    rect.bottom <= (screenH * 0.98).toInt()
+        try {
+            val finalStr = extractNodeReadableText(node)
+            if (finalStr.isNotEmpty()) {
+                val rect = Rect()
+                node.getBoundsInScreen(rect)
+                if (rect.width() > 4 && rect.height() > 4 &&
+                    rect.bottom > 0 && rect.top < screenH &&
+                    rect.right > 0 && rect.left < screenW
                 ) {
-                    occludedList.add(NodeItem(windowId, finalStr, rect, node))
+                    if (node.isVisibleToUser) {
+                        list.add(NodeItem(windowId, finalStr, rect, node))
+                    } else if (occludedList != null &&
+                        finalStr.length in 1..200 &&
+                        rect.width() >= dpToPx(20) &&
+                        rect.height() >= dpToPx(12) &&
+                        rect.top >= (screenH * 0.06).toInt() &&
+                        rect.bottom <= (screenH * 0.98).toInt()
+                    ) {
+                        occludedList.add(NodeItem(windowId, finalStr, rect, node))
+                    }
                 }
             }
-        }
+        } catch (_: Exception) {}
 
+        val count = try { node.childCount } catch (_: Exception) { 0 }
         // Still recurse through children of non-visible wrapper containers (common in Compose/overlay popups)
-        for (i in 0 until node.childCount) {
-            collectVisibleNodes(windowId, node.getChild(i), list, screenW, screenH, depth + 1, occludedList)
+        for (i in 0 until count) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            if (child != null) {
+                collectVisibleNodes(windowId, child, list, screenW, screenH, depth + 1, occludedList)
+            }
         }
     }
 
@@ -1804,7 +1878,7 @@ class OrderAccessibilityService : AccessibilityService() {
         screenW: Int
     ): Boolean {
         if (!container.isClickable) return false
-        if (containerRect.width() < acceptBounds.width() || containerRect.width() > screenW - dpToPx(8)) {
+        if (containerRect.width() < acceptBounds.width() || containerRect.width() > screenW) {
             return false
         }
         if (containerRect.height() !in dpToPx(24)..dpToPx(116)) return false
@@ -1923,6 +1997,7 @@ class OrderAccessibilityService : AccessibilityService() {
                                         false
                                     }
                                     if (stillVisible) {
+                                        lastActionTimestamp = 0L
                                         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                                         logOnce(prefs, "OVERLAY DIAG: ${acceptNode.text.take(18)} still visible after tap (${targetRect.toShortString()})")
                                     }
@@ -2387,7 +2462,7 @@ class OrderAccessibilityService : AccessibilityService() {
         prefs.edit().putString("flutter.activity_logs", updated.toString()).apply()
 
         val upper = message.uppercase(Locale.getDefault())
-        if (upper.startsWith("UBER") || upper.startsWith("OLA") || upper.contains("SCAN:") || upper.contains("RETRY:") || upper.contains("OVERLAY")) {
+        if (upper.startsWith("UBER") || upper.startsWith("OLA") || upper.contains("SCAN:") || upper.contains("RETRY:") || upper.contains("OVERLAY") || upper.contains("WIN ERR") || upper.contains("POPUP")) {
             syncDiagnosticToServer(prefs, entry)
         }
     }
