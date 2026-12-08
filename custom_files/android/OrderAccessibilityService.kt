@@ -317,11 +317,11 @@ class OrderAccessibilityService : AccessibilityService() {
     )
 
     private val exactBareAcceptRegex = Regex(
-        """^accept(?:\s*(?:in|trip|ride|order|delivery|booking)?(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs|second|seconds)?\)?|\s*\d{1,2}:\d{2})?)?(?:\s*[>›»→▸]+)?$""",
+        """^(?:[>›»→▸•·\-\s]+)?accept(?:\s*(?:in|trip|ride|order|delivery|booking)?(?:\s*[•·|\-(]?\s*\d{1,3}\s*(?:s|sec|secs|second|seconds)?\)?|\s*\d{1,2}:\d{2})?)?(?:\s*[>›»→▸]+)?$""",
         RegexOption.IGNORE_CASE
     )
     private val acceptInSecondsRegex = Regex(
-        """^accept\s+in\s+(?:\d{1,3}\s*(?:s|sec|secs|second|seconds)?|\d{1,2}:\d{2})(?:\s*[>›»→▸]+)?$""",
+        """^(?:[>›»→▸•·\-\s]+)?accept\s+in\s+(?:\d{1,3}\s*(?:s|sec|secs|second|seconds)?|\d{1,2}:\d{2})(?:\s*[>›»→▸]+)?$""",
         RegexOption.IGNORE_CASE
     )
     private val exactBareMatchRegex = Regex(
@@ -504,14 +504,15 @@ class OrderAccessibilityService : AccessibilityService() {
                                 null
                             }
                             if (root == null) {
-                                if (blindFallbackCapable &&
-                                    (window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
+                                if ((window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
                                         window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
                                         window.layer > 0) &&
                                     winBounds.height() > dpToPx(220)
                                 ) {
                                     logOnce(prefs, "OVERLAY WIN NULLROOT [idx=$winIdx, t=${window.type}, l=${window.layer}, h=${winBounds.height()}]")
-                                    blindWinDetected = true
+                                    if (blindFallbackCapable) {
+                                        blindWinDetected = true
+                                    }
                                 }
                                 continue
                             }
@@ -540,15 +541,15 @@ class OrderAccessibilityService : AccessibilityService() {
 
                             if (winAppKey != null) {
                                 collectVisibleNodes(winKey, root, list, screenW, screenH, occludedList = occludedList)
-                                if (blindFallbackCapable &&
-                                    (winAppKey == "uber" || winAppKey == "ola") &&
-                                    list.size + occludedList.size < 3 &&
-                                    winBounds.height() > dpToPx(160)
-                                ) {
+                                if (list.size + occludedList.size < 3 && winBounds.height() > dpToPx(160)) {
                                     val ch = try { root.childCount } catch (_: Exception) { -1 }
-                                    logOnce(prefs, "UBER POPUP EMPTY [t=${window.type}, pkg=$winPkg, h=${winBounds.height()}, ch=$ch, n=${list.size}/${occludedList.size}]")
-                                    blindWinDetected = true
-                                    blindWinAppHint = winAppKey
+                                    if (winAppKey == "porter") {
+                                        logOnce(prefs, "PORTER POPUP EMPTY [t=${window.type}, pkg=$winPkg, h=${winBounds.height()}, ch=$ch, n=${list.size}/${occludedList.size}]")
+                                    } else if (blindFallbackCapable && (winAppKey == "uber" || winAppKey == "ola")) {
+                                        logOnce(prefs, "UBER POPUP EMPTY [t=${window.type}, pkg=$winPkg, h=${winBounds.height()}, ch=$ch, n=${list.size}/${occludedList.size}]")
+                                        blindWinDetected = true
+                                        blindWinAppHint = winAppKey
+                                    }
                                 }
                             } else if (winPkg.isEmpty() || winPkg == "android" ||
                                 window.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM ||
@@ -668,20 +669,40 @@ class OrderAccessibilityService : AccessibilityService() {
                     .sortedByDescending { windowLayers[it.key] ?: 0 }
                 for (entry in porterWindows) {
                     val winNodes = entry.value.second.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+                    val occludedNodes = windowOccludedMap[entry.key] ?: emptyList()
                     if (isPorterActiveTripVisible(winNodes)) continue
-                    if (isPorterDashboardOnly(winNodes)) continue
-                    val foundAccept = findAcceptNode(winNodes, candidateAppKey, remoteRule, screenH)
+
+                    var evalNodes = winNodes
+                    var foundAccept = if (!isPorterDashboardOnly(winNodes)) {
+                        findAcceptNode(winNodes, candidateAppKey, remoteRule, screenH)
+                    } else {
+                        null
+                    }
+                    if (foundAccept == null && occludedNodes.isNotEmpty()) {
+                        val combinedWin = (winNodes + occludedNodes)
+                            .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+                        if (!isPorterDashboardOnly(combinedWin)) {
+                            foundAccept = findAcceptNode(combinedWin, candidateAppKey, remoteRule, screenH)
+                            evalNodes = combinedWin
+                        }
+                    }
                     if (foundAccept != null) {
                         processMatchedOrderScreen(
                             prefs = prefs,
                             appKey = candidateAppKey,
                             remoteRule = remoteRule,
-                            allNodes = winNodes,
+                            allNodes = evalNodes,
                             acceptNode = foundAccept,
                             screenW = screenW,
                             screenH = screenH
                         )
                         return
+                    } else if (!isPorterDashboardOnly(evalNodes) &&
+                        evalNodes.any { inlineCurrencyRegex.containsMatchIn(it.text) } &&
+                        evalNodes.any { kmAnchorRegex.containsMatchIn(it.text) }
+                    ) {
+                        val bottomSample = evalNodes.takeLast(4).joinToString(" | ") { it.text.take(20) }
+                        logOnce(prefs, "PORTER SCAN: Accept button not found [v=${winNodes.size}/o=${occludedNodes.size}: $bottomSample]")
                     }
                 }
                 continue
@@ -2205,7 +2226,8 @@ class OrderAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
 
         val acceptRect = acceptNode.bounds
-        val rightBlockerX = findRightSideSiblingX(acceptNode.node, acceptRect, screenW)
+        val isCountdownOverlay = acceptInSecondsRegex.matches(acceptNode.text.trim())
+        val rightBlockerX = if (isCountdownOverlay) null else findRightSideSiblingX(acceptNode.node, acceptRect, screenW)
         val rawTrackRect = findSliderTrackBounds(acceptNode.node, screenW, screenH)
         val trackRect = if (
             rawTrackRect != null &&
@@ -2213,30 +2235,29 @@ class OrderAccessibilityService : AccessibilityService() {
             (rightBlockerX == null || rawTrackRect.right <= rightBlockerX + dpToPx(2))
         ) rawTrackRect else null
 
-        val isCountdownOverlay = acceptInSecondsRegex.matches(acceptNode.text.trim())
         val swipeY: Float
         val startX: Float
         var endX: Float
 
         if (trackRect != null) {
             swipeY = trackRect.centerY().toFloat()
-            startX = (trackRect.left + trackRect.width() * 0.11f)
-                .coerceIn(screenW * 0.08f, screenW * 0.24f)
+            startX = (trackRect.left + trackRect.width() * 0.085f)
+                .coerceIn(screenW * 0.075f, screenW * 0.22f)
             val maxTrackEnd = if (isCountdownOverlay && rightBlockerX == null) screenW * 0.88f else screenW * 0.74f
             endX = (trackRect.right - trackRect.width() * 0.08f)
                 .coerceIn(screenW * 0.70f, maxTrackEnd)
         } else {
             swipeY = acceptRect.centerY().toFloat()
             if (acceptRect.width() >= screenW * 0.50f) {
-                startX = (acceptRect.left + acceptRect.width() * 0.11f)
-                    .coerceIn(screenW * 0.08f, screenW * 0.24f)
+                startX = (acceptRect.left + acceptRect.width() * 0.085f)
+                    .coerceIn(screenW * 0.075f, screenW * 0.22f)
                 val maxAcceptEnd = if (isCountdownOverlay && rightBlockerX == null) screenW * 0.88f else screenW * 0.74f
                 endX = (acceptRect.right - acceptRect.width() * 0.08f)
                     .coerceIn(screenW * 0.70f, maxAcceptEnd)
             } else {
-                // Centered label like "Swipe to Accept" or "Accept in 8s": thumb sits near ~15.5% W
-                startX = screenW * 0.155f
-                endX = if (isCountdownOverlay && rightBlockerX == null) screenW * 0.82f else screenW * 0.74f
+                // Centered label like "Swipe to Accept" or "Accept in 8s": thumb sits near ~13.5% W
+                startX = screenW * 0.135f
+                endX = if (isCountdownOverlay && rightBlockerX == null) screenW * 0.84f else screenW * 0.74f
             }
         }
 
@@ -2253,9 +2274,9 @@ class OrderAccessibilityService : AccessibilityService() {
         }
 
         val (delayMs, durationMs, curvePx) = when (speedMode.uppercase(Locale.getDefault())) {
-            "NORMAL" -> Triple(50L, 280L, dpToPx(2).toFloat())
+            "NORMAL" -> Triple(50L, 290L, dpToPx(2).toFloat())
             "NATURAL" -> Triple(85L, 440L, dpToPx(4).toFloat())
-            else -> Triple(35L, 200L, dpToPx(2).toFloat())
+            else -> Triple(35L, 240L, dpToPx(2).toFloat())
         }
 
         val span = endX - startX
@@ -2685,7 +2706,12 @@ class OrderAccessibilityService : AccessibilityService() {
             return "ola"
         }
         if (isEnabled("rapido") && joined.contains("rapido")) return "rapido"
-        if (isEnabled("porter") && (joined.contains("porter") || joined.contains("swipe to accept"))) return "porter"
+        val hasPorterAccept = nodes.any {
+            val t = it.text.trim()
+            val l = t.lowercase(Locale.getDefault())
+            l.contains("swipe to accept") || l.contains("slide to accept") || acceptInSecondsRegex.matches(t)
+        }
+        if (isEnabled("porter") && (joined.contains("porter") || hasPorterAccept)) return "porter"
         return null
     }
 
@@ -2899,7 +2925,16 @@ class OrderAccessibilityService : AccessibilityService() {
         prefs.edit().putString("flutter.activity_logs", updated.toString()).apply()
 
         val upper = message.uppercase(Locale.getDefault())
-        if (upper.startsWith("UBER") || upper.startsWith("OLA") || upper.contains("SCAN:") || upper.contains("RETRY:") || upper.contains("OVERLAY") || upper.contains("WIN ERR") || upper.contains("POPUP")) {
+        if (upper.startsWith("PORTER") ||
+            upper.startsWith("RAPIDO") ||
+            upper.startsWith("UBER") ||
+            upper.startsWith("OLA") ||
+            upper.contains("SCAN:") ||
+            upper.contains("RETRY:") ||
+            upper.contains("OVERLAY") ||
+            upper.contains("WIN ERR") ||
+            upper.contains("POPUP")
+        ) {
             syncDiagnosticToServer(prefs, entry)
         }
     }
