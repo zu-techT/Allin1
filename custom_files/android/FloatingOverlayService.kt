@@ -6,12 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -25,7 +28,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 class FloatingOverlayService : Service() {
@@ -39,9 +47,41 @@ class FloatingOverlayService : Service() {
         var isRunning: Boolean = false
         @Volatile
         private var activeHudInstance: FloatingOverlayService? = null
+        private val debugLines = ArrayDeque<String>()
+        private var lastDebugRaw = ""
+        private var lastDebugAtMs = 0L
 
         fun temporarilyHideForTap(durationMs: Long = 450L) {
             activeHudInstance?.hideTemporarily(durationMs)
+        }
+
+        fun restoreAfterTap() {
+            activeHudInstance?.restoreVisibilityNow()
+        }
+
+        fun pushDebugEvent(message: String) {
+            val clean = message.trim()
+            if (clean.isEmpty()) return
+            val now = System.currentTimeMillis()
+            synchronized(debugLines) {
+                if (clean == lastDebugRaw && now - lastDebugAtMs < 1400L) return
+                lastDebugRaw = clean
+                lastDebugAtMs = now
+                val ts = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(now))
+                debugLines.addLast("[$ts] $clean")
+                while (debugLines.size > 14) {
+                    debugLines.removeFirst()
+                }
+            }
+            activeHudInstance?.updateDebugOverlayContent()
+        }
+
+        fun clearDebugEvents() {
+            synchronized(debugLines) {
+                debugLines.clear()
+                lastDebugRaw = ""
+            }
+            activeHudInstance?.updateDebugOverlayContent()
         }
     }
 
@@ -50,18 +90,44 @@ class FloatingOverlayService : Service() {
     private var statusView: TextView? = null
     private var launchView: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var debugRootView: LinearLayout? = null
+    private var debugBodyView: TextView? = null
+    private var debugScrollView: ScrollView? = null
+    private var debugLayoutParams: WindowManager.LayoutParams? = null
+    private var temporarilyHidden = false
     private val uiHandler = Handler(Looper.getMainLooper())
     private val restoreVisibilityRunnable = Runnable {
-        try {
-            rootView?.visibility = View.VISIBLE
-        } catch (_: Exception) {}
+        restoreVisibilityNow()
+    }
+
+    private fun restoreVisibilityNow() {
+        val task = {
+            try {
+                uiHandler.removeCallbacks(restoreVisibilityRunnable)
+                temporarilyHidden = false
+                val prefs = getFlutterPrefs()
+                if (prefs.getBoolean("flutter.hud_active", true)) {
+                    rootView?.visibility = View.VISIBLE
+                }
+                if (prefs.getBoolean("flutter.debug_window_enabled", false)) {
+                    debugRootView?.visibility = View.VISIBLE
+                }
+            } catch (_: Exception) {}
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task()
+        } else {
+            uiHandler.post { task() }
+        }
     }
 
     private fun hideTemporarily(durationMs: Long) {
         val task = {
             try {
                 uiHandler.removeCallbacks(restoreVisibilityRunnable)
+                temporarilyHidden = true
                 rootView?.visibility = View.GONE
+                debugRootView?.visibility = View.GONE
                 uiHandler.postDelayed(restoreVisibilityRunnable, durationMs)
             } catch (_: Exception) {}
         }
@@ -82,11 +148,12 @@ class FloatingOverlayService : Service() {
         super.onCreate()
         isRunning = true
         activeHudInstance = this
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createHudNotificationChannel()
         startForegroundSafe()
         registerRefreshReceiver()
         if (canDrawOverlaySafe()) {
-            createFloatingHud()
+            refreshUiState()
         } else {
             stopSelf()
         }
@@ -95,7 +162,10 @@ class FloatingOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                getFlutterPrefs().edit().putBoolean("flutter.hud_active", false).apply()
+                getFlutterPrefs().edit()
+                    .putBoolean("flutter.hud_active", false)
+                    .putBoolean("flutter.debug_window_enabled", false)
+                    .apply()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -107,11 +177,7 @@ class FloatingOverlayService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                if (rootView == null) {
-                    createFloatingHud()
-                } else {
-                    refreshUiState()
-                }
+                refreshUiState()
             }
         }
         return START_STICKY
@@ -126,13 +192,27 @@ class FloatingOverlayService : Service() {
         try {
             unregisterReceiver(refreshReceiver)
         } catch (_: Exception) {}
+        removeMainHudView()
+        removeDebugOverlayView()
+        super.onDestroy()
+    }
+
+    private fun removeMainHudView() {
         try {
             rootView?.let { windowManager?.removeView(it) }
         } catch (_: Exception) {}
         rootView = null
         statusView = null
         launchView = null
-        super.onDestroy()
+    }
+
+    private fun removeDebugOverlayView() {
+        try {
+            debugRootView?.let { windowManager?.removeView(it) }
+        } catch (_: Exception) {}
+        debugRootView = null
+        debugBodyView = null
+        debugScrollView = null
     }
 
     private fun getFlutterPrefs(): SharedPreferences =
@@ -358,7 +438,7 @@ class FloatingOverlayService : Service() {
                     .putBoolean("flutter.hud_active", false)
                     .putBoolean("flutter.hud_paused", false)
                     .apply()
-                stopSelf()
+                refreshUiState()
             }
         }
 
@@ -368,7 +448,14 @@ class FloatingOverlayService : Service() {
         container.addView(settingsBtn)
         container.addView(closeBtn)
 
-        attachDragAndTapHandler(statusBtn, container, params)
+        attachDragAndTapHandler(
+            dragHandle = statusBtn,
+            container = container,
+            params = params,
+            posKeyX = "flutter.hud_pos_x",
+            posKeyY = "flutter.hud_pos_y",
+            onTap = { toggleHudPause() }
+        )
 
         rootView = container
         statusView = statusBtn
@@ -376,16 +463,185 @@ class FloatingOverlayService : Service() {
 
         try {
             wm.addView(container, params)
-            refreshUiState()
+            updateMainHudStatusText(prefs)
         } catch (_: Exception) {
-            stopSelf()
+            removeMainHudView()
+        }
+    }
+
+    private fun createDebugOverlay() {
+        if (debugRootView != null || !canDrawOverlaySafe()) return
+        val wm = (windowManager ?: (getSystemService(Context.WINDOW_SERVICE) as WindowManager)).also {
+            windowManager = it
+        }
+        val prefs = getFlutterPrefs()
+
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            dp(304),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("flutter.debug_pos_x", dp(12))
+            y = prefs.getInt("flutter.debug_pos_y", dp(410))
+        }
+        debugLayoutParams = params
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makePillBg("#EB0B1220", 14, "#38BDF8")
+            setPadding(dp(10), dp(7), dp(10), dp(8))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                elevation = dp(10).toFloat()
+            }
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(5))
+        }
+
+        val dragTitle = TextView(this).apply {
+            text = "🐛 DEBUG MONITOR"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#38BDF8"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            isSingleLine = true
+        }
+
+        fun makeMiniBtn(label: String, bgHex: String, txtHex: String): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 10f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(txtHex))
+                background = makePillBg(bgHex, 10)
+                setPadding(dp(7), dp(3), dp(7), dp(3))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(4)
+                }
+            }
+        }
+
+        val copyBtn = makeMiniBtn("Copy", "#1E293B", "#E2E8F0").apply {
+            setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                val snapshot = synchronized(debugLines) { debugLines.joinToString("\n") }
+                val content = snapshot.ifEmpty { debugBodyView?.text?.toString().orEmpty() }
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("RIDOVEXA Debug", content))
+                    Toast.makeText(applicationContext, "Debug logs copied", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {}
+            }
+        }
+
+        val clearBtn = makeMiniBtn("Clear", "#1E293B", "#FBBF24").apply {
+            setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                clearDebugEvents()
+            }
+        }
+
+        val hideBtn = makeMiniBtn("✕", "#3B1C24", "#FCA5A5").apply {
+            setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                prefs.edit().putBoolean("flutter.debug_window_enabled", false).apply()
+                refreshUiState()
+            }
+        }
+
+        headerRow.addView(dragTitle)
+        headerRow.addView(copyBtn)
+        headerRow.addView(clearBtn)
+        headerRow.addView(hideBtn)
+
+        val bodyTxt = TextView(this).apply {
+            textSize = 10.2f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setLineSpacing(dp(2).toFloat(), 1.05f)
+        }
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(135)
+            )
+            addView(bodyTxt)
+        }
+
+        container.addView(headerRow)
+        container.addView(scroll)
+
+        attachDragAndTapHandler(
+            dragHandle = dragTitle,
+            container = container,
+            params = params,
+            posKeyX = "flutter.debug_pos_x",
+            posKeyY = "flutter.debug_pos_y",
+            onTap = null
+        )
+
+        debugRootView = container
+        debugBodyView = bodyTxt
+        debugScrollView = scroll
+
+        try {
+            wm.addView(container, params)
+            updateDebugOverlayContent()
+        } catch (_: Exception) {
+            removeDebugOverlayView()
+        }
+    }
+
+    private fun updateDebugOverlayContent() {
+        val applyUpdate = {
+            val tv = debugBodyView
+            if (tv != null) {
+                val content = synchronized(debugLines) {
+                    if (debugLines.isEmpty()) {
+                        "Ready. Open Porter / Rapido.\nLive scan, fare, km & skip reasons appear here."
+                    } else {
+                        debugLines.joinToString("\n")
+                    }
+                }
+                tv.text = content
+                debugScrollView?.post {
+                    try {
+                        debugScrollView?.fullScroll(View.FOCUS_DOWN)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyUpdate()
+        } else {
+            uiHandler.post { applyUpdate() }
         }
     }
 
     private fun attachDragAndTapHandler(
-        statusBtn: TextView,
+        dragHandle: TextView,
         container: View,
-        params: WindowManager.LayoutParams
+        params: WindowManager.LayoutParams,
+        posKeyX: String,
+        posKeyY: String,
+        onTap: (() -> Unit)?
     ) {
         var initialX = 0
         var initialY = 0
@@ -393,7 +649,7 @@ class FloatingOverlayService : Service() {
         var touchY = 0f
         var moved = false
 
-        statusBtn.setOnTouchListener { v, event ->
+        dragHandle.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
@@ -420,12 +676,12 @@ class FloatingOverlayService : Service() {
                     val prefs = getFlutterPrefs()
                     if (moved) {
                         prefs.edit()
-                            .putInt("flutter.hud_pos_x", params.x)
-                            .putInt("flutter.hud_pos_y", params.y)
+                            .putInt(posKeyX, params.x)
+                            .putInt(posKeyY, params.y)
                             .apply()
-                    } else {
+                    } else if (onTap != null) {
                         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        toggleHudPause()
+                        onTap()
                     }
                     true
                 }
@@ -471,13 +727,7 @@ class FloatingOverlayService : Service() {
         refreshUiState()
     }
 
-    private fun refreshUiState() {
-        val prefs = getFlutterPrefs()
-        if (!prefs.getBoolean("flutter.remote_floating_hud_enabled", true)) {
-            prefs.edit().putBoolean("flutter.hud_active", false).apply()
-            stopSelf()
-            return
-        }
+    private fun updateMainHudStatusText(prefs: SharedPreferences) {
         val locked = isSubscriptionLocked(prefs)
         val upiPaused = !OrderAccessibilityService.isServiceConnected() &&
             prefs.getBoolean("flutter.upi_safe_paused_acc", false)
@@ -500,6 +750,44 @@ class FloatingOverlayService : Service() {
                 btn.text = "⚡ LIVE"
                 btn.background = makePillBg("#059669", 18)
             }
+        }
+    }
+
+    private fun refreshUiState() {
+        val prefs = getFlutterPrefs()
+        val remoteAllowed = prefs.getBoolean("flutter.remote_floating_hud_enabled", true)
+        if (!remoteAllowed && prefs.getBoolean("flutter.hud_active", false)) {
+            prefs.edit().putBoolean("flutter.hud_active", false).apply()
+        }
+        val wantHud = remoteAllowed && prefs.getBoolean("flutter.hud_active", false)
+        val wantDebug = prefs.getBoolean("flutter.debug_window_enabled", false)
+        if (!wantHud && !wantDebug) {
+            stopSelf()
+            return
+        }
+        if (wantHud) {
+            if (rootView == null) {
+                createFloatingHud()
+            } else {
+                updateMainHudStatusText(prefs)
+            }
+            if (!temporarilyHidden) {
+                rootView?.visibility = View.VISIBLE
+            }
+        } else {
+            removeMainHudView()
+        }
+        if (wantDebug) {
+            if (debugRootView == null) {
+                createDebugOverlay()
+            } else {
+                updateDebugOverlayContent()
+            }
+            if (!temporarilyHidden) {
+                debugRootView?.visibility = View.VISIBLE
+            }
+        } else {
+            removeDebugOverlayView()
         }
     }
 

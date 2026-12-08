@@ -188,6 +188,10 @@ class MainActivity : FlutterActivity() {
                 "isFloatingHudRunning" -> {
                     result.success(FloatingOverlayService.isRunning)
                 }
+                "setDebugWindowEnabled" -> {
+                    val enable = call.argument<Boolean>("enabled") ?: false
+                    result.success(setDebugWindowEnabled(enable))
+                }
                 "getDeviceId" -> {
                     result.success(getStableDeviceId())
                 }
@@ -660,10 +664,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun startFloatingHud(): Boolean {
+    private fun launchOverlayService(): Boolean {
         if (!canDrawOverlays()) return false
-        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        prefs.edit().putBoolean("flutter.hud_active", true).apply()
         return try {
             val intent = Intent(this, FloatingOverlayService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -677,16 +679,47 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startFloatingHud(): Boolean {
+        if (!canDrawOverlays()) return false
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("flutter.hud_active", true).apply()
+        return launchOverlayService()
+    }
+
+    private fun setDebugWindowEnabled(enabled: Boolean): Boolean {
+        if (enabled && !canDrawOverlays()) return false
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("flutter.debug_window_enabled", enabled).apply()
+        if (enabled) {
+            val started = if (!FloatingOverlayService.isRunning) launchOverlayService() else true
+            refreshFloatingHud()
+            return started
+        }
+        refreshFloatingHud()
+        return true
+    }
+
     private fun stopFloatingHud() {
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("flutter.hud_active", false).apply()
-        try {
-            stopService(Intent(this, FloatingOverlayService::class.java))
-        } catch (_: Exception) {}
+        val keepForDebug = prefs.getBoolean("flutter.debug_window_enabled", false)
+        if (keepForDebug && FloatingOverlayService.isRunning) {
+            refreshFloatingHud()
+        } else {
+            try {
+                stopService(Intent(this, FloatingOverlayService::class.java))
+            } catch (_: Exception) {}
+        }
     }
 
     private fun refreshFloatingHud() {
-        if (!FloatingOverlayService.isRunning) return
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (!FloatingOverlayService.isRunning) {
+            if (prefs.getBoolean("flutter.debug_window_enabled", false) && canDrawOverlays()) {
+                launchOverlayService()
+            }
+            return
+        }
         try {
             val intent = Intent(FloatingOverlayService.ACTION_REFRESH).apply {
                 setPackage(packageName)

@@ -2430,6 +2430,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   bool _overlayGranted = false;
   bool _hudRunning = false;
   bool _hudPaused = false;
+  bool _debugWindowEnabled = false;
   int _selectedPlatformIdx = 0;
   int _bottomNavIdx = 0;
   int _totalAccepted = 0;
@@ -3199,6 +3200,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       final ovl = await cloud.canDrawOverlays();
       final hud = await cloud.isFloatingHudRunning();
       final paused = await cloud.isHudPaused();
+      final dbg = await cloud.isDebugWindowEnabled();
       if (mounted) {
         setState(() {
           _accessibilitySettingEnabled = accSetting;
@@ -3208,9 +3210,83 @@ class _MainShellScreenState extends State<MainShellScreen>
           _overlayGranted = ovl;
           _hudRunning = hud;
           _hudPaused = paused;
+          _debugWindowEnabled = dbg;
         });
       }
     } catch (_) {}
+  }
+
+  Future<bool> _ensureOverlayPermission() async {
+    final cloud = RidovexaCloudService.instance;
+    final canOverlay = await cloud.canDrawOverlays();
+    if (canOverlay) return true;
+    if (!mounted) return false;
+    final goSettings = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.layers_rounded, color: orangeAccent),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Allow Overlay Permission',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Enable "Display over other apps" for RIDOVEXA so the Floating HUD and Live Debug Window can stay pinned above Porter / Rapido / Ola / Uber.',
+          style: TextStyle(fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: navyDark,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+    if (goSettings == true) {
+      await cloud.requestOverlayPermission();
+    }
+    return false;
+  }
+
+  Future<void> _toggleDebugWindow(bool enable) async {
+    final cloud = RidovexaCloudService.instance;
+    if (enable && !(await _ensureOverlayPermission())) {
+      return;
+    }
+    final ok = await cloud.setDebugWindowEnabled(enable);
+    await _checkSystemPermissions();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: enable && ok ? navyDark : null,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            enable
+                ? (ok
+                      ? '🐛 Live Debug Window launched! Open Porter to see live logs.'
+                      : 'Unable to open Live Debug Window.')
+                : 'Live Debug Window closed.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _toggleFloatingHud(bool enable) async {
@@ -3235,50 +3311,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       await _checkSystemPermissions();
       return;
     }
-    final canOverlay = await cloud.canDrawOverlays();
-    if (!canOverlay) {
-      if (!mounted) return;
-      final goSettings = await showDialog<bool>(
-        context: context,
-        builder: (dCtx) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: const Row(
-            children: [
-              Icon(Icons.layers_rounded, color: orangeAccent),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Allow Overlay Permission',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-                ),
-              ),
-            ],
-          ),
-          content: const Text(
-            'Enable "Display over other apps" for RIDOVEXA so the compact Floating HUD bar can stay pinned above Porter / Rapido / Ola / Uber while you drive.',
-            style: TextStyle(fontSize: 13, height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dCtx, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: navyDark,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(dCtx, true),
-              child: const Text('Open Settings'),
-            ),
-          ],
-        ),
-      );
-      if (goSettings == true) {
-        await cloud.requestOverlayPermission();
-      }
+    if (!(await _ensureOverlayPermission())) {
       return;
     }
     final vis = _visiblePlatforms;
@@ -5047,6 +5080,12 @@ class _MainShellScreenState extends State<MainShellScreen>
                                   ),
                                 ),
                               ),
+                            ),
+                            const Divider(height: 1, indent: 50),
+                            _buildDebugWindowToggleTile(
+                              onToggled: () {
+                                if (ctx.mounted) setModalState(() {});
+                              },
                             ),
                           ],
                         ),
@@ -9819,83 +9858,133 @@ class _MainShellScreenState extends State<MainShellScreen>
     );
   }
 
+  Widget _buildDebugWindowToggleTile({VoidCallback? onToggled}) {
+    return ListTile(
+      dense: true,
+      leading: Icon(
+        Icons.bug_report_rounded,
+        color: _debugWindowEnabled ? greenActive : const Color(0xFF7C3AED),
+      ),
+      title: const Text(
+        'Live Debug Window',
+        style: TextStyle(
+          fontSize: 12.6,
+          fontWeight: FontWeight.w800,
+          color: navyDark,
+        ),
+      ),
+      subtitle: Text(
+        _debugWindowEnabled
+            ? 'Floating debug log active over Porter / Rapido / Ola / Uber'
+            : 'Turn ON to see real-time scan, OCR & skip reasons on screen',
+        style: const TextStyle(fontSize: 10.8),
+      ),
+      trailing: _CustomPillSwitch(
+        value: _debugWindowEnabled,
+        onChanged: (val) async {
+          await _toggleDebugWindow(val);
+          onToggled?.call();
+        },
+      ),
+    );
+  }
+
   Widget _buildLogsTab() {
     return Padding(
       padding: const EdgeInsets.all(14),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE7E5DF)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.bar_chart_rounded, color: orangeAccent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    AppLang.tr(_lang, 'live_logs_title'),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: navyDark,
-                    ),
-                  ),
-                ),
-                if (_logs.isNotEmpty)
-                  TextButton(
-                    onPressed: _clearLogs,
-                    child: Text(
-                      AppLang.tr(_lang, 'clear_btn'),
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  ),
-              ],
+      child: Column(
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _debugWindowEnabled
+                    ? greenActive.withOpacity(0.45)
+                    : const Color(0xFFE7E5DF),
+              ),
             ),
-            const Divider(),
-            Expanded(
-              child: _logs.isEmpty
-                  ? Center(
-                      child: Text(
-                        AppLang.tr(_lang, 'no_logs'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.grey),
+            child: _buildDebugWindowToggleTile(),
+          ),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE7E5DF)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.bar_chart_rounded, color: orangeAccent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          AppLang.tr(_lang, 'live_logs_title'),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: navyDark,
+                          ),
+                        ),
                       ),
-                    )
-                  : ListView.builder(
-                      itemCount: _logs.length,
-                      itemBuilder: (_, idx) {
-                        final entry = _logs[idx];
-                        final accepted = entry.contains('ACCEPTED');
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 7),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: accepted
-                                ? const Color(0xFFE8F5E9)
-                                : const Color(0xFFF6F5F0),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                      if (_logs.isNotEmpty)
+                        TextButton(
+                          onPressed: _clearLogs,
                           child: Text(
-                            entry,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: accepted
-                                  ? const Color(0xFF1B5E20)
-                                  : navyDark,
-                            ),
+                            AppLang.tr(_lang, 'clear_btn'),
+                            style: const TextStyle(color: Colors.red),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                    ],
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: _logs.isEmpty
+                        ? Center(
+                            child: Text(
+                              AppLang.tr(_lang, 'no_logs'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.grey),
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: _logs.length,
+                            itemBuilder: (_, idx) {
+                              final entry = _logs[idx];
+                              final accepted = entry.contains('ACCEPTED');
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 7),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: accepted
+                                      ? const Color(0xFFE8F5E9)
+                                      : const Color(0xFFF6F5F0),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  entry,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: accepted
+                                        ? const Color(0xFF1B5E20)
+                                        : navyDark,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -656,6 +656,26 @@ class RidovexaCloudService {
     } catch (_) {}
   }
 
+  Future<bool> setDebugWindowEnabled(bool enabled) async {
+    try {
+      final ok =
+          await _channel.invokeMethod<bool>('setDebugWindowEnabled', {
+            'enabled': enabled,
+          }) ??
+          false;
+      onStateChanged?.call();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> isDebugWindowEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return prefs.getBool('debug_window_enabled') ?? false;
+  }
+
   Future<bool> setHudPaused(bool paused) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('hud_paused', paused);
