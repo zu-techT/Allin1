@@ -193,7 +193,7 @@ class FloatingOverlayService : Service() {
             unregisterReceiver(refreshReceiver)
         } catch (_: Exception) {}
         removeMainHudView()
-        removeDebugOverlayView()
+        removeDebugOverlayView(clearLines = true)
         super.onDestroy()
     }
 
@@ -206,13 +206,20 @@ class FloatingOverlayService : Service() {
         launchView = null
     }
 
-    private fun removeDebugOverlayView() {
+    private fun removeDebugOverlayView(clearLines: Boolean = false) {
         try {
             debugRootView?.let { windowManager?.removeView(it) }
         } catch (_: Exception) {}
         debugRootView = null
         debugBodyView = null
         debugScrollView = null
+        if (clearLines) {
+            synchronized(debugLines) {
+                debugLines.clear()
+                lastDebugRaw = ""
+                lastDebugAtMs = 0L
+            }
+        }
     }
 
     private fun getFlutterPrefs(): SharedPreferences =
@@ -787,7 +794,7 @@ class FloatingOverlayService : Service() {
                 debugRootView?.visibility = View.VISIBLE
             }
         } else {
-            removeDebugOverlayView()
+            removeDebugOverlayView(clearLines = true)
         }
     }
 
