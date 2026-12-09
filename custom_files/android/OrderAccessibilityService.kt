@@ -97,6 +97,8 @@ class OrderAccessibilityService : AccessibilityService() {
     private var porterVerifyPendingUntilMs = 0L
     private var lastPorterDiagAtMs = 0L
     private var lastPorterDiagMsg = ""
+    private var lastPrewarmAtMs = 0L
+    private var lastOcrElapsedMs = 0L
     @Volatile
     private var textRecognizerInstance: TextRecognizer? = null
 
@@ -106,10 +108,11 @@ class OrderAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun prewarmTextRecognizer() {
+    private fun prewarmTextRecognizer(bitmapSize: Int = 64) {
         try {
+            lastPrewarmAtMs = System.currentTimeMillis()
             val recognizer = getOrCreateTextRecognizer()
-            val dummy = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            val dummy = Bitmap.createBitmap(bitmapSize, bitmapSize, Bitmap.Config.ARGB_8888)
             recognizer.process(InputImage.fromBitmap(dummy, 0))
                 .addOnCompleteListener {
                     try {
@@ -135,6 +138,16 @@ class OrderAccessibilityService : AccessibilityService() {
                     val paused = prefs.getBoolean("flutter.hud_paused", false)
                     val blocked = prefs.getBoolean("flutter.remote_subscription_blocked", false)
                     if (!paused && !blocked && hasAnyEnabledApp(prefs)) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastPrewarmAtMs >= 11000L &&
+                            !ocrInFlight.get() &&
+                            now >= porterVerifyPendingUntilMs &&
+                            (isAppSelectableAndEnabled(prefs, "porter") ||
+                                isBlindOcrOptedIn(prefs, "uber") ||
+                                isBlindOcrOptedIn(prefs, "ola"))
+                        ) {
+                            prewarmTextRecognizer(16)
+                        }
                         scanInteractiveOrderWindows(
                             eventPkg = "",
                             bypassBgThrottle = true,
@@ -938,14 +951,15 @@ class OrderAccessibilityService : AccessibilityService() {
 
     private fun extractOcrNodesFromVisionText(
         visionText: Text,
-        fullBmpW: Int,
-        fullBmpH: Int,
-        cropOffsetY: Int,
+        ocrBmpW: Int,
+        ocrBmpH: Int,
+        cropTopScreen: Float,
+        cropScreenH: Float,
         screenW: Int,
         screenH: Int
     ): List<NodeItem> {
-        val scaleX = if (fullBmpW > 0) screenW.toFloat() / fullBmpW.toFloat() else 1f
-        val scaleY = if (fullBmpH > 0) screenH.toFloat() / fullBmpH.toFloat() else 1f
+        val scaleX = if (ocrBmpW > 0) screenW.toFloat() / ocrBmpW.toFloat() else 1f
+        val scaleY = if (ocrBmpH > 0) cropScreenH / ocrBmpH.toFloat() else 1f
         val topSkipY = (screenH * 0.035f).toInt().coerceAtLeast(dpToPx(20))
         val ocrNodes = mutableListOf<NodeItem>()
         for (block in visionText.textBlocks) {
@@ -955,9 +969,9 @@ class OrderAccessibilityService : AccessibilityService() {
                 if (txt.isEmpty()) continue
                 val scaled = Rect(
                     (box.left * scaleX).toInt(),
-                    ((box.top + cropOffsetY) * scaleY).toInt(),
+                    (cropTopScreen + box.top * scaleY).toInt(),
                     (box.right * scaleX).toInt(),
-                    ((box.bottom + cropOffsetY) * scaleY).toInt()
+                    (cropTopScreen + box.bottom * scaleY).toInt()
                 )
                 if (scaled.width() <= 0 || scaled.height() <= 0 || scaled.top < topSkipY) continue
                 ocrNodes.add(NodeItem(windowId = -900, text = txt, bounds = scaled, node = null))
@@ -1029,6 +1043,7 @@ class OrderAccessibilityService : AccessibilityService() {
                             val fullBmpW = finalBmp.width
                             val fullBmpH = finalBmp.height
                             var cropOffsetY = 0
+                            var cropHFull = fullBmpH
                             var ocrBmp = finalBmp
                             if (fullBmpW > 0 && fullBmpH > 120) {
                                 val rawTopScreen = if (cropBounds != null && cropBounds.height() < (screenH * 0.85f)) {
@@ -1050,6 +1065,7 @@ class OrderAccessibilityService : AccessibilityService() {
                                     try {
                                         ocrBmp = Bitmap.createBitmap(finalBmp, 0, cTop, fullBmpW, cBottom - cTop)
                                         cropOffsetY = cTop
+                                        cropHFull = cBottom - cTop
                                         if (ocrBmp !== finalBmp) {
                                             try {
                                                 finalBmp.recycle()
@@ -1057,10 +1073,31 @@ class OrderAccessibilityService : AccessibilityService() {
                                         }
                                     } catch (_: Exception) {
                                         cropOffsetY = 0
+                                        cropHFull = fullBmpH
                                         ocrBmp = finalBmp
                                     }
                                 }
                             }
+                            // Mild 540px width downscale reduces ML Kit inference latency without sacrificing glyph clarity
+                            if (ocrBmp.width > 560 && ocrBmp.height >= 120) {
+                                val targetW = 540
+                                val targetH = (ocrBmp.height.toFloat() * targetW / ocrBmp.width.toFloat())
+                                    .toInt()
+                                    .coerceAtLeast(100)
+                                try {
+                                    val scaledBmp = Bitmap.createScaledBitmap(ocrBmp, targetW, targetH, true)
+                                    if (scaledBmp !== ocrBmp) {
+                                        try {
+                                            ocrBmp.recycle()
+                                        } catch (_: Exception) {}
+                                        ocrBmp = scaledBmp
+                                    }
+                                } catch (_: Exception) {}
+                            }
+                            val ocrBmpW = ocrBmp.width
+                            val ocrBmpH = ocrBmp.height
+                            val cropTopScreen = if (fullBmpH > 0) (cropOffsetY.toFloat() * screenH / fullBmpH.toFloat()) else 0f
+                            val cropScreenH = if (fullBmpH > 0) (cropHFull.toFloat() * screenH / fullBmpH.toFloat()) else screenH.toFloat()
                             try {
                                 getOrCreateTextRecognizer()
                                     .process(InputImage.fromBitmap(ocrBmp, 0))
@@ -1068,9 +1105,10 @@ class OrderAccessibilityService : AccessibilityService() {
                                         if (onVerificationNodes != null) {
                                             val nodes = extractOcrNodesFromVisionText(
                                                 visionText = visionText,
-                                                fullBmpW = fullBmpW,
-                                                fullBmpH = fullBmpH,
-                                                cropOffsetY = cropOffsetY,
+                                                ocrBmpW = ocrBmpW,
+                                                ocrBmpH = ocrBmpH,
+                                                cropTopScreen = cropTopScreen,
+                                                cropScreenH = cropScreenH,
                                                 screenW = screenW,
                                                 screenH = screenH
                                             )
@@ -1079,9 +1117,10 @@ class OrderAccessibilityService : AccessibilityService() {
                                             processBlindOfferVisionText(
                                                 appHint = appHint,
                                                 visionText = visionText,
-                                                fullBmpW = fullBmpW,
-                                                fullBmpH = fullBmpH,
-                                                cropOffsetY = cropOffsetY,
+                                                ocrBmpW = ocrBmpW,
+                                                ocrBmpH = ocrBmpH,
+                                                cropTopScreen = cropTopScreen,
+                                                cropScreenH = cropScreenH,
                                                 ocrStartedAt = ocrStartedAt,
                                                 screenW = screenW,
                                                 screenH = screenH
@@ -1126,9 +1165,11 @@ class OrderAccessibilityService : AccessibilityService() {
                                         allowBurst = false
                                     )
                                 }, 170L)
-                            } else if (errorCode != 3) {
+                            } else {
                                 consecutiveOcrRateLimitCount = 0
-                                logOnce(prefs, "OCR CAPTURE ERR [$errorCode]")
+                                if (errorCode != 3) {
+                                    logOnce(prefs, "OCR CAPTURE ERR [$errorCode]")
+                                }
                             }
                         }
                     }
@@ -1152,9 +1193,10 @@ class OrderAccessibilityService : AccessibilityService() {
     private fun processBlindOfferVisionText(
         appHint: String?,
         visionText: Text,
-        fullBmpW: Int,
-        fullBmpH: Int,
-        cropOffsetY: Int,
+        ocrBmpW: Int,
+        ocrBmpH: Int,
+        cropTopScreen: Float,
+        cropScreenH: Float,
         ocrStartedAt: Long,
         screenW: Int,
         screenH: Int
@@ -1167,9 +1209,10 @@ class OrderAccessibilityService : AccessibilityService() {
         val elapsedMs = (System.currentTimeMillis() - ocrStartedAt).coerceAtLeast(0L)
         val ocrNodes = extractOcrNodesFromVisionText(
             visionText = visionText,
-            fullBmpW = fullBmpW,
-            fullBmpH = fullBmpH,
-            cropOffsetY = cropOffsetY,
+            ocrBmpW = ocrBmpW,
+            ocrBmpH = ocrBmpH,
+            cropTopScreen = cropTopScreen,
+            cropScreenH = cropScreenH,
             screenW = screenW,
             screenH = screenH
         )
@@ -1215,6 +1258,7 @@ class OrderAccessibilityService : AccessibilityService() {
                 }
                 return
             }
+            lastOcrElapsedMs = elapsedMs
             porterDiagSync(prefs, "PORTER OCR READ [${elapsedMs}ms, btn=${foundAccept.text.take(18)}]")
             val ocrOutcome = processMatchedOrderScreen(
                 prefs = prefs,
@@ -1648,13 +1692,13 @@ class OrderAccessibilityService : AccessibilityService() {
                 }
                 lastPorterOcrCount += 1
                 porterRecordOrder = (porterOcrSig != lastPorterOcrSignature) || !lastPorterOcrAccepted
-                porterSwipeStartXFraction = 0.105f
+                porterSwipeStartXFraction = 0.112f
             } else {
                 lastPorterOcrSignature = porterOcrSig
                 lastPorterOcrCount = 1
                 lastPorterOcrAccepted = false
                 porterRecordOrder = true
-                porterSwipeStartXFraction = 0.135f
+                porterSwipeStartXFraction = 0.146f
             }
             lastPorterOcrAtMs = now
         }
@@ -2249,9 +2293,9 @@ class OrderAccessibilityService : AccessibilityService() {
         val (acceptKeywords, rejectKeywords) = buildKeywordLists(appKey, remoteRule)
 
         val minY = (screenH * 0.14).toInt()
-        val maxY = (screenH * 0.90).toInt()
+        val maxY = (screenH * 0.96).toInt()
         val prefMinY = (screenH * 0.20).toInt()
-        val prefMaxY = (screenH * 0.84).toInt()
+        val prefMaxY = (screenH * 0.90).toInt()
 
         val porterCandidates = nodes.filter { item ->
             val text = item.text.trim()
@@ -2928,9 +2972,9 @@ class OrderAccessibilityService : AccessibilityService() {
                 endX = (acceptRect.right - acceptRect.width() * 0.06f)
                     .coerceIn(screenW * 0.72f, maxAcceptEnd)
             } else {
-                // Centered label like "Swipe to Accept" or "Accept in 8s": thumb sits near ~13.5% W
-                startX = screenW * 0.132f
-                endX = if (isCountdownOverlay && rightBlockerX == null) screenW * 0.89f else screenW * 0.78f
+                // Centered label like "Swipe to Accept" or "Accept in 8s": thumb center measured at ~14.8% W
+                startX = screenW * 0.146f
+                endX = if (isCountdownOverlay && rightBlockerX == null) screenW * 0.90f else screenW * 0.78f
             }
         }
 
@@ -2940,7 +2984,7 @@ class OrderAccessibilityService : AccessibilityService() {
         }
 
         val minSafeY = (screenH * 0.10f).coerceAtLeast(dpToPx(48).toFloat())
-        val maxSafeY = (screenH * 0.90f).coerceAtMost((screenH - dpToPx(48)).toFloat())
+        val maxSafeY = (screenH * 0.96f).coerceAtMost((screenH - dpToPx(24)).toFloat())
         if (swipeY <= minSafeY || swipeY >= maxSafeY || endX - startX < dpToPx(80)) {
             prefs?.let {
                 porterDiagSync(it, "PORTER SWIPE SKIP: invalid y=${swipeY.toInt()} span=${(endX - startX).toInt()}")
@@ -2952,15 +2996,21 @@ class OrderAccessibilityService : AccessibilityService() {
         prefs?.let {
             porterDiagSync(
                 it,
-                "PORTER SWIPE [x=${startX.toInt()}->${endX.toInt()} y=${swipeY.toInt()} via=${if (acceptNode.node == null) "OCR" else "ACC"}]"
+                "PORTER SWIPE [x=${startX.toInt()}->${endX.toInt()} y=${swipeY.toInt()} ocr=${lastOcrElapsedMs}ms via=${if (acceptNode.node == null) "OCR" else "ACC"}]"
             )
         }
 
-        val (delayMs, durationMs) = when (speedMode.uppercase(Locale.getDefault())) {
+        val hidOverlayForSwipe = FloatingOverlayService.isRunning
+        if (hidOverlayForSwipe) {
+            FloatingOverlayService.temporarilyHideForTap(450L)
+        }
+
+        val (baseDelayMs, durationMs) = when (speedMode.uppercase(Locale.getDefault())) {
             "NORMAL" -> Pair(25L, 265L)
             "NATURAL" -> Pair(75L, 380L)
             else -> Pair(15L, 240L)
         }
+        val delayMs = if (hidOverlayForSwipe) baseDelayMs.coerceAtLeast(36L) else baseDelayMs
 
         val span = endX - startX
         val nudge = dpToPx(6).toFloat().coerceAtMost(span * 0.12f)
@@ -2979,10 +3029,16 @@ class OrderAccessibilityService : AccessibilityService() {
             gesture,
             object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
+                    if (hidOverlayForSwipe) {
+                        FloatingOverlayService.restoreAfterTap()
+                    }
                     onSuccess()
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
+                    if (hidOverlayForSwipe) {
+                        FloatingOverlayService.restoreAfterTap()
+                    }
                     onCancelled()
                 }
             },
@@ -2990,6 +3046,9 @@ class OrderAccessibilityService : AccessibilityService() {
         )
 
         if (!dispatched) {
+            if (hidOverlayForSwipe) {
+                FloatingOverlayService.restoreAfterTap()
+            }
             onCancelled()
         }
     }
