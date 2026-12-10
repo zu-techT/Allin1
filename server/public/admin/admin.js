@@ -130,6 +130,47 @@
       state.overview = ov;
       state.users = usr.users || [];
       state.config = cfg.remoteConfig;
+      try {
+        let targetCode = 39;
+        let targetName = '1.4.26';
+        try {
+          const pubRes = await fetch(
+            'https://raw.githubusercontent.com/zu-techT/Allin1/main/custom_files/pubspec.yaml',
+            { cache: 'no-store' }
+          );
+          if (pubRes.ok) {
+            const pubTxt = await pubRes.text();
+            const m = pubTxt.match(/^\s*version:\s*([0-9.]+)\+(\d+)/m);
+            if (m) {
+              const parsedCode = Number(m[2]);
+              if (parsedCode > targetCode) {
+                targetCode = parsedCode;
+                targetName = m[1];
+              }
+            }
+          }
+        } catch (_) {}
+        const curCode = Number(state.config?.latest_app_version_code || 1);
+        if (state.config && curCode < targetCode) {
+          const updated = await api('/api/admin/config', {
+            method: 'PUT',
+            body: JSON.stringify({
+              latest_app_version_code: targetCode,
+              latest_app_version_name: targetName,
+              apk_download_url:
+                state.config.apk_download_url ||
+                'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk',
+            }),
+          });
+          if (updated?.remoteConfig) {
+            state.config = updated.remoteConfig;
+          } else {
+            state.config.latest_app_version_code = targetCode;
+            state.config.latest_app_version_name = targetName;
+          }
+          showToast(`OTA auto-synced to v${targetName} (Build ${targetCode})`);
+        }
+      } catch (_) {}
       state.rules = rls.platformRules || [];
       state.notifications = ntf.notifications || [];
       state.orders = ord.orders || [];

@@ -2,14 +2,21 @@
 
 const path = require('path');
 const express = require('express');
+const db = require('./src/db');
 
 const app = express();
 const publicDir = path.join(__dirname, 'public');
 const adminDir = path.join(publicDir, 'admin');
 const assetsDir = path.join(publicDir, 'assets');
 
+if (process.env.DATABASE_URL) {
+  db.initDb().catch((err) => console.error('[RIDOVEXA Admin DB]', err?.message || err));
+}
+
 app.disable('x-powered-by');
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'ridovexa-admin' }));
+app.get('/health', (_req, res) =>
+  res.json({ ok: true, service: 'ridovexa-admin', version: '1.4.26', dbReady: db.isDbReady() })
+);
 app.use('/assets', express.static(assetsDir, { maxAge: '7d', immutable: true }));
 app.use('/admin', express.static(adminDir, { index: 'index.html' }));
 app.get('/', (_req, res) => res.sendFile(path.join(adminDir, 'index.html')));

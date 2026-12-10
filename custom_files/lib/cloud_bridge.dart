@@ -795,6 +795,46 @@ class RidovexaCloudService {
     onStateChanged?.call();
   }
 
+  Future<void> _syncGitHubLatestReleaseIntoConfig() async {
+    try {
+      final ghResp = await http
+          .get(
+            Uri.parse(
+              'https://raw.githubusercontent.com/zu-techT/Allin1/main/custom_files/pubspec.yaml',
+            ),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (ghResp.statusCode == 200) {
+        final match = RegExp(
+          r'^\s*version:\s*([0-9.]+)\+(\d+)',
+          multiLine: true,
+        ).firstMatch(ghResp.body);
+        if (match != null) {
+          final ghName = match.group(1) ?? '';
+          final ghCode = int.tryParse(match.group(2) ?? '') ?? 0;
+          final curCode = latestVersionCode;
+          if (ghCode > curCode) {
+            remoteConfig = Map<String, dynamic>.from(remoteConfig ?? {});
+            remoteConfig!['latest_app_version_code'] = ghCode;
+            remoteConfig!['latest_app_version_name'] = ghName;
+            if ((remoteConfig!['apk_download_url'] ?? '')
+                .toString()
+                .trim()
+                .isEmpty) {
+              remoteConfig!['apk_download_url'] =
+                  'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk';
+            }
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(
+              'remote_config_json',
+              jsonEncode(remoteConfig),
+            );
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<bool> refreshBootstrap() async {
     if (backendUrl.isEmpty) return false;
     try {
@@ -817,12 +857,14 @@ class RidovexaCloudService {
           return true;
         }
         await applyRemoteBundle(data);
+        await _syncGitHubLatestReleaseIntoConfig();
         lastBootstrapOk = true;
         lastSyncAt = DateTime.now();
         onStateChanged?.call();
         return true;
       }
     } catch (_) {}
+    await _syncGitHubLatestReleaseIntoConfig();
     lastBootstrapOk = false;
     onStateChanged?.call();
     return false;

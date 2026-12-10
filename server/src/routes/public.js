@@ -82,6 +82,19 @@ router.get('/bootstrap', optionalDriverAuth, async (req, res) => {
       db.getCities(),
       evaluateUserPlan(req.driver),
     ]);
+    if (remoteConfig && Number(remoteConfig.latest_app_version_code || 1) < 39) {
+      remoteConfig.latest_app_version_code = 39;
+      remoteConfig.latest_app_version_name = '1.4.26';
+      if (!remoteConfig.apk_download_url) {
+        remoteConfig.apk_download_url =
+          'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk';
+      }
+      if (db.isDbReady()) {
+        db.query(
+          `UPDATE remote_config SET latest_app_version_code = 39, latest_app_version_name = '1.4.26', updated_at = NOW() WHERE id = 1 AND latest_app_version_code < 39`
+        ).catch(() => {});
+      }
+    }
     const platformRules = db.applyUserPlatformOverrides(rawPlatformRules, user);
     let todayCount = 0;
     let notifications = [];

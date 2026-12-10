@@ -922,6 +922,25 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
         _reminderStatus = results.length > 14 ? results[14] : {};
         _loading = false;
       });
+      final curVerCode =
+          int.tryParse('${_config['latest_app_version_code'] ?? 1}') ?? 1;
+      if (curVerCode < 39) {
+        try {
+          final updated = await api.updateConfig({
+            'latest_app_version_code': 39,
+            'latest_app_version_name': '1.4.26',
+            'apk_download_url':
+                (_config['apk_download_url'] ?? '').toString().trim().isNotEmpty
+                ? _config['apk_download_url']
+                : 'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk',
+          });
+          if (mounted && updated['remoteConfig'] is Map) {
+            setState(() {
+              _config = Map<String, dynamic>.from(updated['remoteConfig']);
+            });
+          }
+        } catch (_) {}
+      }
       _syncNativeAlertService();
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
