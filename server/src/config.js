@@ -59,5 +59,5 @@ module.exports = {
   )
     .trim()
     .replace(/\/+$/, ''),
-  serverVersion: '1.0.0',
+  serverVersion: '1.4.26',
 };
