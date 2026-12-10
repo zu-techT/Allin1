@@ -359,21 +359,23 @@ class OrderAccessibilityService : AccessibilityService() {
     private val porterDashboardMarkers = listOf(
         "available orders", "accept and earn", "accept & earn", "today's earning", "todays earning",
         "ledger balance", "low balance", "recharge", "noticeboard", "view profile",
-        "only trust official"
+        "only trust official", "your performance", "incentives here"
     )
 
     private val globalSafetyRejects = listOf(
         "accepted", "auto accept", "accepting", "accept and earn", "accept & earn",
-        "available orders", "go online", "go offline",
+        "available orders", "available", "earn", "go online", "go offline", "offline", "online",
         "swipe to go", "slide to go", "to go online", "to go offline",
         "on duty", "off duty", "you are online", "you are offline",
-        "duty status", "available for", "decline", "reject", "skip", "privacy", "terms"
+        "duty status", "available for", "decline", "reject", "skip", "privacy", "terms",
+        "view profile", "ledger balance", "today's earning", "todays earning", "noticeboard",
+        "your performance", "read more", "incentives"
     )
 
     private val walletNoiseMarkers = listOf(
-        "wallet", "balance", "earning", "earned", "today", "credit",
+        "wallet", "balance", "ledger", "earning", "earned", "today", "credit",
         "due", "penalty", "fine", "cash limit", "incentive", "bonus",
-        "toll", "discount", "save ", "priority pickup", "included for"
+        "toll", "discount", "save ", "priority pickup", "included for", "noticeboard"
     )
 
     private val exactBareAcceptRegex = Regex(
@@ -385,7 +387,7 @@ class OrderAccessibilityService : AccessibilityService() {
         RegexOption.IGNORE_CASE
     )
     private val porterAcceptOcrRegex = Regex(
-        """accept\s*(?:[i1l|][nm]\b|in\s*[0-9trbsilo$]{1,4}|\b[0-9]{1,2}\s*[s5$]\b)""",
+        """^(?:[>›»→▸•·\-\s]+)?accept\s+[i1l|][nm]\s+(?:\d{1,3}|[0-9trbsilo$]{1,3})\s*(?:[s5$]|sec|secs)?(?:\s*[>›»→▸]+)?$""",
         RegexOption.IGNORE_CASE
     )
     private val ocrPorterFareRegex = Regex(
@@ -417,7 +419,11 @@ class OrderAccessibilityService : AccessibilityService() {
         RegexOption.IGNORE_CASE
     )
     private val kmAnchorRegex = Regex(
-        """\(?\s*(\d+(?:\.\d+)?)\s*(?:(km|kms)\b|(m)\b(?!in|tr\w*\b))(?:\s*\))?""",
+        """\(?\s*(\d+(?:\.\d+)?)\s*(?:(km|kms)\b|(mtr|mtrs|meter|meters|m(?=\s*\)))\b)(?:\s*\))?""",
+        RegexOption.IGNORE_CASE
+    )
+    private val ownOverlayOcrNoiseRegex = Regex(
+        """^\[\d{2}:\d{2}:\d{2}\]|\b(?:debug monitor|skip x|porter ocr|porter wait|porter skip|porter swipe|ridovexa)\b""",
         RegexOption.IGNORE_CASE
     )
     private val plusCodeRegex = Regex(
@@ -810,20 +816,20 @@ class OrderAccessibilityService : AccessibilityService() {
                         continue
                     }
 
-                    // Always include occludedNodes in evalNodes even when foundAccept is visible in winNodes!
-                    var evalNodes = if (porterWindows.size > 1) allPorterMergedNodes else combinedWin
-                    var foundAccept = if (!isPorterDashboardOnly(winNodes)) {
-                        findAcceptNode(winNodes, candidateAppKey, remoteRule, screenH)
+                    // Always include occludedNodes in evalNodes for fare extraction, but ONLY match visible accept buttons
+                    // inside a confirmed Order Popup (never occluded nodes or Home Page duty sliders).
+                    val evalNodes = if (porterWindows.size > 1) allPorterMergedNodes else combinedWin
+                    val visibleCandidatesPool = if (porterWindows.size > 1) {
+                        porterWindows.flatMap { it.value.second }.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+                    } else {
+                        winNodes
+                    }
+                    val foundAccept = if (!isPorterDashboardOnly(visibleCandidatesPool)) {
+                        findAcceptNode(visibleCandidatesPool, candidateAppKey, remoteRule, screenH, evalNodes)
                     } else {
                         null
                     }
-                    if (foundAccept == null && combinedWin.size > winNodes.size && !isPorterDashboardOnly(combinedWin)) {
-                        foundAccept = findAcceptNode(combinedWin, candidateAppKey, remoteRule, screenH)
-                    }
-                    if (foundAccept == null && porterWindows.size > 1 && !isPorterDashboardOnly(allPorterMergedNodes)) {
-                        foundAccept = findAcceptNode(allPorterMergedNodes, candidateAppKey, remoteRule, screenH)
-                    }
-                    if (foundAccept != null) {
+                    if (foundAccept != null && isConfirmedPorterOrderPopup(evalNodes, foundAccept, screenH)) {
                         pendingPorterAccAcceptNode = foundAccept
                         pendingPorterAccNodes = evalNodes
                         pendingPorterAccAtMs = System.currentTimeMillis()
@@ -846,18 +852,24 @@ class OrderAccessibilityService : AccessibilityService() {
                                 }
                             }
                         }
-                    } else if (isPorterDashboardOnly(evalNodes)) {
-                        debugTrace(prefs, "PORTER: Dashboard only [v=${winNodes.size}/o=${occludedNodes.size}]")
-                    } else if (evalNodes.any { inlineCurrencyRegex.containsMatchIn(it.text) } &&
-                        evalNodes.any { kmAnchorRegex.containsMatchIn(it.text) }
-                    ) {
-                        pendingPorterAccNodes = evalNodes
-                        pendingPorterAccAtMs = System.currentTimeMillis()
-                        val bottomSample = evalNodes.takeLast(4).joinToString(" | ") { it.text.take(20) }
-                        logOnce(prefs, "PORTER SCAN: Accept button not found [v=${winNodes.size}/o=${occludedNodes.size}: $bottomSample]")
-                        if (porterOcrCapable) {
-                            blindWinDetected = true
-                            blindWinAppHint = "porter"
+                    } else {
+                        pendingPorterAccAcceptNode = null
+                        if (isPorterDashboardOnly(visibleCandidatesPool)) {
+                            pendingPorterAccNodes = emptyList()
+                            debugTrace(prefs, "PORTER: Dashboard only [v=${winNodes.size}/o=${occludedNodes.size}]")
+                            if (porterOcrCapable && (System.currentTimeMillis() - lastOcrTimestamp) >= 950L) {
+                                blindWinDetected = true
+                                blindWinAppHint = "porter"
+                            }
+                        } else if (visibleCandidatesPool.any { kmAnchorRegex.containsMatchIn(it.text) }) {
+                            pendingPorterAccNodes = evalNodes
+                            pendingPorterAccAtMs = System.currentTimeMillis()
+                            val bottomSample = visibleCandidatesPool.takeLast(4).joinToString(" | ") { it.text.take(20) }
+                            logOnce(prefs, "PORTER SCAN: Accept button not found [v=${winNodes.size}/o=${occludedNodes.size}: $bottomSample]")
+                            if (porterOcrCapable) {
+                                blindWinDetected = true
+                                blindWinAppHint = "porter"
+                            }
                         }
                     }
                 }
@@ -999,7 +1011,7 @@ class OrderAccessibilityService : AccessibilityService() {
             for (line in block.lines) {
                 val box = line.boundingBox ?: continue
                 val txt = line.text.trim()
-                if (txt.isEmpty()) continue
+                if (txt.isEmpty() || ownOverlayOcrNoiseRegex.containsMatchIn(txt)) continue
                 val scaled = Rect(
                     (box.left * scaleX).toInt(),
                     (cropTopScreen + box.top * scaleY).toInt(),
@@ -1093,7 +1105,7 @@ class OrderAccessibilityService : AccessibilityService() {
                                 val rawBottomScreen = if (usableCropBounds != null) {
                                     (usableCropBounds.bottom + dpToPx(12)).coerceAtMost(screenH)
                                 } else if (appHint == "porter" || isVerification) {
-                                    (screenH * 0.88f).toInt()
+                                    (screenH * 0.80f).toInt()
                                 } else {
                                     screenH
                                 }
@@ -1291,9 +1303,10 @@ class OrderAccessibilityService : AccessibilityService() {
                 debugTrace(prefs, "PORTER OCR: Active trip visible (${elapsedMs}ms)")
                 return
             }
-            val ocrAccept = findAcceptNode(ocrNodes, "porter", remoteRule, screenH)
+            val ocrAccept = findAcceptNode(ocrNodes, "porter", remoteRule, screenH, fusedPorterNodes)
             val fallbackAccAccept = if (hasFreshAccSnapshot) {
                 pendingPorterAccAcceptNode?.copy(windowId = -900, node = null)
+                    ?.takeIf { isConfirmedPorterOrderPopup(fusedPorterNodes, it, screenH) }
             } else {
                 null
             }
@@ -1302,18 +1315,21 @@ class OrderAccessibilityService : AccessibilityService() {
                 fallbackAccAccept != null && (ocrAccept == null || fallbackAccAccept.bounds.width() > ocrAccept.bounds.width()) ->
                     fallbackAccAccept
                 ocrAccept != null -> ocrAccept
-                else -> findAcceptNode(fusedPorterNodes, "porter", remoteRule, screenH)
-            }
+                else -> findAcceptNode(fusedPorterNodes, "porter", remoteRule, screenH, fusedPorterNodes)
+            }?.takeIf { isConfirmedPorterOrderPopup(fusedPorterNodes, it, screenH) }
             if (foundAccept == null) {
-                if (!isPorterDashboardOnly(fusedPorterNodes) &&
+                val dashboardOnly = isPorterDashboardOnly(fusedPorterNodes)
+                if (!dashboardOnly &&
                     kmAnchorRegex.containsMatchIn(joinedLower) &&
                     (inlineCurrencyRegex.containsMatchIn(joinedLower) || fusedPorterNodes.any { ocrPorterFareRegex.matches(it.text.trim()) })
                 ) {
                     val sample = ocrNodes.take(6).joinToString(" | ") { it.text.take(18) }
                     logOnce(prefs, "PORTER OCR SCAN: Button not found [$sample]")
-                } else {
+                } else if (!dashboardOnly) {
                     val headSample = ocrNodes.take(3).joinToString(" | ") { it.text.take(18) }
                     porterDiagSync(prefs, "PORTER OCR SKIP [${elapsedMs}ms, n=${ocrNodes.size}: $headSample]")
+                } else {
+                    debugTrace(prefs, "PORTER OCR: Dashboard idle [${elapsedMs}ms]")
                 }
                 return
             }
@@ -1634,6 +1650,12 @@ class OrderAccessibilityService : AccessibilityService() {
         val vehicleType = prefs.getString("flutter.selected_vehicle", "2w") ?: "2w"
         val displayTitle = appKey.uppercase(Locale.getDefault())
 
+        // Never proceed for Porter unless this is a confirmed Order Popup card with pickup/drop distance badges above the Accept slider
+        if (appKey == "porter" && !isConfirmedPorterOrderPopup(allNodes, acceptNode, screenH)) {
+            debugTrace(prefs, "PORTER SKIP: Not an order popup card (dashboard/home guarded)")
+            return 0
+        }
+
         // 2. Parse Fare & Pickup/Drop Blocks
         val fareMatch = extractPorterFareAndBottomY(activeNodes, acceptNode, screenH)
             ?: if (activeNodes !== allNodes) extractPorterFareAndBottomY(allNodes, acceptNode, screenH) else null
@@ -1642,6 +1664,11 @@ class OrderAccessibilityService : AccessibilityService() {
         val locationSplit = extractPorterLocations(activeNodes, acceptNode, fareMatch?.bottomY ?: 0)
         val pickupKm = locationSplit.pickupKm
         val dropKm = locationSplit.dropKm
+
+        if (appKey == "porter" && pickupKm == null && dropKm == null) {
+            debugTrace(prefs, "PORTER SKIP: No pickup/drop km distance in card")
+            return 0
+        }
 
         // Cooldown guard (allow fast Porter retry swipe if popup remained open after first swipe)
         val defaultCooldown = if (appKey == "porter") 3500L else 2500L
@@ -2210,16 +2237,106 @@ class OrderAccessibilityService : AccessibilityService() {
                 hasDashboardMarker = true
             }
             if (kmAnchorRegex.containsMatchIn(text)) return false
-            if (lower.contains("swipe to accept") ||
-                lower.contains("slide to accept") ||
-                lower.contains("drag to accept") ||
-                acceptInSecondsRegex.matches(lower) ||
-                porterAcceptOcrRegex.containsMatchIn(lower)
-            ) {
+            if (acceptInSecondsRegex.matches(lower) || porterAcceptOcrRegex.containsMatchIn(lower)) {
                 return false
             }
         }
         return hasDashboardMarker
+    }
+
+    private val porterDutyAndDashboardRowBlockers = listOf(
+        "go offline", "go online", "available orders", "accept and earn", "accept & earn",
+        "today's earning", "todays earning", "ledger balance", "low balance", "noticeboard",
+        "view profile", "only trust official", "your performance", "incentives here", "read more"
+    )
+
+    private fun hasDutyOrDashboardNeighbor(
+        candidate: NodeItem,
+        allNodes: List<NodeItem>,
+        screenH: Int
+    ): Boolean {
+        val cy = candidate.bounds.centerY()
+        // Hard block anything in the bottom duty toggle bar zone (GO OFFLINE / GO ONLINE sits at ~0.88..0.96 H)
+        if (cy >= (screenH * 0.80f).toInt() || candidate.bounds.bottom >= (screenH * 0.83f).toInt()) {
+            return true
+        }
+        val rowBand = dpToPx(56)
+        for (other in allNodes) {
+            if (other === candidate) continue
+            val lower = other.text.trim().lowercase(Locale.getDefault())
+            if (lower.isEmpty()) continue
+            if (porterDutyAndDashboardRowBlockers.any { lower.contains(it) }) {
+                if (kotlin.math.abs(other.bounds.centerY() - cy) <= rowBand ||
+                    Rect.intersects(other.bounds, candidate.bounds)
+                ) {
+                    return true
+                }
+            }
+        }
+        var cur = candidate.node
+        var depth = 0
+        while (cur != null && depth < 3) {
+            val pText = extractNodeReadableText(cur).lowercase(Locale.getDefault())
+            if (porterDutyAndDashboardRowBlockers.any { pText.contains(it) }) {
+                return true
+            }
+            val chCount = try { cur.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until chCount) {
+                val ch = try { cur.getChild(i) } catch (_: Exception) { null } ?: continue
+                val cText = extractNodeReadableText(ch).lowercase(Locale.getDefault())
+                if (porterDutyAndDashboardRowBlockers.any { cText.contains(it) }) {
+                    return true
+                }
+            }
+            cur = try { cur.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return false
+    }
+
+    private fun isConfirmedPorterOrderPopup(
+        nodes: List<NodeItem>,
+        acceptNode: NodeItem,
+        screenH: Int
+    ): Boolean {
+        val cy = acceptNode.bounds.centerY()
+        if (cy !in (screenH * 0.18f).toInt()..(screenH * 0.79f).toInt()) return false
+        if (acceptNode.bounds.bottom > (screenH * 0.82f).toInt()) return false
+        if (hasDutyOrDashboardNeighbor(acceptNode, nodes, screenH)) return false
+
+        val acceptTop = acceptNode.bounds.top
+        val cardMinTop = (acceptTop - (screenH * 0.62f).toInt()).coerceAtLeast(dpToPx(18))
+        val cardAbove = nodes.filter {
+            it !== acceptNode &&
+                it.bounds.top >= cardMinTop &&
+                it.bounds.bottom <= acceptTop + dpToPx(8) &&
+                !isPorterDashboardNode(it.text)
+        }
+        if (cardAbove.isEmpty()) return false
+
+        val kmNodes = cardAbove.filter {
+            it.bounds.height() <= dpToPx(84) &&
+                it.text.length <= 76 &&
+                kmAnchorRegex.containsMatchIn(it.text)
+        }
+        // A real Porter order popup ALWAYS has at least one pickup/drop distance badge (e.g. "(0.2 km)", "(30.0 km)") above the Accept slider
+        if (kmNodes.isEmpty()) return false
+
+        val hasSecondKm = kmNodes.size >= 2
+        val hasPickupOrDropLabel = cardAbove.any {
+            val l = it.text.trim().lowercase(Locale.getDefault())
+            l == "pickup" || l == "drop" || l.contains("pickup") || l.contains("drop")
+        }
+        val hasAddressLine = cardAbove.any { looksLikeAddressText(it.text) }
+        val isCountdownButton = acceptInSecondsRegex.matches(acceptNode.text.trim()) ||
+            porterAcceptOcrRegex.containsMatchIn(acceptNode.text.trim())
+        val firstKmTop = kmNodes.minOf { it.bounds.top }
+        val hasHeaderFareAboveKm = cardAbove.any {
+            it.bounds.top <= firstKmTop + dpToPx(16) &&
+                (standaloneFareRegex.matches(it.text.trim()) || ocrPorterFareRegex.matches(it.text.trim()))
+        }
+
+        return hasSecondKm || hasPickupOrDropLabel || hasAddressLine || isCountdownButton || hasHeaderFareAboveKm
     }
 
     private val invisibleFormattingRegex = Regex("""[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]""")
@@ -2383,14 +2500,16 @@ class OrderAccessibilityService : AccessibilityService() {
         nodes: List<NodeItem>,
         appKey: String,
         remoteRule: JSONObject?,
-        screenH: Int
+        screenH: Int,
+        contextNodes: List<NodeItem> = nodes
     ): NodeItem? {
         val (acceptKeywords, rejectKeywords) = buildKeywordLists(appKey, remoteRule)
 
-        val minY = (screenH * 0.14).toInt()
-        val maxY = (screenH * 0.96).toInt()
-        val prefMinY = (screenH * 0.20).toInt()
-        val prefMaxY = (screenH * 0.90).toInt()
+        val minY = (screenH * 0.18).toInt()
+        val maxY = (screenH * 0.79).toInt()
+        val maxBottomY = (screenH * 0.82).toInt()
+        val prefMinY = (screenH * 0.22).toInt()
+        val prefMaxY = (screenH * 0.75).toInt()
 
         val porterCandidates = nodes.filter { item ->
             val text = item.text.trim()
@@ -2399,8 +2518,10 @@ class OrderAccessibilityService : AccessibilityService() {
             text.isNotEmpty() &&
                 text.length <= 48 &&
                 cy in minY..maxY &&
+                item.bounds.bottom <= maxBottomY &&
                 rejectKeywords.none { r -> lower.contains(r) } &&
-                acceptKeywords.any { kw -> matchesAcceptPhrase(text, kw) }
+                acceptKeywords.any { kw -> matchesAcceptPhrase(text, kw) } &&
+                (appKey != "porter" || isConfirmedPorterOrderPopup(contextNodes, item, screenH))
         }
         if (porterCandidates.isEmpty()) return null
 
@@ -2450,27 +2571,30 @@ class OrderAccessibilityService : AccessibilityService() {
         val cardMinTop = (acceptTop - (screenH * 0.65)).toInt().coerceAtLeast(toolbarSkipY)
 
         // Find top of the first single-line "(X km)" distance badge to isolate header fare vs bottom rows.
-        // Ignore tall multi-line container nodes (>76dp high or >72 chars) that wrap the whole card.
-        var firstKmTopY = acceptTop
+        // A real Porter order popup ALWAYS has at least one "(X.X km)" distance badge above the Accept slider.
+        var firstKmTopY = -1
         for (item in aboveAccept) {
             if (item.bounds.top >= cardMinTop &&
-                item.bounds.height() <= dpToPx(76) &&
-                item.text.length <= 72 &&
+                item.bounds.height() <= dpToPx(84) &&
+                item.text.length <= 76 &&
                 kmAnchorRegex.containsMatchIn(item.text) &&
-                item.bounds.top < firstKmTopY
+                (firstKmTopY == -1 || item.bounds.top < firstKmTopY)
             ) {
                 firstKmTopY = item.bounds.top
             }
         }
+        if (firstKmTopY == -1) {
+            return null
+        }
 
-        // Only wallet/balance markers count as noise; do NOT include general dashboard labels ("available orders")
-        // because background dashboard titles at Y~160px share the same Y band as the popup's centered ₹288 fare!
+        // Only wallet/balance/earning/ledger/noticeboard markers count as fare noise (never "view profile",
+        // which sits at Y~175px on the background dashboard at the same Y as the popup's centered ₹288 fare).
         val noiseNodes = aboveAccept.filter {
             val l = it.text.lowercase(Locale.getDefault())
             walletNoiseMarkers.any { m -> l.contains(m) }
         }
 
-        fun isWalletOrNoise(item: NodeItem, isHeaderCandidate: Boolean = false): Boolean {
+        fun isWalletOrNoise(item: NodeItem): Boolean {
             val trimmed = item.text.trim()
             if (trimmed.startsWith("-") || trimmed.startsWith("−") || trimmed.startsWith("+")) return true
             if (looksLikeAddressText(trimmed)) return true
@@ -2481,23 +2605,21 @@ class OrderAccessibilityService : AccessibilityService() {
             ) {
                 return true
             }
-            if (isHeaderCandidate && item.bounds.top < firstKmTopY) {
-                return false
-            }
             val cy = item.bounds.centerY()
             return noiseNodes.any { n ->
                 n.windowId == item.windowId &&
-                    kotlin.math.abs(n.bounds.centerY() - cy) <= dpToPx(24)
+                    kotlin.math.abs(n.bounds.centerY() - cy) <= dpToPx(28)
             }
         }
 
-        // Pass 1: Standalone currency label inside the card area (highest accuracy, e.g. "₹288")
+        // Strict card header candidates: strictly above firstKmTopY + 16dp (never below pickup/drop distance rows)
         val cardCandidates = aboveAccept.filter {
             it.bounds.top >= cardMinTop &&
-                it.bounds.top <= firstKmTopY + dpToPx(24) &&
-                !isWalletOrNoise(it, isHeaderCandidate = true)
+                it.bounds.top <= firstKmTopY + dpToPx(16) &&
+                !isWalletOrNoise(it)
         }.sortedBy { it.bounds.top }
 
+        // Pass 1: Standalone currency label inside the card header (highest accuracy, e.g. "₹288")
         for (item in cardCandidates) {
             val match = standaloneFareRegex.matchEntire(item.text.trim())
             if (match != null) {
@@ -2508,24 +2630,9 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Pass 2: Standalone currency label anywhere below status bar and above acceptNode
-        val widerCandidates = aboveAccept.filter {
-            it.bounds.top >= toolbarSkipY && !isWalletOrNoise(it, isHeaderCandidate = true)
-        }.sortedBy { it.bounds.top }
-
-        for (item in widerCandidates) {
-            val match = standaloneFareRegex.matchEntire(item.text.trim())
-            if (match != null) {
-                val valNum = match.groupValues[1].replace(",", "").toDoubleOrNull()
-                if (valNum != null && valNum in 10.0..50000.0) {
-                    return FareMatch(valNum, item.bounds.bottom)
-                }
-            }
-        }
-
-        // Pass 3: Inline currency strictly inside card header (above distance badges; never inside street/plus-code addresses)
+        // Pass 2: Inline currency strictly inside card header (above distance badges; never inside street/plus-code addresses)
         for (item in cardCandidates) {
-            if (item.bounds.top >= firstKmTopY || looksLikeAddressText(item.text)) continue
+            if (item.bounds.top > firstKmTopY || looksLikeAddressText(item.text)) continue
             val m = inlineCurrencyRegex.find(item.text)
             if (m != null) {
                 val valNum = m.groupValues[1].replace(",", "").toDoubleOrNull()
@@ -2535,10 +2642,10 @@ class OrderAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Pass 4 (Both Accessibility & OCR): Porter large ₹fare glyph can split '₹' and '288' into separate views
+        // Pass 3 (Both Accessibility & OCR): Porter large ₹fare glyph can split '₹' and '288' into separate views
         // or OCR without '₹' (e.g. "288", "T288", "F288", "₹ 288") strictly inside the card header above firstKmTopY
         for (item in cardCandidates) {
-            if (item.bounds.top >= firstKmTopY) continue
+            if (item.bounds.top > firstKmTopY) continue
             val trimmed = item.text.trim()
             val lower = trimmed.lowercase(Locale.getDefault())
             if (trimmed.contains(":") ||
@@ -3098,11 +3205,12 @@ class OrderAccessibilityService : AccessibilityService() {
             if (endX > safeCap) endX = safeCap
         }
 
-        val minSafeY = (screenH * 0.10f).coerceAtLeast(dpToPx(48).toFloat())
-        val maxSafeY = (screenH * 0.96f).coerceAtMost((screenH - dpToPx(24)).toFloat())
+        // Hard guard: never dispatch a Porter swipe in the bottom duty toggle bar zone (GO OFFLINE / GO ONLINE sits at ~0.88..0.96 H)
+        val minSafeY = (screenH * 0.16f).coerceAtLeast(dpToPx(48).toFloat())
+        val maxSafeY = (screenH * 0.80f).coerceAtMost((screenH - dpToPx(120)).toFloat())
         if (swipeY <= minSafeY || swipeY >= maxSafeY || endX - startX < dpToPx(80)) {
             prefs?.let {
-                porterDiagSync(it, "PORTER SWIPE SKIP: invalid y=${swipeY.toInt()} span=${(endX - startX).toInt()}")
+                porterDiagSync(it, "PORTER SWIPE SKIP: duty/edge zone y=${swipeY.toInt()} span=${(endX - startX).toInt()}")
             }
             onCancelled()
             return

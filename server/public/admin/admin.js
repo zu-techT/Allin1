@@ -131,8 +131,8 @@
       state.users = usr.users || [];
       state.config = cfg.remoteConfig;
       try {
-        let targetCode = 39;
-        let targetName = '1.4.26';
+        let targetCode = 40;
+        let targetName = '1.4.27';
         try {
           const pubRes = await fetch(
             'https://raw.githubusercontent.com/zu-techT/Allin1/main/custom_files/pubspec.yaml',
