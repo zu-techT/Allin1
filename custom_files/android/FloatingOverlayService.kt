@@ -14,6 +14,7 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -57,6 +58,10 @@ class FloatingOverlayService : Service() {
 
         fun restoreAfterTap() {
             activeHudInstance?.restoreVisibilityNow()
+        }
+
+        fun isOwnOverlayWindowBounds(rect: Rect, tolerancePx: Int = 28): Boolean {
+            return activeHudInstance?.matchesOwnWindowBounds(rect, tolerancePx) == true
         }
 
         fun pushDebugEvent(message: String) {
@@ -136,6 +141,26 @@ class FloatingOverlayService : Service() {
         } else {
             uiHandler.post { task() }
         }
+    }
+
+    private fun matchesOwnWindowBounds(rect: Rect, tolerancePx: Int): Boolean {
+        if (rect.isEmpty) return false
+        fun matchesView(view: View?): Boolean {
+            val v = view ?: return false
+            if (v.visibility != View.VISIBLE || v.width <= 0 || v.height <= 0) return false
+            return try {
+                val loc = IntArray(2)
+                v.getLocationOnScreen(loc)
+                val vr = Rect(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+                abs(rect.left - vr.left) <= tolerancePx &&
+                    abs(rect.top - vr.top) <= tolerancePx &&
+                    abs(rect.right - vr.right) <= tolerancePx &&
+                    abs(rect.bottom - vr.bottom) <= tolerancePx
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return matchesView(rootView) || matchesView(debugRootView)
     }
 
     private val refreshReceiver = object : BroadcastReceiver() {
