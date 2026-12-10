@@ -191,12 +191,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          PUB_VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
           cp build/app/outputs/flutter-apk/app-release.apk RIDOVEXA-release.apk
           if gh release view latest -R "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload latest RIDOVEXA-release.apk --clobber -R "${{ github.repository }}"
+            gh release edit latest \
+              --title "RIDOVEXA Latest APK v${PUB_VER}" \
+              --notes "Latest RIDOVEXA Android release APK (v${PUB_VER}) for inbuilt OTA updates." \
+              -R "${{ github.repository }}"
           else
             gh release create latest RIDOVEXA-release.apk \
-              --title "RIDOVEXA Latest APK" \
-              --notes "Latest RIDOVEXA Android release APK for inbuilt OTA updates." \
+              --title "RIDOVEXA Latest APK v${PUB_VER}" \
+              --notes "Latest RIDOVEXA Android release APK (v${PUB_VER}) for inbuilt OTA updates." \
               -R "${{ github.repository }}"
           fi

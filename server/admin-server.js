@@ -15,7 +15,7 @@ if (process.env.DATABASE_URL) {
 
 app.disable('x-powered-by');
 app.get('/health', (_req, res) =>
-  res.json({ ok: true, service: 'ridovexa-admin', version: '1.4.27', dbReady: db.isDbReady() })
+  res.json({ ok: true, service: 'ridovexa-admin', version: '1.4.28', dbReady: db.isDbReady() })
 );
 app.use('/assets', express.static(assetsDir, { maxAge: '7d', immutable: true }));
 app.use('/admin', express.static(adminDir, { index: 'index.html' }));

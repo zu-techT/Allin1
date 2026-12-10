@@ -800,35 +800,40 @@ class RidovexaCloudService {
       final ghResp = await http
           .get(
             Uri.parse(
-              'https://raw.githubusercontent.com/zu-techT/Allin1/main/custom_files/pubspec.yaml',
+              'https://api.github.com/repos/zu-techT/Allin1/releases/tags/latest',
             ),
+            headers: const {'Accept': 'application/vnd.github+json'},
           )
           .timeout(const Duration(seconds: 4));
       if (ghResp.statusCode == 200) {
-        final match = RegExp(
-          r'^\s*version:\s*([0-9.]+)\+(\d+)',
-          multiLine: true,
-        ).firstMatch(ghResp.body);
-        if (match != null) {
-          final ghName = match.group(1) ?? '';
-          final ghCode = int.tryParse(match.group(2) ?? '') ?? 0;
-          final curCode = latestVersionCode;
-          if (ghCode > curCode) {
-            remoteConfig = Map<String, dynamic>.from(remoteConfig ?? {});
-            remoteConfig!['latest_app_version_code'] = ghCode;
-            remoteConfig!['latest_app_version_name'] = ghName;
-            if ((remoteConfig!['apk_download_url'] ?? '')
-                .toString()
-                .trim()
-                .isEmpty) {
-              remoteConfig!['apk_download_url'] =
-                  'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk';
+        final data = jsonDecode(ghResp.body);
+        if (data is Map) {
+          final releaseTitle =
+              '${data['name'] ?? ''} ${data['body'] ?? ''}'.trim();
+          final match = RegExp(
+            r'v?([0-9]+\.[0-9]+\.[0-9]+)\+(\d+)',
+          ).firstMatch(releaseTitle);
+          if (match != null) {
+            final ghName = match.group(1) ?? '';
+            final ghCode = int.tryParse(match.group(2) ?? '') ?? 0;
+            final curCode = latestVersionCode;
+            if (ghCode > curCode) {
+              remoteConfig = Map<String, dynamic>.from(remoteConfig ?? {});
+              remoteConfig!['latest_app_version_code'] = ghCode;
+              remoteConfig!['latest_app_version_name'] = ghName;
+              if ((remoteConfig!['apk_download_url'] ?? '')
+                  .toString()
+                  .trim()
+                  .isEmpty) {
+                remoteConfig!['apk_download_url'] =
+                    'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk';
+              }
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString(
+                'remote_config_json',
+                jsonEncode(remoteConfig),
+              );
             }
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(
-              'remote_config_json',
-              jsonEncode(remoteConfig),
-            );
           }
         }
       }

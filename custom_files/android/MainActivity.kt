@@ -270,15 +270,19 @@ class MainActivity : FlutterActivity() {
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                var currentUrl = urlStr
+                val bustSep = if (urlStr.contains("?")) "&" else "?"
+                var currentUrl = "$urlStr${bustSep}cb=${System.currentTimeMillis()}"
                 var redirects = 0
                 while (redirects < 5) {
                     val url = URL(currentUrl)
                     val nextConn = (url.openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = false
+                        useCaches = false
                         connectTimeout = 20000
                         readTimeout = 60000
                         setRequestProperty("User-Agent", "RIDOVEXA-Updater/1.0")
+                        setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                        setRequestProperty("Pragma", "no-cache")
                     }
                     connection = nextConn
                     nextConn.connect()
@@ -346,6 +350,24 @@ class MainActivity : FlutterActivity() {
                 if (!tempFile.renameTo(outFile)) {
                     tempFile.copyTo(outFile, overwrite = true)
                     tempFile.delete()
+                }
+
+                val installedCode = getCurrentVersionCode()
+                val archiveInfo = packageManager.getPackageArchiveInfo(outFile.absolutePath, 0)
+                val archiveCode = if (archiveInfo != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        archiveInfo.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        archiveInfo.versionCode.toLong()
+                    }
+                } else {
+                    -1L
+                }
+                if (archiveCode in 1..installedCode) {
+                    throw IllegalStateException(
+                        "New update APK is still compiling on cloud server (~2 mins). Please tap Update & Install again in 1-2 minutes."
+                    )
                 }
 
                 val apkUri = FileProvider.getUriForFile(

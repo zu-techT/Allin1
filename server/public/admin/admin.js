@@ -131,16 +131,17 @@
       state.users = usr.users || [];
       state.config = cfg.remoteConfig;
       try {
-        let targetCode = 40;
-        let targetName = '1.4.27';
+        let targetCode = 41;
+        let targetName = '1.4.28';
         try {
-          const pubRes = await fetch(
-            'https://raw.githubusercontent.com/zu-techT/Allin1/main/custom_files/pubspec.yaml',
+          const relRes = await fetch(
+            'https://api.github.com/repos/zu-techT/Allin1/releases/tags/latest',
             { cache: 'no-store' }
           );
-          if (pubRes.ok) {
-            const pubTxt = await pubRes.text();
-            const m = pubTxt.match(/^\s*version:\s*([0-9.]+)\+(\d+)/m);
+          if (relRes.ok) {
+            const relJson = await relRes.json();
+            const relTitle = `${relJson?.name || ''} ${relJson?.body || ''}`;
+            const m = relTitle.match(/v?([0-9]+\.[0-9]+\.[0-9]+)\+(\d+)/);
             if (m) {
               const parsedCode = Number(m[2]);
               if (parsedCode > targetCode) {
