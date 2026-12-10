@@ -345,7 +345,9 @@ class OrderAccessibilityService : AccessibilityService() {
         "start trip", "cancel trip", "cash to collect", "trip fare",
         "end trip", "arrived at", "complete trip", "reached pickup",
         "reached drop", "way to pickup", "way to drop", "verify otp", "enter otp",
-        "call customer", "call sender", "go to pickup", "you accepted", "trip started"
+        "call customer", "call sender", "call receiver", "go to pickup", "you accepted",
+        "trip started", "swipe to start", "slide to start", "pickup location",
+        "drop location", "order id", "crn"
     )
 
     private val porterRejectMarkers = listOf(
@@ -1794,7 +1796,7 @@ class OrderAccessibilityService : AccessibilityService() {
             remoteRule = remoteRule,
             screenW = screenW,
             screenH = screenH,
-            matchedSubLabel = if (isPorterOcr) "OCR | $matchedSubLabel" else matchedSubLabel,
+            matchedSubLabel = matchedSubLabel,
             fare = fare,
             pickupKm = pickupKm,
             dropKm = dropKm,

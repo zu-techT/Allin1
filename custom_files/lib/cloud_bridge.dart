@@ -1175,8 +1175,7 @@ class RidovexaCloudService {
         logText.contains('SKIP:') ||
         logText.contains('RETRY:') ||
         logText.contains('BLOCKED:') ||
-        logText.contains('DIAG:') ||
-        logText.contains('[OCR |')) {
+        logText.contains('DIAG:')) {
       return false;
     }
     final platform = (o['platform'] ?? '').toString().trim().toLowerCase();
@@ -1188,7 +1187,10 @@ class RidovexaCloudService {
         .toString()
         .trim()
         .toLowerCase();
-    if (platform == 'uber' && (subType.startsWith('OCR') || pick == 'close')) {
+    if (platform == 'uber' &&
+        (subType.startsWith('OCR') ||
+            logText.contains('[OCR |') ||
+            pick == 'close')) {
       return false;
     }
     return true;

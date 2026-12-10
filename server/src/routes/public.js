@@ -17,7 +17,7 @@ const {
 const router = express.Router();
 
 function isNonOrderLogText(text) {
-  return /(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:|\[OCR\s*\|)/i.test(String(text || ''));
+  return /(WAIT:|SKIP:|RETRY:|BLOCKED:|DIAG:)/i.test(String(text || ''));
 }
 
 async function getTodayOrderCount(userId) {
