@@ -56,6 +56,8 @@ jobs:
                   name = "GoogleMavenCentralMirror"
                   url = uri(mirrorUrl)
               }
+              settings.pluginManagement.repositories.google()
+              settings.pluginManagement.repositories.gradlePluginPortal()
               rewriteMavenCentral(settings.pluginManagement.repositories)
               rewriteMavenCentral(settings.dependencyResolutionManagement.repositories)
           }
