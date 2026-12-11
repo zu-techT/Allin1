@@ -28,6 +28,44 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Gradle Maven Central mirror (anti-429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'GRADLE_EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+
+          def rewriteMavenCentral = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+                      def u = repo.url?.toString() ?: ""
+                      if (u.startsWith("https://repo.maven.apache.org/maven2") ||
+                          u.startsWith("http://repo.maven.apache.org/maven2") ||
+                          u.startsWith("https://repo1.maven.org/maven2") ||
+                          u.startsWith("http://repo1.maven.org/maven2")) {
+                          repo.setUrl(mirrorUrl)
+                      }
+                  }
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories.maven {
+                  name = "GoogleMavenCentralMirror"
+                  url = uri(mirrorUrl)
+              }
+              rewriteMavenCentral(settings.pluginManagement.repositories)
+              rewriteMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { proj ->
+              rewriteMavenCentral(proj.buildscript.repositories)
+              rewriteMavenCentral(proj.repositories)
+          }
+          GRADLE_EOF
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -177,7 +215,20 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --dart-define=RIDOVEXA_SERVER_URL="${RIDOVEXA_SERVER_URL}"
+          BUILD_OK=0
+          for attempt in 1 2 3; do
+            echo "=== Release APK build attempt ${attempt}/3 ==="
+            if flutter build apk --release --dart-define=RIDOVEXA_SERVER_URL="${RIDOVEXA_SERVER_URL}"; then
+              BUILD_OK=1
+              break
+            fi
+            echo "Build attempt ${attempt} failed; waiting 15s before retry..."
+            sleep 15
+          done
+          if [ "$BUILD_OK" -ne 1 ]; then
+            echo "Release APK build failed after 3 attempts."
+            exit 1
+          fi
           keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA1:|SHA256:" || true
 
       - name: Upload APK Artifact
