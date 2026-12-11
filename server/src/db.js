@@ -8,8 +8,8 @@ const DEFAULT_REMOTE_CONFIG = {
   maintenance_mode: false,
   maintenance_message: 'RIDOVEXA is currently undergoing scheduled maintenance. Please check back shortly.',
   min_app_version_code: 1,
-  latest_app_version_code: 42,
-  latest_app_version_name: '1.4.29',
+  latest_app_version_code: 43,
+  latest_app_version_name: '1.4.30',
   force_update: false,
   apk_download_url: 'https://github.com/zu-techT/Allin1/releases/download/latest/RIDOVEXA-release.apk',
   live_web_url: '',
@@ -733,12 +733,12 @@ async function initDb() {
          AND NOT (COALESCE(accept_keywords, '[]'::jsonb) ? 'confirm')`
     );
 
-    // Ensure remote_config points to latest v1.4.29+42 OTA APK release
+    // Ensure remote_config points to latest v1.4.30+43 OTA APK release
     await pool.query(
       `UPDATE remote_config
-       SET latest_app_version_code = GREATEST(COALESCE(latest_app_version_code, 1), 42),
+       SET latest_app_version_code = GREATEST(COALESCE(latest_app_version_code, 1), 43),
            latest_app_version_name = CASE
-             WHEN COALESCE(latest_app_version_code, 1) <= 42 THEN '1.4.29'
+             WHEN COALESCE(latest_app_version_code, 1) <= 43 THEN '1.4.30'
              ELSE latest_app_version_name
            END,
            apk_download_url = COALESCE(
