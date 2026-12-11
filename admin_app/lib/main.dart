@@ -924,11 +924,11 @@ class _AdminShellScreenState extends State<_AdminShellScreen> {
       });
       final curVerCode =
           int.tryParse('${_config['latest_app_version_code'] ?? 1}') ?? 1;
-      if (curVerCode < 41) {
+      if (curVerCode < 42) {
         try {
           final updated = await api.updateConfig({
-            'latest_app_version_code': 41,
-            'latest_app_version_name': '1.4.28',
+            'latest_app_version_code': 42,
+            'latest_app_version_name': '1.4.29',
             'apk_download_url':
                 (_config['apk_download_url'] ?? '').toString().trim().isNotEmpty
                 ? _config['apk_download_url']

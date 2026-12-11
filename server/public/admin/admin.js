@@ -131,8 +131,8 @@
       state.users = usr.users || [];
       state.config = cfg.remoteConfig;
       try {
-        let targetCode = 41;
-        let targetName = '1.4.28';
+        let targetCode = 42;
+        let targetName = '1.4.29';
         try {
           const relRes = await fetch(
             'https://api.github.com/repos/zu-techT/Allin1/releases/tags/latest',
